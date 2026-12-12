@@ -1,0 +1,25 @@
+name = "latexnc-authf4e"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://naim-latexnc.github.io"
+HUB_ORG = "naim-latexnc"
+HUB_REPO = "latexnc-hub"
+# REQUIRED for site admin moderation (set your numeric GitHub User ID via `wrangler secret put ADMIN_GITHUB_ID` or Cloudflare Dashboard):
+# ADMIN_GITHUB_ID = ""
+# OPTIONAL private access allowlist (comma-separated numeric GitHub User IDs; leave unset for open GitHub login):
+# ALLOWED_GITHUB_IDS = ""
+
+# OPTIONAL KV namespace for distributed 24h session revocation across Worker isolates.
+# 1) Create once:  npx wrangler kv namespace create REVOKED_SESSIONS
+# 2) Uncomment the block below and paste the returned namespace ID:
+# [[kv_namespaces]]
+# binding = "REVOKED_SESSIONS"
+# id = "<PASTE_KV_NAMESPACE_ID_HERE>"
+
+# Required Cloudflare Secrets (set via `wrangler secret put <NAME>` or Cloudflare Dashboard):
+# - GITHUB_CLIENT_ID
+# - GITHUB_CLIENT_SECRET
+# - SESSION_SECRET   (mandatory >= 32 random chars; /auth/exchange & /auth/pat fail closed if missing)
+# - ADMIN_GITHUB_ID  (mandatory numeric GitHub User ID; fail-closed if missing or non-numeric)

@@ -1,0 +1,638 @@
+/* ============================================================================
+ * LaTeXNC Design Tokens — Overleaf 2025 Redesigned UI System
+ * Single source of truth for colors, typography, spacing, dimensions,
+ * radii, shadows, transitions, z-index, scrollbars, and editor themes.
+ * Clean-room recreation from empirical measurements (no proprietary assets).
+ * ============================================================================ */
+
+:root {
+  /* --- Brand (Overleaf 2025 Green) --- */
+  --brand-green: #098842;
+  --brand-green-hover: #076e35;
+  --brand-green-active: #065a2b;
+  --brand-green-tint-light: #e5f5ec;
+  --brand-green-tint-dark: #185836;
+  --brand-green-border-dark: #1f904b;
+
+  /* --- Cool Blue-Gray Neutrals --- */
+  --n-white: #ffffff;
+  --n-50: #f4f5f6;
+  --n-100: #eff1f4;
+  --n-150: #e7e9ee;
+  --n-200: #e4e8ee;
+  --n-300: #d0d5dd;
+  --n-400: #afb5c0;
+  --n-500: #8f96a3;
+  --n-600: #677283;
+  --n-700: #495365;
+  --n-750: #3a4455;
+  --n-800: #2f3a4c;
+  --n-825: #2c3748;
+  --n-850: #26303c;
+  --n-875: #232c3b;
+  --n-900: #1b222c;
+  --n-925: #1a222d;
+  --n-950: #141a22;
+
+  /* --- Login / Accessibility Focus --- */
+  --ciam-btn-dark: #262626;
+  --ciam-btn-dark-hover: #171717;
+  --ciam-btn-sec: #e6e6e6;
+  --ciam-btn-sec-hover: #dadada;
+  --focus-ring: #ffcc22;
+  --focus-ring-halo: #fff7dc;
+
+  /* --- Typography --- */
+  --font-ui: "Noto Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "DM Mono", "Cascadia Code", "JetBrains Mono", Monaco, Menlo, Consolas, monospace;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 28px;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+
+  /* --- Spacing Scale --- */
+  --sp-0: 0px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+
+  /* --- Fixed Layout Dimensions (Measured from Overleaf 2025) --- */
+  --dim-topbar-h: 40px;
+  --dim-rail-w: 42px;
+  --dim-rail-btn: 30px;
+  --dim-sidebar-w: 240px;
+  --dim-sidebar-min: 180px;
+  --dim-sidebar-max: 420px;
+  --dim-ed-toolbar-h: 36px;
+  --dim-tabbar-h: 28px;
+  --dim-pdf-toolbar-h: 36px;
+  --dim-divider-w: 6px;
+  --dim-tree-row-h: 28px;
+  --dim-tree-indent: 14px;
+  --dim-dash-side-w: 240px;
+  --dim-dash-row-h: 48px;
+  --dim-modal-sm: 440px;
+  --dim-modal-md: 580px;
+  --dim-modal-lg: 760px;
+  --dim-modal-settings: 740px;
+
+  /* --- Radii --- */
+  --rad-xs: 3px;
+  --rad-sm: 4px;
+  --rad-md: 6px;
+  --rad-lg: 8px;
+  --rad-xl: 12px;
+  --rad-pill: 9999px;
+
+  /* --- Shadows --- */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.12);
+  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.24);
+  --shadow-lg: 0 14px 38px rgba(10, 15, 24, 0.44);
+  --shadow-card: 0 8px 30px rgba(15, 23, 42, 0.14);
+  --shadow-pdf-page: 0 4px 16px rgba(0, 0, 0, 0.34);
+  --shadow-focus: 0 0 0 2px var(--bg-1), 0 0 0 4px var(--focus-ring);
+
+  /* --- Z-Index --- */
+  --z-base: 1;
+  --z-sticky: 10;
+  --z-splitter: 20;
+  --z-dropdown: 90;
+  --z-popover: 120;
+  --z-overlay: 125;
+  --z-drawer: 130;
+  --z-modal: 150;
+  --z-toast: 200;
+
+  /* --- Transitions --- */
+  --tr-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
+  --tr-normal: 180ms cubic-bezier(0.2, 0, 0, 1);
+  --tr-slow: 260ms cubic-bezier(0.2, 0, 0, 1);
+
+  /* ==========================================================================
+   * DEFAULT DARK THEME (Overleaf 2025 Dark Slate-Navy)
+   * ========================================================================== */
+  --bg-1: var(--n-900);
+  --bg-2: var(--n-925);
+  --bg-3: var(--n-800);
+  --bg-topbar: var(--n-900);
+  --bg-rail: var(--n-925);
+  --bg-sidebar: var(--n-925);
+  --bg-toolbar: var(--n-900);
+  --bg-pdf-toolbar: var(--n-800);
+  --bg-surface: var(--n-875);
+  --bg-surface-hover: var(--n-800);
+  --bg-input: var(--n-950);
+  --bg-search: var(--n-850);
+  --bg-backdrop: rgba(10, 14, 20, 0.62);
+
+  --text-1: #e6eaed;
+  --text-2: #b4bdc9;
+  --text-3: #828890;
+  --text-on-brand: #ffffff;
+
+  --border-1: var(--n-850);
+  --border-2: var(--n-750);
+  --divider-bg: #485362;
+  --divider-hover: var(--brand-green);
+
+  --accent: #61afef;
+  --accent-bg: rgba(97, 175, 239, 0.16);
+  --purple: #c084fc;
+  --purple-bg: rgba(192, 132, 252, 0.16);
+
+  --ol-green: var(--brand-green);
+  --ol-green-hover: var(--brand-green-hover);
+  --ol-green-active: var(--brand-green-active);
+  --ol-green-soft: var(--brand-green-tint-dark);
+  --ol-green-text: #7fcca1;
+  --ol-green-border: var(--brand-green-border-dark);
+
+  --success: #7fcca1;
+  --success-bg: rgba(24, 88, 54, 0.55);
+  --success-border: var(--brand-green-border-dark);
+  --warn: #f9d28e;
+  --warn-bg: rgba(144, 92, 26, 0.28);
+  --warn-border: #905c1a;
+  --danger: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.16);
+  --danger-border: rgba(248, 113, 113, 0.36);
+  --info: #7cc4fa;
+  --info-bg: rgba(97, 175, 239, 0.16);
+  --info-border: rgba(97, 175, 239, 0.36);
+
+  /* Segmented Code/Visual pill (Overleaf 2025 Dark) */
+  --seg-track-bg: #e6eaed;
+  --seg-inactive-text: #1b222c;
+  --seg-inactive-hover: #d7dee4;
+
+  /* PDF Viewer Chrome (Dark) */
+  --pdf-canvas-bg: var(--n-825);
+  --pdf-page-bg: #ffffff;
+  --pdf-page-badge-bg: rgba(20, 26, 34, 0.8);
+
+  /* Diff Colors (Dark) */
+  --diff-add-bg: rgba(24, 88, 54, 0.48);
+  --diff-del-bg: rgba(248, 113, 113, 0.22);
+
+  /* File Tree Interactive States (Dark Chrome — measured #205938 active green) */
+  --tree-selected-bg: #205938;
+  --tree-selected-text: #ffffff;
+  --tree-multi-bg: rgba(97, 175, 239, 0.20);
+  --tree-multi-border: rgba(97, 175, 239, 0.55);
+  --tree-drop-bg: rgba(9, 136, 66, 0.28);
+  --tree-drop-border: #098842;
+
+  /* Code Editor Surface & Syntax — DEFAULT: Overleaf 2025 Pure White Light Theme */
+  --ed-bg: #ffffff;
+  --ed-gutter: #f2f2f2;
+  --ed-gutter-border: #e4e8ee;
+  --ed-gutter-text: #6e757f;
+  --ed-gutter-active: #3c3a3b;
+  --ed-text: #1b222c;
+  --ed-active-line: #ededed;
+  --ed-selection: rgba(31, 111, 235, 0.20);
+  --ed-synctex-jump: rgba(9, 136, 66, 0.16);
+  --math-tip-bg: #ffffff;
+  --math-tip-border: #d0d5dd;
+  --math-tip-text: #1b222c;
+  --math-tip-shadow: 0 8px 26px rgba(15, 23, 42, 0.18);
+  --math-tip-err: #c62828;
+  --ed-size: 13px;
+  --ed-lh: 1.5;
+  --syn-cmd: #1616d4;
+  --syn-env: #1616d4;
+  --syn-env-name: #1d7d8c;
+  --syn-heading: #1b222c;
+  --syn-math: #2d6b35;
+  --syn-comment: #3b804b;
+  --syn-brace: #495365;
+  --syn-opt: #0f6e7a;
+  --syn-label: #6b21a8;
+  --syn-url: #1d5fb8;
+  --syn-verb: #8c3b2b;
+  --syn-verb-bg: #f4f5f6;
+  --syn-special: #a65000;
+  --syn-num: #0b6e4f;
+  --syn-invalid: #c62828;
+
+  /* Scrollbar (Dark) */
+  --scroll-track: transparent;
+  --scroll-thumb: rgba(175, 181, 192, 0.22);
+  --scroll-thumb-hover: rgba(175, 181, 192, 0.38);
+}
+
+/* ============================================================================
+ * LIGHT THEME (Overleaf 2025 Light Cool Blue-Gray)
+ * ============================================================================ */
+html[data-theme="light"] {
+  --bg-1: var(--n-white);
+  --bg-2: var(--n-50);
+  --bg-3: var(--n-150);
+  --bg-topbar: var(--n-50);
+  --bg-rail: var(--n-50);
+  --bg-sidebar: var(--n-white);
+  --bg-toolbar: var(--n-50);
+  --bg-pdf-toolbar: var(--n-50);
+  --bg-surface: var(--n-white);
+  --bg-surface-hover: var(--n-100);
+  --bg-input: var(--n-white);
+  --bg-search: var(--n-150);
+  --bg-backdrop: rgba(27, 34, 44, 0.45);
+
+  --text-1: var(--n-900);
+  --text-2: var(--n-700);
+  --text-3: var(--n-600);
+  --text-on-brand: #ffffff;
+
+  --border-1: var(--n-200);
+  --border-2: var(--n-300);
+  --divider-bg: var(--n-200);
+  --divider-hover: var(--brand-green);
+
+  --accent: #1d5fb8;
+  --accent-bg: #ebf3fe;
+  --purple: #7a2e8c;
+  --purple-bg: rgba(122, 46, 140, 0.11);
+
+  --ol-green: var(--brand-green);
+  --ol-green-hover: var(--brand-green-hover);
+  --ol-green-active: var(--brand-green-active);
+  --ol-green-soft: var(--brand-green-tint-light);
+  --ol-green-text: var(--brand-green);
+  --ol-green-border: #8fd0ad;
+
+  --success: #098842;
+  --success-bg: #e5f5ec;
+  --success-border: #8fd0ad;
+  --warn: #9a5b00;
+  --warn-bg: #fef5e7;
+  --warn-border: #fad58f;
+  --danger: #c62828;
+  --danger-bg: #fdecec;
+  --danger-border: #f5c2c2;
+  --info: #1d5fb8;
+  --info-bg: #ebf3fe;
+  --info-border: #bcd7fe;
+
+  /* Segmented Code/Visual pill (Overleaf 2025 Light) */
+  --seg-track-bg: var(--n-150);
+  --seg-inactive-text: var(--n-700);
+  --seg-inactive-hover: var(--n-200);
+
+  /* PDF Viewer Chrome (Light) */
+  --pdf-canvas-bg: var(--n-200);
+  --pdf-page-bg: #ffffff;
+  --pdf-page-badge-bg: rgba(27, 34, 44, 0.78);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.12);
+  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.18);
+  --shadow-pdf-page: 0 2px 10px rgba(15, 23, 42, 0.18);
+
+  /* Diff Colors (Light) */
+  --diff-add-bg: #e5f5ec;
+  --diff-del-bg: #fdecec;
+
+  /* File Tree Interactive States (Light Chrome) */
+  --tree-selected-bg: #e5f5ec;
+  --tree-selected-text: #065a2b;
+  --tree-multi-bg: #ebf3fe;
+  --tree-multi-border: #1d5fb8;
+  --tree-drop-bg: #e5f5ec;
+  --tree-drop-border: #098842;
+
+  /* Code Editor Surface & Syntax (Overleaf 2025 Light Default) */
+  --ed-bg: #ffffff;
+  --ed-gutter: #f2f2f2;
+  --ed-gutter-border: #e4e8ee;
+  --ed-gutter-text: #6e757f;
+  --ed-gutter-active: #3c3a3b;
+  --ed-text: #1b222c;
+  --ed-active-line: #ededed;
+  --ed-selection: rgba(31, 111, 235, 0.20);
+  --ed-synctex-jump: rgba(9, 136, 66, 0.16);
+  --math-tip-bg: #ffffff;
+  --math-tip-border: #d0d5dd;
+  --math-tip-text: #1b222c;
+  --math-tip-shadow: 0 8px 26px rgba(15, 23, 42, 0.18);
+  --math-tip-err: #c62828;
+  --syn-cmd: #1616d4;
+  --syn-env: #1616d4;
+  --syn-env-name: #1d7d8c;
+  --syn-heading: #1b222c;
+  --syn-math: #2d6b35;
+  --syn-comment: #3b804b;
+  --syn-brace: #495365;
+  --syn-opt: #0f6e7a;
+  --syn-label: #6b21a8;
+  --syn-url: #1d5fb8;
+  --syn-verb: #8c3b2b;
+  --syn-verb-bg: #f4f5f6;
+  --syn-special: #a65000;
+  --syn-num: #0b6e4f;
+  --syn-invalid: #c62828;
+
+  /* Scrollbar (Light) */
+  --scroll-track: transparent;
+  --scroll-thumb: rgba(73, 83, 101, 0.22);
+  --scroll-thumb-hover: rgba(73, 83, 101, 0.38);
+}
+
+/* System-preference light fallback when data-theme is unset or system */
+@media (prefers-color-scheme: light) {
+  html:not([data-theme="dark"]):not([data-theme="light"]) {
+    --bg-1: var(--n-white);
+    --bg-2: var(--n-50);
+    --bg-3: var(--n-150);
+    --bg-topbar: var(--n-50);
+    --bg-rail: var(--n-50);
+    --bg-sidebar: var(--n-white);
+    --bg-toolbar: var(--n-50);
+    --bg-pdf-toolbar: var(--n-50);
+    --bg-surface: var(--n-white);
+    --bg-surface-hover: var(--n-100);
+    --bg-input: var(--n-white);
+    --bg-search: var(--n-150);
+    --bg-backdrop: rgba(27, 34, 44, 0.45);
+    --text-1: var(--n-900);
+    --text-2: var(--n-700);
+    --text-3: var(--n-600);
+    --border-1: var(--n-200);
+    --border-2: var(--n-300);
+    --divider-bg: var(--n-200);
+    --accent: #1d5fb8;
+    --accent-bg: #ebf3fe;
+    --purple: #7a2e8c;
+    --purple-bg: rgba(122, 46, 140, 0.11);
+    --ol-green-soft: var(--brand-green-tint-light);
+    --ol-green-text: var(--brand-green);
+    --ol-green-border: #8fd0ad;
+    --success: #098842;
+    --success-bg: #e5f5ec;
+    --success-border: #8fd0ad;
+    --warn: #9a5b00;
+    --warn-bg: #fef5e7;
+    --warn-border: #fad58f;
+    --danger: #c62828;
+    --danger-bg: #fdecec;
+    --danger-border: #f5c2c2;
+    --info: #1d5fb8;
+    --info-bg: #ebf3fe;
+    --info-border: #bcd7fe;
+    --seg-track-bg: var(--n-150);
+    --seg-inactive-text: var(--n-700);
+    --seg-inactive-hover: var(--n-200);
+    --pdf-canvas-bg: var(--n-200);
+    --pdf-page-badge-bg: rgba(27, 34, 44, 0.78);
+    --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.12);
+    --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.18);
+    --shadow-pdf-page: 0 2px 10px rgba(15, 23, 42, 0.18);
+    --diff-add-bg: #e5f5ec;
+    --diff-del-bg: #fdecec;
+    --tree-selected-bg: #e5f5ec;
+    --tree-selected-text: #065a2b;
+    --tree-multi-bg: #ebf3fe;
+    --tree-multi-border: #1d5fb8;
+    --tree-drop-bg: #e5f5ec;
+    --tree-drop-border: #098842;
+    --ed-bg: #ffffff;
+    --ed-gutter: #f2f2f2;
+    --ed-gutter-border: #e4e8ee;
+    --ed-gutter-text: #6e757f;
+    --ed-gutter-active: #3c3a3b;
+    --ed-text: #1b222c;
+    --ed-active-line: #ededed;
+    --ed-selection: rgba(31, 111, 235, 0.20);
+    --ed-synctex-jump: rgba(9, 136, 66, 0.16);
+  --math-tip-bg: #ffffff;
+  --math-tip-border: #d0d5dd;
+  --math-tip-text: #1b222c;
+  --math-tip-shadow: 0 8px 26px rgba(15, 23, 42, 0.18);
+  --math-tip-err: #c62828;
+    --syn-cmd: #1f1fa8;
+    --syn-env: #1f1fa8;
+    --syn-env-name: #7a1e48;
+    --syn-heading: #1b222c;
+    --syn-math: #2d6b35;
+    --syn-comment: #5f7569;
+    --syn-brace: #495365;
+    --syn-opt: #0f6e7a;
+    --syn-label: #6b21a8;
+    --syn-url: #1d5fb8;
+    --syn-verb: #8c3b2b;
+    --syn-verb-bg: #f4f5f6;
+    --syn-special: #a65000;
+    --syn-num: #0b6e4f;
+    --syn-invalid: #c62828;
+    --scroll-thumb: rgba(73, 83, 101, 0.22);
+    --scroll-thumb-hover: rgba(73, 83, 101, 0.38);
+  }
+}
+
+/* ============================================================================
+ * INDEPENDENT CODE EDITOR THEMES (Selectable in Settings -> Editor Theme)
+ * ============================================================================ */
+.ed-theme-dark {
+  --ed-bg: #1b222c;
+  --ed-gutter: #1a222d;
+  --ed-gutter-border: #26303c;
+  --ed-gutter-text: #6e757f;
+  --ed-gutter-active: #e6eaed;
+  --ed-text: #e6eaed;
+  --ed-active-line: #2c3645;
+  --ed-selection: rgba(97, 175, 239, 0.32);
+  --ed-synctex-jump: rgba(24, 88, 54, 0.55);
+  --math-tip-bg: #232c3b;
+  --math-tip-border: #3a4455;
+  --math-tip-text: #e6eaed;
+  --math-tip-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --math-tip-err: #f87171;
+  --syn-cmd: #7cc4fa;
+  --syn-env: #c678dd;
+  --syn-env-name: #e5c07b;
+  --syn-heading: #ffffff;
+  --syn-math: #7fcca1;
+  --syn-comment: #7f8c9b;
+  --syn-brace: #afb5c0;
+  --syn-opt: #d19a66;
+  --syn-label: #c084fc;
+  --syn-url: #61afef;
+  --syn-verb: #f8a5a5;
+  --syn-verb-bg: #26303c;
+  --syn-special: #f9d28e;
+  --syn-num: #98c379;
+  --syn-invalid: #f87171;
+}
+.ed-theme-monokai {
+  --ed-bg: #272822;
+  --ed-gutter: #22231e;
+  --ed-gutter-border: #3a3932;
+  --ed-gutter-text: #75715e;
+  --ed-gutter-active: #f8f8f2;
+  --ed-text: #f8f8f2;
+  --ed-active-line: #3e3d32;
+  --ed-selection: rgba(166, 226, 46, 0.22);
+  --syn-cmd: #66d9ef;
+  --syn-env: #f92672;
+  --syn-env-name: #e6db74;
+  --syn-heading: #ffffff;
+  --syn-math: #a6e22e;
+  --syn-comment: #75715e;
+  --syn-brace: #e6db74;
+  --syn-opt: #ae81ff;
+  --syn-label: #fd971f;
+  --syn-url: #66d9ef;
+  --syn-verb: #f92672;
+  --syn-verb-bg: #3e3d32;
+  --syn-special: #fd971f;
+  --syn-num: #ae81ff;
+  --syn-invalid: #f92672;
+}
+.ed-theme-solarized {
+  --ed-bg: #002b36;
+  --ed-gutter: #073642;
+  --ed-gutter-border: #0e4a59;
+  --ed-gutter-text: #586e75;
+  --ed-gutter-active: #eee8d5;
+  --ed-text: #93a1a1;
+  --ed-active-line: #073642;
+  --ed-selection: rgba(38, 139, 210, 0.30);
+  --syn-cmd: #268bd2;
+  --syn-env: #cb4b16;
+  --syn-env-name: #b58900;
+  --syn-heading: #eee8d5;
+  --syn-math: #2aa198;
+  --syn-comment: #586e75;
+  --syn-brace: #b58900;
+  --syn-opt: #d33682;
+  --syn-label: #6c71c4;
+  --syn-url: #268bd2;
+  --syn-verb: #dc322f;
+  --syn-verb-bg: #073642;
+  --syn-special: #cb4b16;
+  --syn-num: #859900;
+  --syn-invalid: #dc322f;
+}
+.ed-theme-nord {
+  --ed-bg: #2e3440;
+  --ed-gutter: #292e39;
+  --ed-gutter-border: #3b4252;
+  --ed-gutter-text: #616e88;
+  --ed-gutter-active: #eceff4;
+  --ed-text: #eceff4;
+  --ed-active-line: #3b4252;
+  --ed-selection: rgba(136, 192, 208, 0.25);
+  --syn-cmd: #88c0d0;
+  --syn-env: #b48ead;
+  --syn-env-name: #ebcb8b;
+  --syn-heading: #eceff4;
+  --syn-math: #a3be8c;
+  --syn-comment: #616e88;
+  --syn-brace: #ebcb8b;
+  --syn-opt: #d08770;
+  --syn-label: #81a1c1;
+  --syn-url: #88c0d0;
+  --syn-verb: #bf616a;
+  --syn-verb-bg: #3b4252;
+  --syn-special: #d08770;
+  --syn-num: #b48ead;
+  --syn-invalid: #bf616a;
+}
+.ed-theme-dracula {
+  --ed-bg: #282a36;
+  --ed-gutter: #242631;
+  --ed-gutter-border: #44475a;
+  --ed-gutter-text: #6272a4;
+  --ed-gutter-active: #f8f8f2;
+  --ed-text: #f8f8f2;
+  --ed-active-line: #44475a;
+  --ed-selection: rgba(189, 147, 249, 0.28);
+  --syn-cmd: #8be9fd;
+  --syn-env: #ff79c6;
+  --syn-env-name: #f1fa8c;
+  --syn-heading: #ffffff;
+  --syn-math: #50fa7b;
+  --syn-comment: #6272a4;
+  --syn-brace: #f1fa8c;
+  --syn-opt: #bd93f9;
+  --syn-label: #ffb86c;
+  --syn-url: #8be9fd;
+  --syn-verb: #ff5555;
+  --syn-verb-bg: #44475a;
+  --syn-special: #ffb86c;
+  --syn-num: #bd93f9;
+  --syn-invalid: #ff5555;
+}
+.ed-theme-light {
+  --ed-bg: #ffffff;
+  --ed-gutter: #f2f2f2;
+  --ed-gutter-border: #e4e8ee;
+  --ed-gutter-text: #6e757f;
+  --ed-gutter-active: #3c3a3b;
+  --ed-text: #1b222c;
+  --ed-active-line: #ededed;
+  --ed-selection: rgba(31, 111, 235, 0.20);
+  --ed-synctex-jump: rgba(9, 136, 66, 0.16);
+  --math-tip-bg: #ffffff;
+  --math-tip-border: #d0d5dd;
+  --math-tip-text: #1b222c;
+  --math-tip-shadow: 0 8px 26px rgba(15, 23, 42, 0.18);
+  --math-tip-err: #c62828;
+  --syn-cmd: #1616d4;
+  --syn-env: #1616d4;
+  --syn-env-name: #1d7d8c;
+  --syn-heading: #1b222c;
+  --syn-math: #2d6b35;
+  --syn-comment: #3b804b;
+  --syn-brace: #495365;
+  --syn-opt: #0f6e7a;
+  --syn-label: #6b21a8;
+  --syn-url: #1d5fb8;
+  --syn-verb: #8c3b2b;
+  --syn-verb-bg: #f4f5f6;
+  --syn-special: #a65000;
+  --syn-num: #0b6e4f;
+  --syn-invalid: #c62828;
+}
+
+/* ============================================================================
+ * GLOBAL ACCESSIBILITY FOCUS RING & SLEEK SCROLLBARS
+ * ============================================================================ */
+:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: var(--scroll-track);
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: var(--rad-pill);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}

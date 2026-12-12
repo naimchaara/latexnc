@@ -1,0 +1,12 @@
+{
+  "name": "latexnc",
+  "displayName": "LaTeXNC",
+  "version": "1.1.0",
+  "description": "Studio LaTeX type Overleaf intégré directement dans Antigravity (MiKTeX + SyncTeX + aperçu PDF). Fonctionne avec vos projets locaux, dépôts GitHub et conversations/projets distants avec aller-retour en un clic vers l'agent.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Ouvre LaTeXNC pour éditer et prévisualiser mon projet LaTeX",
+    "Génère un article LaTeX et ouvre-le directement dans LaTeXNC pour que je le modifie",
+    "Compile mon document dans LaTeXNC et corrige les erreurs"
+  ]
+}

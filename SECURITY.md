@@ -1,0 +1,94 @@
+# Politique de sécurité — LaTeXNC Hub
+
+## 1. Signalement d'une vulnérabilité
+
+Si vous découvrez une faille de sécurité dans LaTeXNC Hub :
+- **Ne publiez pas d'issue publique** contenant un exploit ou un token.
+- Contactez directement le mainteneur via un rapport privé de sécurité GitHub (*Security Advisories*) sur `naim-latexnc/latexnc-hub`.
+- Décrivez les étapes de reproduction, le fichier concerné et l'impact estimé.
+
+---
+
+## 2. Modèle de propriété & permissions GitHub
+
+LaTeXNC distingue strictement **deux niveaux de droits** :
+
+| Action | Propriétaire du dépôt | Collaborateur (Écriture) | Collaborateur (Lecture) |
+|---|---|---|---|
+| Consulter les fichiers & PDF | ✅ | ✅ | ✅ |
+| Modifier / créer / supprimer un fichier ou dossier | ✅ | ✅ | ❌ |
+| Compiler le PDF & SyncTeX | ✅ | ✅ | ✅ (aperçu) |
+| Collaborer en temps réel | ✅ | ✅ | ✅ (lecture) |
+| Inviter / retirer des collaborateurs | ✅ | ❌ | ❌ |
+| **Supprimer définitivement le dépôt GitHub** | ✅ | ❌ **Refusé serveur (403)** | ❌ **Refusé serveur (403)** |
+
+### Contrôle serveur de la suppression (`DELETE /api/projects/:owner/:repo`)
+- Le Cloudflare Worker (`worker/src/index.js`) authentifie l'appelant directement auprès de `GET https://api.github.com/user`, vérifie la liste des comptes bannis côté serveur, récupère les métadonnées officielles du dépôt auprès de GitHub et **refuse systématiquement (`403 FORBIDDEN_NOT_OWNER`)** si `repo.owner.login !== authUser.login`.
+- Tout contournement via `DELETE /api/gh/repos/:owner/:repo` est bloqué côté serveur (`403 USE_PROJECT_DELETE_ENDPOINT`).
+- Chaque tentative de suppression (acceptée ou refusée) est enregistrée dans un journal d'audit JSON structuré.
+- La connexion OAuth par défaut ne demande plus `delete_repo` (scopes par défaut : `repo read:org workflow`).
+
+---
+
+## 3. Garanties réelles du chiffrement temps réel
+
+- **Clé aléatoire par projet** : un secret cryptographique de 256 bits (`crypto.getRandomValues(new Uint8Array(32))`) et un identifiant de salon MQTT imprévisible de 128 bits sont générés aléatoirement et stockés dans `.latexnc-rt-key.json` à l'intérieur du dépôt GitHub privé.
+- **Chiffrement authentifié** : **AES-256-GCM** avec IV aléatoire unique de 96 bits par message et **AAD** (`owner/repo:topic:vN`) liant chaque paquet au projet.
+- **Authentification cryptographique des expéditeurs & séparation lecture/écriture** : chaque participant génère une paire **ECDSA P-256** éphémère et reçoit du Worker un certificat signé (`POST /api/rt/ticket`) liant son `login`, son `role` réel (`read` / `write`), le dépôt et sa clé publique. Chaque message MQTT est signé en ECDSA P-256 et vérifié à réception (`POST /api/rt/verify` + `crypto.subtle.verify`) : un lecteur seul ne peut ni forger un certificat d'éditeur ni usurper la signature d'un éditeur.
+- **Anti-rejeu persistant** : vérification obligatoire d'horodatage (`±60s`), `nonce` (≥ 16 car.) et `seq` monotone, persistés dans `sessionStorage` entre reconnexions.
+- **Transparence honnête** :
+  - Le chiffrement AES-256-GCM protège la **confidentialité et l'intégrité vis-à-vis du broker MQTT public (`broker.emqx.io`) et des tiers**.
+  - La clé symétrique de salon étant stockée dans le dépôt GitHub privé, **GitHub** (en tant qu'hébergeur) y a techniquement accès : il ne s'agit pas de zero-knowledge vis-à-vis de GitHub.
+
+---
+
+## 4. Importation ZIP, XSS & GitHub Actions
+
+- **Protection ZIP bombs & Path Traversal** : limites strictes (300 fichiers max, 25 Mo/fichier, 100 Mo total décompressé, ratio max 100:1 vérifié en streaming), rejet de `..`, octets nuls, lecteurs Windows (`C:\`), `.git/`, `.github/` (empêche l'injection de workflows malveillants) et `.latexnc-rt-key.json`.
+- **XSS** : échappement complet (`& < > " '`), validation stricte des couleurs hexadécimales (`safeHexColor`), construction DOM sécurisée (`textContent`) pour les curseurs et badges collaborateurs, `Content-Security-Policy` et `Referrer-Policy: no-referrer`.
+- **GitHub Actions** : actions verrouillées sur des **SHA de commit complets (40 caractères)**, permissions minimales (`contents: read` au niveau workflow, `contents: write` uniquement sur le job de build), validation stricte du nom de fichier principal (`^[A-Za-z0-9._/-]+$`) passé par `env:` (zéro injection shell).
+
+---
+
+## 5. Confidentialité & données enregistrées
+
+- Les projets privés restent hébergés sur le compte GitHub privé de leur propriétaire.
+- L'annuaire communautaire et les demandes de collaboration reposent sur des issues GitHub publiques du dépôt `latexnc-hub` : seuls le `@login` GitHub et le message volontaire de demande y apparaissent (aucun nom de projet privé ni contenu LaTeX).
+---
+
+## 6. Déploiement sécurisé & contraintes opérationnelles (v4)
+
+### Secrets et variables Cloudflare requis
+```bash
+cd worker
+npx wrangler secret put GITHUB_CLIENT_ID
+npx wrangler secret put GITHUB_CLIENT_SECRET
+npx wrangler secret put SESSION_SECRET      # >= 32 caractères aléatoires (fail-closed si absent)
+npx wrangler secret put ADMIN_GITHUB_ID     # ID GitHub numérique unique (fail-closed si absent/invalide)
+# Optionnel : restreindre l'accès à une liste blanche d'IDs numériques
+# npx wrangler secret put ALLOWED_GITHUB_IDS
+```
+Pour la révocation distribuée des sessions (`sid`) entre tous les isolats Cloudflare, liez un namespace KV `REVOKED_SESSIONS` dans `worker/wrangler.toml` (sans KV, la révocation reste active dans l'isolat courant avec un TTL glissant de 24 h).
+
+### Cookies cross-site (`SameSite=None`) & recommandation de domaine commun
+- Tant que le front est hébergé sur `*.github.io` et le Worker sur `*.workers.dev`, les cookies de session sont **cross-site** (`SameSite=None; Secure`), ce que **Safari (ITP)** et **Firefox (ETP strict)** peuvent bloquer.
+- **Recommandation production** : héberger le front et le Worker sous un **domaine commun** (ex. `latexnc.mondomaine.tld` + `api.latexnc.mondomaine.tld` ou Cloudflare Pages + route Worker `/api/*`, `/auth/*`), permettant de passer en `SameSite=Lax`.
+
+### Rate limiting Cloudflare (isolats)
+- Le limiteur en mémoire (`rateBuckets`) est local à chaque isolat Cloudflare Worker et ne protège pas contre une attaque distribuée multi-POP.
+- Pour un passage à l'échelle, activer **Cloudflare Rate Limiting (WAF)** en amont du Worker ou utiliser des **Cloudflare Durable Objects**.
+
+### Subresource Integrity (SRI) pour PDF.js (`pdf.min.js` & `pdf.worker.min.js`)
+Les deux scripts PDF.js chargés depuis jsDelivr sont épinglés sur la même version exacte **`pdfjs-dist@3.11.174`** (aucun chargement `cmaps` ou autre CDN externe) :
+- `web/index.html` : `https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js` (`crossorigin="anonymous"`)
+- `web/index.html` (`renderPdfWithPdfJs`) : `https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js`
+
+Pour calculer les sommes SHA-384 SRI exactes avant mise en production :
+```bash
+curl -sSL https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js | openssl dgst -sha384 -binary | openssl base64 -A
+curl -sSL https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js | openssl dgst -sha384 -binary | openssl base64 -A
+```
+Ajouter `integrity="sha384-<HASH>"` sur la balise `<script>` de `pdf.min.js` (et, pour une intégrité totale du worker sans dépendance CDN, héberger `pdf.worker.min.js` en local sur le même domaine).
+
+### Vérification du dépôt hub
+- Vérifier manuellement les fichiers réels présents dans `.github/workflows/` sur le dépôt `naim-latexnc/latexnc-hub` afin de confirmer que toutes les actions y sont épinglées sur des SHA de commit (40 caractères) avec permissions minimales.

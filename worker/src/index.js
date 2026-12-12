@@ -1,0 +1,963 @@
+/**
+ * LaTeXNC Hub — Hardened Cloudflare Worker Security Gateway (v4)
+ *
+ * Security controls implemented:
+ *  1. Strict /api/gh/* path normalization + explicit block on /repositories/* + STRICT WHITELIST
+ *     (default deny 403; blocks POST .../transfer, PATCH /repos/:o/:r, DELETE /repos/:o/:r, /user/*,
+ *     encoded traversal %2F/%2D/%2E/.., double-encoding, and trailing slashes).
+ *  2. JSON-parsed moderation guard (no raw regex; prevents Unicode escape bypass like "ban\u006eed").
+ *  3. Ban system v4:
+ *     - Full pagination (follows Link rel="next", cap 20 pages = 2000 issues)
+ *     - Author verified: ONLY issues authored by ADMIN_GITHUB_ID count as bans
+ *     - Separate fetchedAt vs lastAttemptAt (15s error cooldown) + maxStaleMs (5 min) -> fail-closed 503
+ *  4. Realtime certificates v4:
+ *     - Short 7-minute TTL (RT_CERT_TTL_MS = 7 * 60 * 1000)
+ *     - Re-verifies ban status AND live GitHub repo permissions in POST /api/rt/verify
+ *  5. Sessions v4:
+ *     - 24h sliding TTL (SESSION_TTL_SEC = 86400)
+ *     - Revocable session ID (sid) invalidated on POST /auth/logout (optional KV REVOKED_SESSIONS + isolate fallback)
+ *     - Optional private access allowlist (ALLOWED_GITHUB_IDS)
+ *  6. Dedicated ownership-checked /api/projects routes (GET list, POST create, PATCH rename/archive, DELETE repo, PATCH invitation).
+ */
+
+const GITHUB_API = 'https://api.github.com';
+const SESSION_COOKIE = '__Host-lnc_sess';
+const CSRF_COOKIE = 'lnc_csrf';
+export const SESSION_TTL_SEC = 60 * 60 * 24; // 24 hours sliding TTL
+export const RT_CERT_TTL_MS = 7 * 60 * 1000; // 7 minutes (5-10 min range)
+export const BAN_CACHE_TTL_MS = 60_000; // 60s normal refresh
+export const BAN_ERROR_COOLDOWN_MS = 15_000; // 15s cooldown on GitHub outage
+export const BAN_CACHE_MAX_STALE_MS = 5 * 60_000; // 5 min strict max stale -> fail-closed 503
+export const MAX_BAN_PAGES = 20; // Safety pagination cap (20 * 100 = 2000 bans)
+
+// Per-isolate sliding window rate limiter (see SECURITY.md for distributed scaling options)
+const rateBuckets = new Map();
+function checkRateLimit(key, maxReqs, windowMs) {
+  const now = Date.now();
+  let arr = rateBuckets.get(key);
+  if (!arr) { arr = []; rateBuckets.set(key, arr); }
+  while (arr.length && now - arr[0] > windowMs) arr.shift();
+  if (arr.length >= maxReqs) return false;
+  arr.push(now);
+  if (rateBuckets.size > 2000) {
+    for (const [k, v] of rateBuckets.entries()) {
+      if (!v.length || now - v[v.length - 1] > windowMs) rateBuckets.delete(k);
+    }
+  }
+  return true;
+}
+
+// Fail-safe ban list cache with separate fetchedAt & lastAttemptAt
+export const banCache = { logins: new Set(), fetchedAt: 0, lastAttemptAt: 0 };
+
+// Bounded 25s permission cache for /api/rt/verify to prevent GitHub API quota exhaustion
+export const RT_PERM_CACHE_TTL_MS = 25_000;
+export const rtPermCache = new Map(); // "owner/repo:login" -> { permission, expiresAt }
+
+// Revoked session IDs (isolate fallback when KV binding REVOKED_SESSIONS is not configured)
+export const revokedSessions = new Map(); // sid -> expiresAtMs
+
+async function revokeSessionId(sid, expMs, env) {
+  if (!sid) return;
+  const ttlSec = Math.max(60, Math.ceil(((expMs || (Date.now() + SESSION_TTL_SEC * 1000)) - Date.now()) / 1000));
+  revokedSessions.set(sid, Date.now() + ttlSec * 1000);
+  if (revokedSessions.size > 5000) {
+    const now = Date.now();
+    for (const [k, exp] of revokedSessions.entries()) {
+      if (exp <= now) revokedSessions.delete(k);
+    }
+  }
+  if (env && env.REVOKED_SESSIONS && typeof env.REVOKED_SESSIONS.put === 'function') {
+    try { await env.REVOKED_SESSIONS.put(`rev:${sid}`, '1', { expirationTtl: ttlSec }); } catch (_) {}
+  }
+}
+
+async function isSessionRevoked(sid, env) {
+  if (!sid) return false;
+  const localExp = revokedSessions.get(sid);
+  if (localExp && localExp > Date.now()) return true;
+  if (localExp) revokedSessions.delete(sid);
+  if (env && env.REVOKED_SESSIONS && typeof env.REVOKED_SESSIONS.get === 'function') {
+    try {
+      const v = await env.REVOKED_SESSIONS.get(`rev:${sid}`);
+      if (v) return true;
+    } catch (_) {}
+  }
+  return false;
+}
+
+function parseAllowedOrigins(env) {
+  const raw = (env && env.ALLOWED_ORIGINS) || 'https://naim-latexnc.github.io';
+  return raw.split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+function getAdminIdList(env) {
+  return String((env && env.ADMIN_GITHUB_ID) || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => /^\d+$/.test(s));
+}
+
+function isUserAllowedByAllowlist(user, env) {
+  const raw = String((env && env.ALLOWED_GITHUB_IDS) || '').trim();
+  if (!raw) return true; // Backwards-compatible when unset
+  const allowed = raw.split(',').map((s) => s.trim()).filter((s) => /^\d+$/.test(s));
+  if (!allowed.length) return true;
+  const admins = getAdminIdList(env);
+  const uid = String((user && user.id) || '');
+  return allowed.includes(uid) || admins.includes(uid);
+}
+
+function getCorsHeaders(request, env) {
+  const origin = request.headers.get('Origin') || '';
+  const allowed = parseAllowedOrigins(env);
+  const matched = allowed.includes(origin) ? origin : allowed[0];
+  return {
+    'Access-Control-Allow-Origin': matched,
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-LaTeXNC-CSRF, Accept',
+    'Vary': 'Origin',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
+  };
+}
+
+function isOriginAllowed(request, env) {
+  const origin = request.headers.get('Origin');
+  if (!origin) return false;
+  return parseAllowedOrigins(env).includes(origin);
+}
+
+function jsonResp(data, status, request, env, extraHeaders = {}, setCookies = []) {
+  const h = new Headers({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...getCorsHeaders(request, env),
+    ...extraHeaders,
+  });
+  for (const c of setCookies) h.append('Set-Cookie', c);
+  return new Response(JSON.stringify(data), { status, headers: h });
+}
+
+function parseCookies(request) {
+  const raw = request.headers.get('Cookie') || '';
+  const out = {};
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return out;
+}
+
+function b64uEncode(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function b64uDecode(str) {
+  const pad = str.length % 4 === 0 ? '' : '='.repeat(4 - (str.length % 4));
+  const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/') + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function hasValidSessionSecret(env) {
+  return Boolean(env && typeof env.SESSION_SECRET === 'string' && env.SESSION_SECRET.length >= 32);
+}
+
+async function getSessionKey(env) {
+  if (!hasValidSessionSecret(env)) throw new Error('SERVER_MISCONFIGURED: SESSION_SECRET must be >= 32 chars');
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(env.SESSION_SECRET));
+  return crypto.subtle.importKey('raw', hash, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+async function sealSession(payload, env) {
+  const key = await getSessionKey(env);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const pt = new TextEncoder().encode(JSON.stringify(payload));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, pt));
+  const combined = new Uint8Array(iv.length + ct.length);
+  combined.set(iv, 0);
+  combined.set(ct, iv.length);
+  return b64uEncode(combined);
+}
+
+async function unsealSession(cookieVal, env) {
+  if (!cookieVal || !hasValidSessionSecret(env)) return null;
+  try {
+    const key = await getSessionKey(env);
+    const bytes = b64uDecode(cookieVal);
+    if (bytes.length < 28) return null;
+    const iv = bytes.slice(0, 12);
+    const ct = bytes.slice(12);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+    const data = JSON.parse(new TextDecoder().decode(pt));
+    if (!data || !data.token || !data.exp || Date.now() > data.exp) return null;
+    if (data.sid && await isSessionRevoked(data.sid, env)) return null;
+    return data;
+  } catch (_) {
+    return null;
+  }
+}
+
+function randomHex(nBytes = 16) {
+  const b = crypto.getRandomValues(new Uint8Array(nBytes));
+  return Array.from(b).map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+async function githubFetch(path, token, { method = 'GET', body } = {}) {
+  const target = /^https:\/\/api\.github\.com\//i.test(path) ? path : `${GITHUB_API}${path}`;
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'LaTeXNC-Security-Gateway/4.0',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(target, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch (_) {}
+  return { status: res.status, ok: res.ok, json, text, headers: res.headers };
+}
+
+async function githubPaginate(path, token, maxPages = 15) {
+  const out = [];
+  const sep = path.includes('?') ? '&' : '?';
+  let next = `${path}${sep}per_page=100`;
+  for (let i = 0; i < maxPages && next; i++) {
+    const r = await githubFetch(next, token);
+    if (!r.ok || !Array.isArray(r.json)) return { ok: false, status: r.status, items: out };
+    out.push(...r.json);
+    const link = (r.headers && r.headers.get && r.headers.get('link')) || '';
+    const m = link.match(/<([^>]+)>;\s*rel="next"/i);
+    next = m ? m[1] : null;
+  }
+  return { ok: true, status: 200, items: out };
+}
+
+// Strict numeric GitHub User ID check ONLY (fail-closed if ADMIN_GITHUB_ID missing or non-numeric)
+function checkIsSiteAdmin(user, env) {
+  if (!user || !user.id) return false;
+  const adminIds = getAdminIdList(env);
+  if (!adminIds.length) return false;
+  return adminIds.includes(String(user.id));
+}
+
+async function getAuthContext(request, env) {
+  const cookies = parseCookies(request);
+  let token = '';
+  let fromCookie = false;
+  let sid = '';
+  let sessExp = 0;
+  if (cookies[SESSION_COOKIE]) {
+    const sess = await unsealSession(cookies[SESSION_COOKIE], env);
+    if (sess && sess.token) {
+      token = sess.token;
+      fromCookie = true;
+      sid = sess.sid || '';
+      sessExp = sess.exp || 0;
+    }
+  }
+  if (!token) {
+    const auth = request.headers.get('Authorization') || '';
+    const m = auth.match(/^Bearer\s+(.+)$/i);
+    if (m) token = m[1].trim();
+  }
+  if (!token) return null;
+
+  const uRes = await githubFetch('/user', token);
+  if (!uRes.ok || !uRes.json || !uRes.json.login) return null;
+  if (!isUserAllowedByAllowlist(uRes.json, env)) return null;
+  const isSiteAdmin = checkIsSiteAdmin(uRes.json, env);
+  return { token, user: uRes.json, isSiteAdmin, fromCookie, sid, sessExp, csrfCookie: cookies[CSRF_COOKIE] || '' };
+}
+
+// Ban system v4:
+//  - Full pagination (up to MAX_BAN_PAGES = 20)
+//  - Strictly filters by issue.user.id in ADMIN_GITHUB_ID
+//  - Separate fetchedAt vs lastAttemptAt (15s error cooldown)
+//  - Strict maxStaleMs (5 min): prolonged GitHub outage -> fail-closed 'unavailable' (503)
+async function checkBanStatusServerSide(login, isSiteAdmin, token, env) {
+  if (isSiteAdmin) return 'allowed';
+  const org = (env && env.HUB_ORG) || 'naim-latexnc';
+  const hubRepo = (env && env.HUB_REPO) || 'latexnc-hub';
+  const adminIds = getAdminIdList(env);
+  const now = Date.now();
+  const isFresh = banCache.fetchedAt > 0 && (now - banCache.fetchedAt <= BAN_CACHE_TTL_MS);
+  const inCooldown = banCache.lastAttemptAt > 0 && (now - banCache.lastAttemptAt < BAN_ERROR_COOLDOWN_MS);
+
+  if (!isFresh && !inCooldown) {
+    banCache.lastAttemptAt = now;
+    try {
+      const pg = await githubPaginate(
+        `/repos/${encodeURIComponent(org)}/${encodeURIComponent(hubRepo)}/issues?state=open&labels=banned`,
+        token,
+        MAX_BAN_PAGES,
+      );
+      if (pg.ok) {
+        const next = new Set();
+        for (const iss of pg.items) {
+          if (!iss || iss.pull_request) continue;
+          // ONLY trust ban issues authored by ADMIN_GITHUB_ID!
+          const authorId = String((iss.user && iss.user.id) || '');
+          if (!adminIds.length || !adminIds.includes(authorId)) continue;
+          const m = String(iss.title || '').match(/@([a-zA-Z0-9-]+)/);
+          if (m) next.add(m[1].toLowerCase());
+        }
+        banCache.logins = next;
+        banCache.fetchedAt = now;
+      } else {
+        auditLog({ event: 'ban_cache_refresh_failed', status: pg.status });
+      }
+    } catch (err) {
+      auditLog({ event: 'ban_cache_refresh_error', message: String(err && err.message || err) });
+    }
+  }
+  // Fail-closed on cold start OR when cache exceeds strict maxStaleMs (prolonged outage)
+  if (banCache.fetchedAt === 0 || (now - banCache.fetchedAt > BAN_CACHE_MAX_STALE_MS)) {
+    return 'unavailable';
+  }
+  return banCache.logins.has(String(login || '').toLowerCase()) ? 'banned' : 'allowed';
+}
+
+function banRejectionResp(status, request, env) {
+  if (status === 'unavailable') {
+    return jsonResp({ error: 'BAN_CHECK_UNAVAILABLE', message: 'Vérification de sécurité temporairement indisponible. Réessayez dans un instant.' }, 503, request, env);
+  }
+  return jsonResp({ error: 'USER_BANNED', message: 'Votre compte a été suspendu.' }, 403, request, env);
+}
+
+// Strict path normalization BEFORE routing (rejects encoded traversal, double-encoding, /repositories/*, trailing slash)
+export function normalizeAndValidateGhPath(rawGhPath) {
+  const s = String(rawGhPath || '');
+  const qIdx = s.indexOf('?');
+  const rawPathname = qIdx >= 0 ? s.slice(0, qIdx) : s;
+  const search = qIdx >= 0 ? s.slice(qIdx) : '';
+
+  if (!rawPathname.startsWith('/')) return { ok: false, status: 400, error: 'INVALID_PATH' };
+  // Reject encoded slash (%2F), dot (%2E), hyphen (%2D), null (%00), double-encoding (%25), backslash, control chars
+  if (/%(?:2f|2e|2d|00|25)/i.test(rawPathname) || /[\\\x00-\x1f\x7f]/.test(rawPathname)) {
+    return { ok: false, status: 400, error: 'ENCODED_OR_INVALID_PATH' };
+  }
+  // Reject trailing slash and empty segments (//)
+  if (rawPathname.length > 1 && (rawPathname.endsWith('/') || rawPathname.includes('//'))) {
+    return { ok: false, status: 400, error: 'INVALID_PATH_FORMAT' };
+  }
+
+  let decoded;
+  try { decoded = decodeURIComponent(rawPathname); } catch (_) {
+    return { ok: false, status: 400, error: 'MALFORMED_ENCODING' };
+  }
+  const segs = decoded.slice(1).split('/');
+  if (segs.some((seg) => !seg || seg === '.' || seg === '..' || seg.includes('/') || seg.includes('\\'))) {
+    return { ok: false, status: 400, error: 'PATH_TRAVERSAL_BLOCKED' };
+  }
+  // Explicitly block /repositories/* (numeric repo ID bypass)
+  if (segs[0].toLowerCase() === 'repositories') {
+    return { ok: false, status: 403, error: 'REPOSITORIES_BYPASS_BLOCKED' };
+  }
+  return { ok: true, pathname: rawPathname, decoded, segs, search };
+}
+
+// Strict WHITELIST of allowed (method, path) routes on /api/gh/* (DEFAULT DENY 403!)
+const SEG = '[A-Za-z0-9_.-]+';
+const WHITELIST_RULES = [
+  // Repository read metadata
+  { methods: ['GET'], re: new RegExp(`^/repos/${SEG}/${SEG}$`) },
+  // Contents (files & folders inside repo)
+  { methods: ['GET', 'PUT', 'DELETE'], re: new RegExp(`^/repos/${SEG}/${SEG}/contents/.+$`) },
+  // Commits & Git data (history, restore, atomic tree push)
+  { methods: ['GET'], re: new RegExp(`^/repos/${SEG}/${SEG}/commits$`) },
+  { methods: ['GET'], re: new RegExp(`^/repos/${SEG}/${SEG}/commits/[0-9a-fA-F]{7,40}$`) },
+  { methods: ['POST'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/blobs$`) },
+  { methods: ['GET'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/blobs/[0-9a-fA-F]{40}$`) },
+  { methods: ['POST'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/trees$`) },
+  { methods: ['GET'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/trees/[0-9a-fA-F]{40}$`) },
+  { methods: ['POST'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/commits$`) },
+  { methods: ['GET'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/commits/[0-9a-fA-F]{40}$`) },
+  { methods: ['GET'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/ref/heads/${SEG}$`) },
+  { methods: ['PATCH'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/refs/heads/${SEG}$`) },
+  // GitHub Actions compile runs & dispatch
+  { methods: ['GET'], re: new RegExp(`^/repos/${SEG}/${SEG}/actions/runs$`) },
+  { methods: ['POST'], re: new RegExp(`^/repos/${SEG}/${SEG}/actions/workflows/${SEG}/dispatches$`) },
+  // Collaborators, invitations & topics
+  { methods: ['GET'], re: new RegExp(`^/repos/${SEG}/${SEG}/collaborators$`) },
+  { methods: ['PUT', 'DELETE'], re: new RegExp(`^/repos/${SEG}/${SEG}/collaborators/${SEG}$`) },
+  { methods: ['GET'], re: new RegExp(`^/repos/${SEG}/${SEG}/invitations$`) },
+  { methods: ['PATCH', 'DELETE'], re: new RegExp(`^/repos/${SEG}/${SEG}/invitations/\\d+$`) },
+  { methods: ['PUT'], re: new RegExp(`^/repos/${SEG}/${SEG}/topics$`) },
+];
+
+export function isGhRouteWhitelisted(method, decodedPath, env) {
+  const m = String(method || '').toUpperCase();
+  for (const rule of WHITELIST_RULES) {
+    if (rule.methods.includes(m) && rule.re.test(decodedPath)) return true;
+  }
+  // Hub-only issues, comments & labels
+  const org = ((env && env.HUB_ORG) || 'naim-latexnc').toLowerCase();
+  const hubRepo = ((env && env.HUB_REPO) || 'latexnc-hub').toLowerCase();
+  const pLower = decodedPath.toLowerCase();
+  const hubPrefix = `/repos/${org}/${hubRepo}`;
+  if (pLower === `${hubPrefix}/issues` && ['GET', 'POST'].includes(m)) return true;
+  if (new RegExp(`^${hubPrefix}/issues/\\d+$`).test(pLower) && ['GET', 'PATCH'].includes(m)) return true;
+  if (new RegExp(`^${hubPrefix}/issues/\\d+/comments$`).test(pLower) && ['GET', 'POST'].includes(m)) return true;
+  if (new RegExp(`^${hubPrefix}/issues/\\d+/labels$`).test(pLower) && m === 'POST') return true;
+  if (new RegExp(`^${hubPrefix}/issues/\\d+/labels/${SEG}$`).test(pLower) && m === 'DELETE') return true;
+  if (pLower === `${hubPrefix}/labels` && m === 'POST') return true;
+  return false;
+}
+
+// JSON-parsed moderation guard (zero regex bypass via Unicode escapes like "ban\u006eed")
+export function checkHubModerationGuard(decodedPath, method, bodyText, isSiteAdmin, env) {
+  const m = String(method || '').toUpperCase();
+  if (['GET', 'HEAD'].includes(m)) return { ok: true };
+  const org = ((env && env.HUB_ORG) || 'naim-latexnc').toLowerCase();
+  const hubRepo = ((env && env.HUB_REPO) || 'latexnc-hub').toLowerCase();
+  const pLower = decodedPath.toLowerCase();
+  const hubPrefix = `/repos/${org}/${hubRepo}`;
+  if (!pLower.startsWith(`${hubPrefix}/`)) return { ok: true };
+
+  // Any label mutation on the hub repo is strictly admin-only
+  if (pLower.includes('/labels')) {
+    return isSiteAdmin ? { ok: true } : { ok: false, status: 403, error: 'FORBIDDEN_NOT_ADMIN' };
+  }
+
+  // Parse JSON strictly for all hub issue/comment mutations
+  let parsed = {};
+  if (bodyText !== undefined && bodyText !== '') {
+    try { parsed = JSON.parse(bodyText); } catch (_) {
+      return { ok: false, status: 400, error: 'INVALID_JSON' };
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, status: 400, error: 'INVALID_JSON' };
+    }
+  }
+
+  // Inspect DECODED JSON fields for any ban/moderation intent (catches "ban\u006eed", "[BAN]", etc.)
+  const labelsArr = Array.isArray(parsed.labels) ? parsed.labels : [];
+  const hasBannedLabel = labelsArr.some((l) => String(typeof l === 'string' ? l : (l && l.name) || '').trim().toLowerCase() === 'banned');
+  const titleStr = String(parsed.title || '');
+  const isBanTitle = /^\s*\[ban\]/i.test(titleStr);
+  const isIssuePatch = m === 'PATCH' && new RegExp(`^${hubPrefix}/issues/\\d+$`).test(pLower);
+
+  if (hasBannedLabel || isBanTitle) {
+    return isSiteAdmin ? { ok: true } : { ok: false, status: 403, error: 'FORBIDDEN_NOT_ADMIN' };
+  }
+  // Strictly reserve ALL hub issue PATCH mutations (closing/editing/relabeling) to ADMIN_GITHUB_ID
+  // (prevents non-admins from closing/tampering with ban issues; collab requests resolve via comments)
+  if (isIssuePatch && !isSiteAdmin) {
+    return { ok: false, status: 403, error: 'FORBIDDEN_NOT_ADMIN' };
+  }
+  return { ok: true };
+}
+
+// HMAC-SHA256 signing for realtime participant role certificates
+async function getRtCertHmacKey(env) {
+  if (!hasValidSessionSecret(env)) throw new Error('SERVER_MISCONFIGURED');
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`rt-cert-v1:${env.SESSION_SECRET}`));
+  return crypto.subtle.importKey('raw', hash, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+
+async function signRtCert(certJsonStr, env) {
+  const key = await getRtCertHmacKey(env);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(certJsonStr)));
+  return b64uEncode(sig);
+}
+
+async function verifyRtCert(certJsonStr, sigB64u, env) {
+  if (!certJsonStr || !sigB64u || !hasValidSessionSecret(env)) return false;
+  try {
+    const key = await getRtCertHmacKey(env);
+    const sigBytes = b64uDecode(sigB64u);
+    return await crypto.subtle.verify('HMAC', key, sigBytes, new TextEncoder().encode(certJsonStr));
+  } catch (_) {
+    return false;
+  }
+}
+
+function verifyCsrf(request, auth, env) {
+  if (!isOriginAllowed(request, env)) return { ok: false, reason: 'ORIGIN_NOT_ALLOWED' };
+  if (auth && auth.fromCookie) {
+    const hdr = request.headers.get('X-LaTeXNC-CSRF') || '';
+    if (!hdr || !auth.csrfCookie || hdr !== auth.csrfCookie) {
+      return { ok: false, reason: 'CSRF_TOKEN_MISMATCH' };
+    }
+  }
+  return { ok: true };
+}
+
+function auditLog(entry) {
+  console.log(JSON.stringify({ ts: new Date().toISOString(), service: 'latexnc-gateway', ...entry }));
+}
+
+async function issueSessionCookies(token, user, env, existingSid = '') {
+  const sid = existingSid || randomHex(16);
+  const exp = Date.now() + SESSION_TTL_SEC * 1000;
+  const sealed = await sealSession({ sid, token, login: user.login, id: user.id, exp }, env);
+  const csrfToken = randomHex(16);
+  const setCookies = [
+    `${SESSION_COOKIE}=${encodeURIComponent(sealed)}; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=${SESSION_TTL_SEC}`,
+    `${CSRF_COOKIE}=${encodeURIComponent(csrfToken)}; Secure; SameSite=None; Path=/; Max-Age=${SESSION_TTL_SEC}`,
+  ];
+  return { sid, exp, csrfToken, setCookies };
+}
+
+export async function handleRequest(request, env) {
+  const url = new URL(request.url);
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: getCorsHeaders(request, env) });
+  }
+
+  if (!checkRateLimit(`ip:${ip}`, 180, 60_000)) {
+    return jsonResp({ error: 'RATE_LIMITED', message: 'Trop de requêtes, réessayez dans un instant.' }, 429, request, env);
+  }
+
+  // 1) POST /auth/exchange -> OAuth code exchange (24h sliding HttpOnly cookie, fail-closed if SESSION_SECRET missing)
+  if (url.pathname === '/auth/exchange' && request.method === 'POST') {
+    if (!isOriginAllowed(request, env)) return jsonResp({ error: 'ORIGIN_NOT_ALLOWED' }, 403, request, env);
+    if (!hasValidSessionSecret(env)) return jsonResp({ error: 'SERVER_MISCONFIGURED', message: 'SESSION_SECRET manquant.' }, 500, request, env);
+    if (!checkRateLimit(`auth:${ip}`, 20, 60_000)) return jsonResp({ error: 'RATE_LIMITED' }, 429, request, env);
+
+    const body = await request.json().catch(() => ({}));
+    const code = String(body.code || '').trim();
+    if (!code) return jsonResp({ error: 'MISSING_CODE' }, 400, request, env);
+
+    const ghRes = await fetch('https://github.com/login/oauth/access_token', {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code }),
+    });
+    const tokJson = await ghRes.json().catch(() => ({}));
+    if (!tokJson.access_token) {
+      return jsonResp({ error: tokJson.error || 'OAUTH_EXCHANGE_FAILED', error_description: tokJson.error_description }, 400, request, env);
+    }
+
+    const uRes = await githubFetch('/user', tokJson.access_token);
+    if (!uRes.ok || !uRes.json || !uRes.json.login) return jsonResp({ error: 'GITHUB_USER_FETCH_FAILED' }, 401, request, env);
+    if (!isUserAllowedByAllowlist(uRes.json, env)) return jsonResp({ error: 'USER_NOT_ALLOWED' }, 403, request, env);
+
+    const isSiteAdmin = checkIsSiteAdmin(uRes.json, env);
+    const banSt = await checkBanStatusServerSide(uRes.json.login, isSiteAdmin, tokJson.access_token, env);
+    if (banSt !== 'allowed') {
+      auditLog({ event: 'login_blocked', reason: banSt, login: uRes.json.login, ip });
+      return banRejectionResp(banSt, request, env);
+    }
+
+    const { csrfToken, setCookies } = await issueSessionCookies(tokJson.access_token, uRes.json, env);
+    auditLog({ event: 'login_ok', login: uRes.json.login, userId: uRes.json.id, isSiteAdmin, ip, mode: 'oauth' });
+    return jsonResp({
+      ok: true,
+      user: { id: uRes.json.id, login: uRes.json.login, avatar_url: uRes.json.avatar_url, name: uRes.json.name },
+      isSiteAdmin,
+      adminIds: getAdminIdList(env),
+      csrfToken,
+    }, 200, request, env, {}, setCookies);
+  }
+
+  // 1b) POST /auth/pat -> seal manual PAT into 24h HttpOnly cookie
+  if (url.pathname === '/auth/pat' && request.method === 'POST') {
+    if (!isOriginAllowed(request, env)) return jsonResp({ error: 'ORIGIN_NOT_ALLOWED' }, 403, request, env);
+    if (!hasValidSessionSecret(env)) return jsonResp({ error: 'SERVER_MISCONFIGURED', message: 'SESSION_SECRET manquant.' }, 500, request, env);
+    if (!checkRateLimit(`auth:${ip}`, 20, 60_000)) return jsonResp({ error: 'RATE_LIMITED' }, 429, request, env);
+
+    const body = await request.json().catch(() => ({}));
+    const token = String(body.token || '').trim();
+    if (!token) return jsonResp({ error: 'MISSING_TOKEN' }, 400, request, env);
+
+    const uRes = await githubFetch('/user', token);
+    if (!uRes.ok || !uRes.json || !uRes.json.login) return jsonResp({ error: 'INVALID_TOKEN', message: 'Clé GitHub invalide.' }, 401, request, env);
+    if (!isUserAllowedByAllowlist(uRes.json, env)) return jsonResp({ error: 'USER_NOT_ALLOWED' }, 403, request, env);
+
+    const isSiteAdmin = checkIsSiteAdmin(uRes.json, env);
+    const banSt = await checkBanStatusServerSide(uRes.json.login, isSiteAdmin, token, env);
+    if (banSt !== 'allowed') {
+      auditLog({ event: 'pat_login_blocked', reason: banSt, login: uRes.json.login, ip });
+      return banRejectionResp(banSt, request, env);
+    }
+
+    const { csrfToken, setCookies } = await issueSessionCookies(token, uRes.json, env);
+    auditLog({ event: 'login_ok', login: uRes.json.login, userId: uRes.json.id, isSiteAdmin, ip, mode: 'pat' });
+    return jsonResp({
+      ok: true,
+      user: { id: uRes.json.id, login: uRes.json.login, avatar_url: uRes.json.avatar_url, name: uRes.json.name },
+      isSiteAdmin,
+      adminIds: getAdminIdList(env),
+      csrfToken,
+    }, 200, request, env, {}, setCookies);
+  }
+
+  // 1c) GET /auth/me -> restore & slide 24h HttpOnly cookie session
+  if (url.pathname === '/auth/me' && request.method === 'GET') {
+    const auth = await getAuthContext(request, env);
+    if (!auth) return jsonResp({ authenticated: false }, 200, request, env);
+    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
+
+    let setCookies = [];
+    let csrfToken = auth.csrfCookie || '';
+    if (auth.fromCookie && hasValidSessionSecret(env)) {
+      // Slide 24h TTL while keeping the same revocable sid
+      const refreshed = await issueSessionCookies(auth.token, auth.user, env, auth.sid);
+      csrfToken = refreshed.csrfToken;
+      setCookies = refreshed.setCookies;
+    }
+    return jsonResp({
+      authenticated: true,
+      user: { id: auth.user.id, login: auth.user.login, avatar_url: auth.user.avatar_url, name: auth.user.name },
+      isSiteAdmin: auth.isSiteAdmin,
+      adminIds: getAdminIdList(env),
+      csrfToken,
+    }, 200, request, env, {}, setCookies);
+  }
+
+  // 2) POST /auth/logout -> revoke sid server-side + clear HttpOnly cookies
+  if (url.pathname === '/auth/logout' && request.method === 'POST') {
+    const cookies = parseCookies(request);
+    if (cookies[SESSION_COOKIE]) {
+      const sess = await unsealSession(cookies[SESSION_COOKIE], env);
+      if (sess && sess.sid) {
+        await revokeSessionId(sess.sid, sess.exp, env);
+        auditLog({ event: 'session_revoked', sid: sess.sid.slice(0, 8), login: sess.login, ip });
+      }
+    }
+    const setCookies = [
+      `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`,
+      `${CSRF_COOKIE}=; Secure; SameSite=None; Path=/; Max-Age=0`,
+    ];
+    return jsonResp({ ok: true }, 200, request, env, {}, setCookies);
+  }
+
+  // 3a) GET /api/projects -> list user's repos & pending invitations (replaces /api/gh/user/*)
+  if (url.pathname === '/api/projects' && request.method === 'GET') {
+    const auth = await getAuthContext(request, env);
+    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
+
+    const [reposPg, invPg] = await Promise.all([
+      githubPaginate('/user/repos?affiliation=owner,collaborator,organization_member', auth.token, 10),
+      githubPaginate('/user/repository_invitations', auth.token, 5),
+    ]);
+    if (!reposPg.ok) return jsonResp({ error: 'GITHUB_FETCH_FAILED', status: reposPg.status }, reposPg.status || 502, request, env);
+    return jsonResp({ ok: true, repos: reposPg.items, invitations: invPg.ok ? invPg.items : [] }, 200, request, env);
+  }
+
+  // 3b) POST /api/projects -> create a new private personal repo (replaces POST /api/gh/user/repos)
+  if (url.pathname === '/api/projects' && request.method === 'POST') {
+    const auth = await getAuthContext(request, env);
+    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    const csrf = verifyCsrf(request, auth, env);
+    if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
+    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
+
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body.name !== 'string' || !/^[A-Za-z0-9_.-]{1,100}$/.test(body.name)) {
+      return jsonResp({ error: 'INVALID_REPO_NAME' }, 400, request, env);
+    }
+    const createRes = await githubFetch('/user/repos', auth.token, {
+      method: 'POST',
+      body: {
+        name: body.name,
+        description: String(body.description || '').slice(0, 200),
+        private: true, // Always private!
+        auto_init: Boolean(body.auto_init !== false),
+      },
+    });
+    return jsonResp(createRes.json || { error: 'CREATE_FAILED' }, createRes.status, request, env);
+  }
+
+  // 3c) PATCH /api/projects/invitations/:id -> accept a repository invitation
+  const invMatch = url.pathname.match(/^\/api\/projects\/invitations\/(\d+)$/);
+  if (invMatch && request.method === 'PATCH') {
+    const auth = await getAuthContext(request, env);
+    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    const csrf = verifyCsrf(request, auth, env);
+    if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
+    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
+
+    const r = await githubFetch(`/user/repository_invitations/${invMatch[1]}`, auth.token, { method: 'PATCH' });
+    return jsonResp({ ok: r.ok }, r.ok ? 200 : r.status, request, env);
+  }
+
+  // 3d) PATCH /api/projects/:owner/:repo -> owner-verified rename / description / archive ONLY (explicitly strips private, visibility, default_branch, allow_*)
+  const projMatch = url.pathname.match(/^\/api\/projects\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/);
+  if (projMatch && request.method === 'PATCH') {
+    const [, reqOwner, reqRepo] = projMatch;
+    const auth = await getAuthContext(request, env);
+    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    const csrf = verifyCsrf(request, auth, env);
+    if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
+    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
+    // Immediate owner check against :owner path param before hitting GitHub
+    if (reqOwner.toLowerCase() !== auth.user.login.toLowerCase()) {
+      return jsonResp({ error: 'FORBIDDEN_NOT_OWNER' }, 403, request, env);
+    }
+
+    const repoRes = await githubFetch(`/repos/${encodeURIComponent(reqOwner)}/${encodeURIComponent(reqRepo)}`, auth.token);
+    if (!repoRes.ok || !repoRes.json) return jsonResp({ error: 'REPO_NOT_FOUND' }, 404, request, env);
+    const actualOwner = String((repoRes.json.owner && repoRes.json.owner.login) || '').toLowerCase();
+    if (actualOwner !== auth.user.login.toLowerCase()) {
+      return jsonResp({ error: 'FORBIDDEN_NOT_OWNER' }, 403, request, env);
+    }
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return jsonResp({ error: 'INVALID_JSON' }, 400, request, env);
+    // Strictly reconstruct whitelisted fields ONLY (ignores private, visibility, default_branch, allow_*, etc.)
+    const allowedPatch = {};
+    if (typeof body.description === 'string') allowedPatch.description = body.description.slice(0, 200);
+    if (typeof body.name === 'string' && /^[A-Za-z0-9_.-]{1,100}$/.test(body.name)) allowedPatch.name = body.name;
+    if (body.archived === true) allowedPatch.archived = true;
+    if (!Object.keys(allowedPatch).length) {
+      return jsonResp({ error: 'NO_ALLOWED_FIELDS' }, 400, request, env);
+    }
+    const pRes = await githubFetch(`/repos/${encodeURIComponent(actualOwner)}/${encodeURIComponent(repoRes.json.name)}`, auth.token, {
+      method: 'PATCH',
+      body: allowedPatch,
+    });
+    return jsonResp(pRes.json || { ok: pRes.ok }, pRes.status, request, env);
+  }
+
+  // 3e) DELETE /api/projects/:owner/:repo -> SERVER-SIDE OWNERSHIP-ENFORCED REPO DELETION
+  if (projMatch && request.method === 'DELETE') {
+    const [, reqOwner, reqRepo] = projMatch;
+    if (!checkRateLimit(`del:${ip}`, 10, 60_000)) {
+      return jsonResp({ error: 'RATE_LIMITED' }, 429, request, env);
+    }
+    const auth = await getAuthContext(request, env);
+    if (!auth) {
+      auditLog({ event: 'repo_delete_denied', reason: 'UNAUTHENTICATED', reqOwner, reqRepo, ip });
+      return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    }
+    const csrf = verifyCsrf(request, auth, env);
+    if (!csrf.ok) {
+      auditLog({ event: 'repo_delete_denied', reason: csrf.reason, login: auth.user.login, reqOwner, reqRepo, ip });
+      return jsonResp({ error: csrf.reason }, 403, request, env);
+    }
+    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    if (banSt !== 'allowed') {
+      auditLog({ event: 'repo_delete_denied', reason: banSt, login: auth.user.login, reqOwner, reqRepo, ip });
+      return banRejectionResp(banSt, request, env);
+    }
+
+    const repoRes = await githubFetch(`/repos/${encodeURIComponent(reqOwner)}/${encodeURIComponent(reqRepo)}`, auth.token);
+    if (!repoRes.ok || !repoRes.json) {
+      auditLog({ event: 'repo_delete_denied', reason: 'REPO_NOT_FOUND', login: auth.user.login, reqOwner, reqRepo, ip });
+      return jsonResp({ error: 'REPO_NOT_FOUND' }, 404, request, env);
+    }
+
+    const actualOwner = String((repoRes.json.owner && repoRes.json.owner.login) || '').toLowerCase();
+    const callerLogin = String(auth.user.login || '').toLowerCase();
+    if (actualOwner !== callerLogin) {
+      auditLog({ event: 'repo_delete_denied', reason: 'FORBIDDEN_NOT_OWNER', caller: callerLogin, actualOwner, repo: repoRes.json.full_name, ip });
+      return jsonResp({ error: 'FORBIDDEN_NOT_OWNER', message: 'Seul le propriétaire légitime du dépôt peut supprimer définitivement ce projet.' }, 403, request, env);
+    }
+
+    const delRes = await githubFetch(`/repos/${encodeURIComponent(actualOwner)}/${encodeURIComponent(repoRes.json.name)}`, auth.token, { method: 'DELETE' });
+    auditLog({ event: delRes.ok ? 'repo_delete_ok' : 'repo_delete_gh_error', caller: callerLogin, repo: repoRes.json.full_name, status: delRes.status, ip });
+    if (!delRes.ok) {
+      return jsonResp({ error: 'GITHUB_DELETE_FAILED', status: delRes.status, message: (delRes.json && delRes.json.message) || 'Delete failed' }, delRes.status, request, env);
+    }
+    return jsonResp({ ok: true, deleted: repoRes.json.full_name }, 200, request, env);
+  }
+
+  // 4) /api/gh/* -> STRICT WHITELIST + NORMALIZATION + JSON-PARSED MODERATION GUARD
+  if (url.pathname.startsWith('/api/gh/')) {
+    const auth = await getAuthContext(request, env);
+    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    if (!['GET', 'HEAD'].includes(request.method)) {
+      const csrf = verifyCsrf(request, auth, env);
+      if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
+    }
+    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
+
+    const rawGhPath = url.pathname.slice('/api/gh'.length) + (url.search || '');
+    const norm = normalizeAndValidateGhPath(rawGhPath);
+    if (!norm.ok) {
+      auditLog({ event: 'gh_proxy_invalid_path', caller: auth.user.login, rawGhPath, error: norm.error, ip });
+      return jsonResp({ error: norm.error }, norm.status, request, env);
+    }
+
+    // Explicit legacy error code for direct repo DELETE bypass attempts
+    if (request.method === 'DELETE' && new RegExp(`^/repos/${SEG}/${SEG}$`).test(norm.decoded)) {
+      auditLog({ event: 'direct_delete_bypass_blocked', caller: auth.user.login, path: norm.decoded, ip });
+      return jsonResp({ error: 'USE_PROJECT_DELETE_ENDPOINT', message: 'La suppression de dépôt doit passer par DELETE /api/projects/:owner/:repo.' }, 403, request, env);
+    }
+
+    // Strict whitelist check (default deny 403 -> blocks /user/*, POST .../transfer, PATCH /repos/o/r, etc.)
+    if (!isGhRouteWhitelisted(request.method, norm.decoded, env)) {
+      auditLog({ event: 'gh_proxy_route_denied', caller: auth.user.login, method: request.method, path: norm.decoded, ip });
+      return jsonResp({ error: 'ROUTE_NOT_ALLOWED' }, 403, request, env);
+    }
+
+    const reqBody = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.text();
+    const modCheck = checkHubModerationGuard(norm.decoded, request.method, reqBody, auth.isSiteAdmin, env);
+    if (!modCheck.ok) {
+      auditLog({ event: 'moderation_denied', caller: auth.user.login, userId: auth.user.id, path: norm.decoded, error: modCheck.error, ip });
+      return jsonResp({ error: modCheck.error, message: 'Opération de modération réservée à l’administrateur.' }, modCheck.status, request, env);
+    }
+
+    const ghRes = await fetch(`${GITHUB_API}${norm.pathname}${norm.search}`, {
+      method: request.method,
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${auth.token}`,
+        'User-Agent': 'LaTeXNC-Security-Gateway/4.0',
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(reqBody ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: reqBody,
+    });
+    const outBody = await ghRes.arrayBuffer();
+    const respHeaders = new Headers(getCorsHeaders(request, env));
+    respHeaders.set('Content-Type', ghRes.headers.get('Content-Type') || 'application/json');
+    if (ghRes.headers.get('Link')) respHeaders.set('Link', ghRes.headers.get('Link'));
+    return new Response(outBody, { status: ghRes.status, headers: respHeaders });
+  }
+
+  // 5) POST /compile -> Authenticated + CSRF-protected CORS proxy to texlive.net
+  if (url.pathname === '/compile' && request.method === 'POST') {
+    const auth = await getAuthContext(request, env);
+    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    const csrf = verifyCsrf(request, auth, env);
+    if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
+    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
+    if (!checkRateLimit(`compile:${auth.user.id}`, 30, 60_000)) {
+      return jsonResp({ error: 'RATE_LIMITED' }, 429, request, env);
+    }
+    const up = await fetch('https://texlive.net/cgi-bin/latexcgi', {
+      method: 'POST',
+      headers: { 'Content-Type': request.headers.get('Content-Type') || 'multipart/form-data' },
+      body: request.body,
+    });
+    const hdrs = new Headers(getCorsHeaders(request, env));
+    hdrs.set('Content-Type', up.headers.get('Content-Type') || 'application/pdf');
+    return new Response(up.body, { status: up.status, headers: hdrs });
+  }
+
+  // 6) POST /api/rt/ticket -> Issue short-lived (7 min) Worker-signed identity & role certificate
+  if (url.pathname === '/api/rt/ticket' && request.method === 'POST') {
+    if (!hasValidSessionSecret(env)) return jsonResp({ error: 'SERVER_MISCONFIGURED' }, 500, request, env);
+    const auth = await getAuthContext(request, env);
+    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    const csrf = verifyCsrf(request, auth, env);
+    if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
+    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
+
+    const body = await request.json().catch(() => ({}));
+    const reqOwner = String(body.owner || '').trim();
+    const reqRepo = String(body.repo || '').trim();
+    const pubJwk = body.pubJwk;
+    if (!reqOwner || !reqRepo || !pubJwk || pubJwk.kty !== 'EC' || pubJwk.crv !== 'P-256' || !pubJwk.x || !pubJwk.y) {
+      return jsonResp({ error: 'INVALID_RT_TICKET_REQUEST' }, 400, request, env);
+    }
+    const repoRes = await githubFetch(`/repos/${encodeURIComponent(reqOwner)}/${encodeURIComponent(reqRepo)}`, auth.token);
+    if (!repoRes.ok || !repoRes.json) return jsonResp({ error: 'REPO_FORBIDDEN' }, 403, request, env);
+
+    const perms = repoRes.json.permissions || {};
+    const canWrite = Boolean(perms.push || perms.admin);
+    const now = Date.now();
+    const certObj = {
+      login: auth.user.login,
+      userId: auth.user.id,
+      role: canWrite ? 'write' : 'read',
+      repo: `${reqOwner.toLowerCase()}/${reqRepo.toLowerCase()}`,
+      pubJwk: { kty: 'EC', crv: 'P-256', x: String(pubJwk.x), y: String(pubJwk.y) },
+      iat: now,
+      exp: now + RT_CERT_TTL_MS, // Short 7-minute lifetime
+    };
+    const certStr = JSON.stringify(certObj);
+    const certSig = await signRtCert(certStr, env);
+    return jsonResp({ ok: true, certStr, certSig, role: certObj.role, exp: certObj.exp }, 200, request, env);
+  }
+
+  // 7) POST /api/rt/verify -> Verify cert HMAC, expiry, LIVE ban status, AND live repo permissions!
+  if (url.pathname === '/api/rt/verify' && request.method === 'POST') {
+    if (!hasValidSessionSecret(env)) return jsonResp({ error: 'SERVER_MISCONFIGURED' }, 500, request, env);
+    const auth = await getAuthContext(request, env);
+    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    const csrf = verifyCsrf(request, auth, env);
+    if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
+
+    const body = await request.json().catch(() => ({}));
+    const certStr = String(body.certStr || '');
+    const certSig = String(body.certSig || '');
+    const ok = await verifyRtCert(certStr, certSig, env);
+    if (!ok) return jsonResp({ valid: false, reason: 'BAD_SIGNATURE' }, 200, request, env);
+    let cert = null;
+    try { cert = JSON.parse(certStr); } catch (_) { return jsonResp({ valid: false, reason: 'BAD_CERT' }, 200, request, env); }
+    if (!cert || !cert.exp || Date.now() > cert.exp || !cert.login || !cert.repo) {
+      return jsonResp({ valid: false, expired: true }, 200, request, env);
+    }
+
+    // Re-verify cert holder is NOT banned (if banned, immediately invalidate any cached permission!)
+    const [rOwner, rName] = String(cert.repo).split('/');
+    if (!rOwner || !rName) return jsonResp({ valid: false, reason: 'BAD_REPO' }, 200, request, env);
+    const permCacheKey = `${rOwner.toLowerCase()}/${rName.toLowerCase()}:${cert.login.toLowerCase()}`;
+
+    const isCertAdmin = getAdminIdList(env).includes(String(cert.userId || ''));
+    const peerBan = await checkBanStatusServerSide(cert.login, isCertAdmin, auth.token, env);
+    if (peerBan !== 'allowed') {
+      rtPermCache.delete(permCacheKey);
+      return jsonResp({ valid: false, reason: peerBan === 'banned' ? 'PEER_BANNED' : 'BAN_CHECK_UNAVAILABLE' }, 200, request, env);
+    }
+
+    // Re-verify cert holder STILL has the claimed role on the repository (25s bounded server cache)
+    if (cert.login.toLowerCase() !== rOwner.toLowerCase()) {
+      const nowMs = Date.now();
+      let pLevel = '';
+      const cachedPerm = rtPermCache.get(permCacheKey);
+      if (cachedPerm && nowMs < cachedPerm.expiresAt) {
+        pLevel = cachedPerm.permission;
+      } else {
+        const permRes = await githubFetch(
+          `/repos/${encodeURIComponent(rOwner)}/${encodeURIComponent(rName)}/collaborators/${encodeURIComponent(cert.login)}/permission`,
+          auth.token,
+        );
+        if (!permRes.ok || !permRes.json) {
+          rtPermCache.delete(permCacheKey);
+          return jsonResp({ valid: false, reason: 'PEER_REVOKED' }, 200, request, env);
+        }
+        pLevel = String(permRes.json.permission || '').toLowerCase();
+        rtPermCache.set(permCacheKey, { permission: pLevel, expiresAt: nowMs + RT_PERM_CACHE_TTL_MS });
+        if (rtPermCache.size > 500) rtPermCache.delete(rtPermCache.keys().next().value);
+      }
+      if (cert.role === 'write' && !['admin', 'write'].includes(pLevel)) {
+        return jsonResp({ valid: false, reason: 'WRITE_REVOKED' }, 200, request, env);
+      }
+      if (!['admin', 'write', 'read'].includes(pLevel)) {
+        return jsonResp({ valid: false, reason: 'ACCESS_REVOKED' }, 200, request, env);
+      }
+    }
+
+    return jsonResp({ valid: true, cert }, 200, request, env);
+  }
+
+  return jsonResp({ error: 'NOT_FOUND' }, 404, request, env);
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await handleRequest(request, env);
+    } catch (err) {
+      return jsonResp({ error: 'INTERNAL_ERROR', message: String(err && err.message || err) }, 500, request, env);
+    }
+  },
+};
