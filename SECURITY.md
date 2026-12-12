@@ -19,6 +19,31 @@ Si vous découvrez une faille de sécurité dans LaTeXNC Hub :
 
 ---
 
+## 1c. Durcissement Worker & Données (V5 Phase 2)
+
+### PDF.js auto-hébergé (`pdfjs-dist@6.2.108`)
+- **CVE examinées** :
+  - `CVE-2026-16633` / `GHSA-hq66-cqwq-w95j` (exécution JS arbitraire via PDF malveillant si `enableScripting: true`, affecte `5.6.83` à `6.2.107`) : **corrigée en `6.2.108`**.
+  - `CVE-2024-4367` (ancienne 3.x) : **corrigée depuis `4.2.67`**.
+- Bibliothèque (`build/pdf.mjs`), worker (`build/pdf.worker.mjs`), décodeurs `wasm/`, `cmaps/` et `standard_fonts/` servis en same-origin depuis `/vendor/pdfjs/`. `https://cdn.jsdelivr.net` est totalement retiré de `script-src` et `worker-src` (`'wasm-unsafe-eval'` ajouté à `script-src` pour les décodeurs WASM, sans autoriser `eval()` JS).
+- `getDocument()` est configuré avec **`enableScripting: false`** (et sans `isEvalSupported`, supprimée en 6.x).
+
+### Révocation distribuée (`REVOKED_SESSIONS` KV obligatoire) & fenêtre résiduelle honnête
+- Le binding KV `REVOKED_SESSIONS` est **obligatoire** : en son absence, les routes authentifiées renvoient `503 SERVER_MISCONFIGURED` ; en cas d'erreur KV, le Worker échoue fermé (`503 REVOCATION_STORE_UNAVAILABLE`).
+- Deux clés KV : `rev:<sid>` (déconnexion) et `urev:<githubId>` (marqueur d'horodatage par ID numérique invalidant toutes les sessions émises avant ce marqueur lors d'un bannissement ou d'une révocation).
+- **Quotas KV Plan Gratuit** (vérifiés sur `developers.cloudflare.com/kv/platform/limits`) : `100 000` lectures/jour, `1 000` écritures/jour, `1` écriture/s par clé, `cacheTtl >= 30 s`. Les lectures utilisent `cacheTtl: 30` + un cache négatif local de 30 s ; les écritures n'ont lieu qu'au logout/ban/révocation.
+- **Cohérence éventuelle & fenêtre résiduelle (pas de révocation « instantanée »)** :
+  - Propagation KV (`cacheTtl: 30 s` + cohérence éventuelle mondiale Cloudflare) : jusqu'à **~60 s** pour les appels API/Auth.
+  - Collaboration temps réel MQTT : jusqu'à **~60 s (KV) + 45 s (cache client `/api/rt/verify`)**, et au maximum la durée de vie du certificat (**7 min**) si aucun pair ne renouvelle sa vérification entre-temps.
+- **Évaluation Durable Objects (Plan Gratuit)** : Cloudflare autorise les Durable Objects à stockage SQLite sur le plan gratuit (`100 000` req/jour, `13 000` GB-s/jour, `5 Go`), ce qui offrirait une cohérence forte sans fenêtre de propagation KV, mais au prix d'une latence aller-retour mono-région sur chaque requête authentifiée et d'une complexité de migration supérieure. KV + `cacheTtl: 30` + fenêtres documentées reste le meilleur compromis performance/simplicité en plan gratuit.
+
+### Bannissements par ID numérique GitHub (`POST /api/admin/ban`)
+- Résolution `login -> ID numérique` effectuée **côté Worker** (le client ne peut pas falsifier l'ID). Format d'issue structuré JSON (`v: 2`, `githubId`, `loginAtBan`, `bannedAt`, `bannedById`, `reason`).
+- Immunisé contre le renommage de compte GitHub ; un autre compte reprenant un ancien login n'est pas faussement banni par une règle v2.
+- **Migration** : les anciennes issues login-seul restent appliquées sans jamais être liées automatiquement à un ID numérique actuel, et sont signalées dans `GET /api/admin/bans` (`ambiguousLegacy`) pour revue manuelle.
+
+---
+
 ## 2. Modèle de propriété & permissions GitHub
 
 LaTeXNC distingue strictement **deux niveaux de droits** :

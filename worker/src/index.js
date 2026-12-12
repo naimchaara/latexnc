@@ -47,19 +47,45 @@ function checkRateLimit(key, maxReqs, windowMs) {
   return true;
 }
 
-// Fail-safe ban list cache with separate fetchedAt & lastAttemptAt
-export const banCache = { logins: new Set(), fetchedAt: 0, lastAttemptAt: 0 };
+// Fail-safe ban list cache (v5 Phase 2: numeric GitHub User IDs + preserved legacy logins without auto-linking)
+export const banCache = {
+  ids: new Set(),
+  legacyLogins: new Set(),
+  ambiguousLegacy: [],
+  fetchedAt: 0,
+  lastAttemptAt: 0,
+};
 
 // Bounded 25s permission cache for /api/rt/verify to prevent GitHub API quota exhaustion
 export const RT_PERM_CACHE_TTL_MS = 25_000;
 export const rtPermCache = new Map(); // "owner/repo:login" -> { permission, expiresAt }
 
-// Revoked session IDs (isolate fallback when KV binding REVOKED_SESSIONS is not configured)
-export const revokedSessions = new Map(); // sid -> expiresAtMs
+// Distributed revocation via mandatory KV binding REVOKED_SESSIONS + 30s negative read cache (quota protection)
+export const KV_CACHE_TTL_SEC = 30;
+export const revokedSessions = new Map();     // write-through local mirror: sid -> expiresAtMs
+export const revokedUserBefore = new Map();   // write-through local mirror: userIdStr -> revokedAtMs
+export const kvNegCache = new Map();          // "rev:<sid>" | "urev:<uid>" -> expiresAtMs
+
+export function hasRevocationKv(env) {
+  return Boolean(
+    env &&
+    env.REVOKED_SESSIONS &&
+    typeof env.REVOKED_SESSIONS.get === 'function' &&
+    typeof env.REVOKED_SESSIONS.put === 'function',
+  );
+}
+
+function setKvNeg(key, nowMs) {
+  kvNegCache.set(key, nowMs + KV_CACHE_TTL_SEC * 1000);
+  if (kvNegCache.size > 5000) kvNegCache.delete(kvNegCache.keys().next().value);
+}
 
 async function revokeSessionId(sid, expMs, env) {
   if (!sid) return;
+  if (!hasRevocationKv(env)) throw new Error('REVOCATION_KV_MISSING');
   const ttlSec = Math.max(60, Math.ceil(((expMs || (Date.now() + SESSION_TTL_SEC * 1000)) - Date.now()) / 1000));
+  await env.REVOKED_SESSIONS.put(`rev:${sid}`, '1', { expirationTtl: ttlSec });
+  kvNegCache.delete(`rev:${sid}`);
   revokedSessions.set(sid, Date.now() + ttlSec * 1000);
   if (revokedSessions.size > 5000) {
     const now = Date.now();
@@ -67,23 +93,75 @@ async function revokeSessionId(sid, expMs, env) {
       if (exp <= now) revokedSessions.delete(k);
     }
   }
-  if (env && env.REVOKED_SESSIONS && typeof env.REVOKED_SESSIONS.put === 'function') {
-    try { await env.REVOKED_SESSIONS.put(`rev:${sid}`, '1', { expirationTtl: ttlSec }); } catch (_) {}
-  }
 }
 
-async function isSessionRevoked(sid, env) {
-  if (!sid) return false;
-  const localExp = revokedSessions.get(sid);
-  if (localExp && localExp > Date.now()) return true;
-  if (localExp) revokedSessions.delete(sid);
-  if (env && env.REVOKED_SESSIONS && typeof env.REVOKED_SESSIONS.get === 'function') {
-    try {
-      const v = await env.REVOKED_SESSIONS.get(`rev:${sid}`);
-      if (v) return true;
-    } catch (_) {}
+async function revokeAllUserSessions(userId, env) {
+  const uid = String(userId || '').trim();
+  if (!/^\d+$/.test(uid)) throw new Error('INVALID_USER_ID');
+  if (!hasRevocationKv(env)) throw new Error('REVOCATION_KV_MISSING');
+  const now = Date.now();
+  await env.REVOKED_SESSIONS.put(`urev:${uid}`, String(now), { expirationTtl: SESSION_TTL_SEC });
+  kvNegCache.delete(`urev:${uid}`);
+  revokedUserBefore.set(uid, now);
+  if (revokedUserBefore.size > 5000) revokedUserBefore.delete(revokedUserBefore.keys().next().value);
+  return now;
+}
+
+// Fail-closed revocation check: missing KV -> 503 SERVER_MISCONFIGURED; KV error -> 503 REVOCATION_STORE_UNAVAILABLE
+async function checkSessionRevocation(sid, userId, iatMs, env) {
+  if (!hasRevocationKv(env)) {
+    return { ok: false, status: 503, error: 'SERVER_MISCONFIGURED', message: 'Stockage KV REVOKED_SESSIONS requis non configuré.' };
   }
-  return false;
+  const now = Date.now();
+  const uid = userId !== undefined && userId !== null ? String(userId) : '';
+  const issuedAt = Number(iatMs || 0);
+
+  // 1) Local write-through fast rejection (same-isolate immediacy)
+  if (sid) {
+    const localExp = revokedSessions.get(sid);
+    if (localExp && localExp > now) return { ok: false, status: 401, error: 'SESSION_REVOKED' };
+    if (localExp) revokedSessions.delete(sid);
+  }
+  if (uid) {
+    const localRevAt = revokedUserBefore.get(uid);
+    if (localRevAt && issuedAt <= localRevAt) return { ok: false, status: 401, error: 'USER_SESSIONS_REVOKED' };
+  }
+
+  // 2) Distributed KV check with 30s edge cacheTtl + 30s in-isolate negative cache (stays far under Free Plan quotas)
+  try {
+    if (sid) {
+      const sidKey = `rev:${sid}`;
+      const negExp = kvNegCache.get(sidKey);
+      if (!negExp || now >= negExp) {
+        const v = await env.REVOKED_SESSIONS.get(sidKey, { cacheTtl: KV_CACHE_TTL_SEC });
+        if (v) {
+          revokedSessions.set(sid, now + SESSION_TTL_SEC * 1000);
+          return { ok: false, status: 401, error: 'SESSION_REVOKED' };
+        }
+        setKvNeg(sidKey, now);
+      }
+    }
+    if (uid) {
+      const uKey = `urev:${uid}`;
+      const negExp = kvNegCache.get(uKey);
+      if (!negExp || now >= negExp) {
+        const v = await env.REVOKED_SESSIONS.get(uKey, { cacheTtl: KV_CACHE_TTL_SEC });
+        if (v) {
+          const revAt = Number(v);
+          if (Number.isFinite(revAt) && revAt > 0) {
+            revokedUserBefore.set(uid, revAt);
+            if (issuedAt <= revAt) return { ok: false, status: 401, error: 'USER_SESSIONS_REVOKED' };
+          }
+        }
+        setKvNeg(uKey, now);
+      }
+    }
+  } catch (err) {
+    auditLog({ event: 'kv_revocation_check_failed', message: String(err && err.message || err) });
+    return { ok: false, status: 503, error: 'REVOCATION_STORE_UNAVAILABLE', message: 'Service de révocation de session indisponible.' };
+  }
+
+  return { ok: true };
 }
 
 const DEFAULT_ALLOWED_ORIGIN = 'https://latexnc-authf4e.naim-chaara.workers.dev';
@@ -207,20 +285,23 @@ async function sealSession(payload, env) {
 }
 
 async function unsealSession(cookieVal, env) {
-  if (!cookieVal || !hasValidSessionSecret(env)) return null;
+  if (!cookieVal || !hasValidSessionSecret(env)) return { ok: false, status: 401, error: 'UNAUTHENTICATED' };
   try {
     const key = await getSessionKey(env);
     const bytes = b64uDecode(cookieVal);
-    if (bytes.length < 28) return null;
+    if (bytes.length < 28) return { ok: false, status: 401, error: 'UNAUTHENTICATED' };
     const iv = bytes.slice(0, 12);
     const ct = bytes.slice(12);
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
     const data = JSON.parse(new TextDecoder().decode(pt));
-    if (!data || !data.token || !data.exp || Date.now() > data.exp) return null;
-    if (data.sid && await isSessionRevoked(data.sid, env)) return null;
-    return data;
+    if (!data || !data.token || !data.exp || Date.now() > data.exp) {
+      return { ok: false, status: 401, error: 'SESSION_EXPIRED' };
+    }
+    const rev = await checkSessionRevocation(data.sid || '', data.id, data.iat || 0, env);
+    if (!rev.ok) return rev;
+    return { ok: true, data };
   } catch (_) {
-    return null;
+    return { ok: false, status: 401, error: 'INVALID_SESSION' };
   }
 }
 
@@ -277,14 +358,19 @@ async function getAuthContext(request, env) {
   let token = '';
   let fromCookie = false;
   let sid = '';
+  let sessIat = 0;
   let sessExp = 0;
   if (cookies[SESSION_COOKIE]) {
-    const sess = await unsealSession(cookies[SESSION_COOKIE], env);
-    if (sess && sess.token) {
-      token = sess.token;
+    const unsealed = await unsealSession(cookies[SESSION_COOKIE], env);
+    if (!unsealed.ok && unsealed.status === 503) {
+      return { serviceUnavailable: true, status: 503, error: unsealed.error, message: unsealed.message };
+    }
+    if (unsealed.ok && unsealed.data && unsealed.data.token) {
+      token = unsealed.data.token;
       fromCookie = true;
-      sid = sess.sid || '';
-      sessExp = sess.exp || 0;
+      sid = unsealed.data.sid || '';
+      sessIat = unsealed.data.iat || 0;
+      sessExp = unsealed.data.exp || 0;
     }
   }
   if (!token) {
@@ -298,16 +384,54 @@ async function getAuthContext(request, env) {
   if (!uRes.ok || !uRes.json || !uRes.json.login) return null;
   if (!isUserAllowedByAllowlist(uRes.json, env)) return null;
   const isSiteAdmin = checkIsSiteAdmin(uRes.json, env);
-  return { token, user: uRes.json, isSiteAdmin, fromCookie, sid, sessExp, csrfCookie: cookies[CSRF_COOKIE] || '' };
+  return { token, user: uRes.json, isSiteAdmin, fromCookie, sid, sessIat, sessExp, csrfCookie: cookies[CSRF_COOKIE] || '' };
 }
 
-// Ban system v4:
-//  - Full pagination (up to MAX_BAN_PAGES = 20)
-//  - Strictly filters by issue.user.id in ADMIN_GITHUB_ID
-//  - Separate fetchedAt vs lastAttemptAt (15s error cooldown)
-//  - Strict maxStaleMs (5 min): prolonged GitHub outage -> fail-closed 'unavailable' (503)
-async function checkBanStatusServerSide(login, isSiteAdmin, token, env) {
+function authGuardResp(auth, request, env) {
+  if (auth && auth.serviceUnavailable) {
+    return jsonResp({ error: auth.error || 'REVOCATION_STORE_UNAVAILABLE', message: auth.message || 'Service indisponible.' }, 503, request, env);
+  }
+  return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+}
+
+export function parseBanIssue(iss) {
+  if (!iss || iss.pull_request) return { kind: 'ignore' };
+  // 1) Structured v2 JSON body containing numeric GitHub User ID
+  if (typeof iss.body === 'string' && iss.body.trim().startsWith('{')) {
+    try {
+      const meta = JSON.parse(iss.body);
+      if (meta && meta.v === 2 && meta.type === 'ban' && /^\d+$/.test(String(meta.githubId || ''))) {
+        return { kind: 'id', id: String(meta.githubId), login: String(meta.loginAtBan || '') };
+      }
+    } catch (_) {}
+  }
+  // 2) Structured title tag: [BAN] #<numericId>
+  const idTitleM = String(iss.title || '').match(/\[BAN\]\s*#(\d+)/i);
+  if (idTitleM) {
+    return { kind: 'id', id: idTitleM[1], login: '' };
+  }
+  // 3) Legacy login-only issue: preserve enforcement WITHOUT auto-linking to a numeric ID
+  const loginM = String(iss.title || '').match(/@([a-zA-Z0-9-]+)/);
+  if (loginM) {
+    return { kind: 'legacy_login', login: loginM[1].toLowerCase(), issueNumber: iss.number, title: String(iss.title || '') };
+  }
+  return { kind: 'malformed' };
+}
+
+// Ban system v5 (Phase 2):
+//  - Primary enforcement by numeric GitHub User ID (immune to account rename!)
+//  - Preserves legacy login-only issues without ever auto-binding them to current accounts
+//  - Full pagination (up to MAX_BAN_PAGES = 20), author verified against ADMIN_GITHUB_ID
+//  - Separate fetchedAt vs lastAttemptAt (15s error cooldown) + maxStaleMs (5 min) -> fail-closed 503
+async function checkBanStatusServerSide(userOrObj, isSiteAdmin, token, env) {
   if (isSiteAdmin) return 'allowed';
+  const userId = userOrObj && typeof userOrObj === 'object' && userOrObj.id !== undefined && userOrObj.id !== null
+    ? String(userOrObj.id)
+    : '';
+  const login = userOrObj && typeof userOrObj === 'object'
+    ? String(userOrObj.login || '').toLowerCase()
+    : String(userOrObj || '').toLowerCase();
+
   const org = (env && env.HUB_ORG) || 'naim-latexnc';
   const hubRepo = (env && env.HUB_REPO) || 'latexnc-hub';
   const adminIds = getAdminIdList(env);
@@ -324,16 +448,25 @@ async function checkBanStatusServerSide(login, isSiteAdmin, token, env) {
         MAX_BAN_PAGES,
       );
       if (pg.ok) {
-        const next = new Set();
+        const nextIds = new Set();
+        const nextLegacy = new Set();
+        const nextAmbiguous = [];
         for (const iss of pg.items) {
           if (!iss || iss.pull_request) continue;
           // ONLY trust ban issues authored by ADMIN_GITHUB_ID!
           const authorId = String((iss.user && iss.user.id) || '');
           if (!adminIds.length || !adminIds.includes(authorId)) continue;
-          const m = String(iss.title || '').match(/@([a-zA-Z0-9-]+)/);
-          if (m) next.add(m[1].toLowerCase());
+          const parsed = parseBanIssue(iss);
+          if (parsed.kind === 'id') {
+            nextIds.add(parsed.id);
+          } else if (parsed.kind === 'legacy_login') {
+            nextLegacy.add(parsed.login);
+            nextAmbiguous.push({ issueNumber: parsed.issueNumber, login: parsed.login, title: parsed.title });
+          }
         }
-        banCache.logins = next;
+        banCache.ids = nextIds;
+        banCache.legacyLogins = nextLegacy;
+        banCache.ambiguousLegacy = nextAmbiguous;
         banCache.fetchedAt = now;
       } else {
         auditLog({ event: 'ban_cache_refresh_failed', status: pg.status });
@@ -346,7 +479,9 @@ async function checkBanStatusServerSide(login, isSiteAdmin, token, env) {
   if (banCache.fetchedAt === 0 || (now - banCache.fetchedAt > BAN_CACHE_MAX_STALE_MS)) {
     return 'unavailable';
   }
-  return banCache.logins.has(String(login || '').toLowerCase()) ? 'banned' : 'allowed';
+  if (userId && banCache.ids.has(userId)) return 'banned';
+  if (login && banCache.legacyLogins.has(login)) return 'banned';
+  return 'allowed';
 }
 
 function banRejectionResp(status, request, env) {
@@ -519,16 +654,24 @@ function auditLog(entry) {
   console.log(JSON.stringify({ ts: new Date().toISOString(), service: 'latexnc-gateway', ...entry }));
 }
 
-async function issueSessionCookies(token, user, env, existingSid = '') {
+async function issueSessionCookies(token, user, env, existingSid = '', existingIat = 0) {
   const sid = existingSid || randomHex(16);
+  const iat = existingIat || Date.now();
   const exp = Date.now() + SESSION_TTL_SEC * 1000;
-  const sealed = await sealSession({ sid, token, login: user.login, id: user.id, exp }, env);
+  const sealed = await sealSession({ sid, iat, token, login: user.login, id: user.id, exp }, env);
   const csrfToken = randomHex(16);
   const setCookies = [
     `${SESSION_COOKIE}=${encodeURIComponent(sealed)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_SEC}`,
     `${CSRF_COOKIE}=${encodeURIComponent(csrfToken)}; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_SEC}`,
   ];
-  return { sid, exp, csrfToken, setCookies };
+  return { sid, iat, exp, csrfToken, setCookies };
+}
+
+function kvMissingResp(request, env) {
+  return jsonResp({
+    error: 'SERVER_MISCONFIGURED',
+    message: 'Stockage KV REVOKED_SESSIONS requis non configuré. Créez le namespace KV et configurez [[kv_namespaces]] dans wrangler.toml.',
+  }, 503, request, env);
 }
 
 export async function handleRequest(request, env) {
@@ -551,10 +694,13 @@ export async function handleRequest(request, env) {
     return jsonResp({ ok: true, ...getPublicConfig(env) }, 200, request, env);
   }
 
-  // 1) POST /auth/exchange -> OAuth code exchange (24h sliding HttpOnly SameSite=Strict cookie, fail-closed if SESSION_SECRET missing)
+  // 1) POST /auth/exchange -> OAuth code exchange (24h sliding HttpOnly SameSite=Strict cookie, fail-closed if secrets or KV missing)
   if (url.pathname === '/auth/exchange' && request.method === 'POST') {
     if (!isOriginAllowed(request, env)) return jsonResp({ error: 'ORIGIN_NOT_ALLOWED' }, 403, request, env);
-    if (!hasValidSessionSecret(env)) return jsonResp({ error: 'SERVER_MISCONFIGURED', message: 'SESSION_SECRET manquant.' }, 500, request, env);
+    if (!hasValidSessionSecret(env) || !env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) {
+      return jsonResp({ error: 'SERVER_MISCONFIGURED', message: 'Secrets OAuth/SESSION_SECRET manquants.' }, 500, request, env);
+    }
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
     if (!checkRateLimit(`auth:${ip}`, 20, 60_000)) return jsonResp({ error: 'RATE_LIMITED' }, 429, request, env);
 
     const body = await request.json().catch(() => ({}));
@@ -588,9 +734,9 @@ export async function handleRequest(request, env) {
     if (!isUserAllowedByAllowlist(uRes.json, env)) return jsonResp({ error: 'USER_NOT_ALLOWED' }, 403, request, env);
 
     const isSiteAdmin = checkIsSiteAdmin(uRes.json, env);
-    const banSt = await checkBanStatusServerSide(uRes.json.login, isSiteAdmin, tokJson.access_token, env);
+    const banSt = await checkBanStatusServerSide(uRes.json, isSiteAdmin, tokJson.access_token, env);
     if (banSt !== 'allowed') {
-      auditLog({ event: 'login_blocked', reason: banSt, login: uRes.json.login, ip });
+      auditLog({ event: 'login_blocked', reason: banSt, userId: uRes.json.id, login: uRes.json.login, ip });
       return banRejectionResp(banSt, request, env);
     }
 
@@ -609,6 +755,7 @@ export async function handleRequest(request, env) {
   if (url.pathname === '/auth/pat' && request.method === 'POST') {
     if (!isOriginAllowed(request, env)) return jsonResp({ error: 'ORIGIN_NOT_ALLOWED' }, 403, request, env);
     if (!hasValidSessionSecret(env)) return jsonResp({ error: 'SERVER_MISCONFIGURED', message: 'SESSION_SECRET manquant.' }, 500, request, env);
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
     if (!checkRateLimit(`auth:${ip}`, 20, 60_000)) return jsonResp({ error: 'RATE_LIMITED' }, 429, request, env);
 
     const body = await request.json().catch(() => ({}));
@@ -620,9 +767,9 @@ export async function handleRequest(request, env) {
     if (!isUserAllowedByAllowlist(uRes.json, env)) return jsonResp({ error: 'USER_NOT_ALLOWED' }, 403, request, env);
 
     const isSiteAdmin = checkIsSiteAdmin(uRes.json, env);
-    const banSt = await checkBanStatusServerSide(uRes.json.login, isSiteAdmin, token, env);
+    const banSt = await checkBanStatusServerSide(uRes.json, isSiteAdmin, token, env);
     if (banSt !== 'allowed') {
-      auditLog({ event: 'pat_login_blocked', reason: banSt, login: uRes.json.login, ip });
+      auditLog({ event: 'pat_login_blocked', reason: banSt, userId: uRes.json.id, login: uRes.json.login, ip });
       return banRejectionResp(banSt, request, env);
     }
 
@@ -639,17 +786,19 @@ export async function handleRequest(request, env) {
 
   // 1c) GET /auth/me -> restore & slide 24h HttpOnly cookie session (+ public config)
   if (url.pathname === '/auth/me' && request.method === 'GET') {
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
     const config = getPublicConfig(env);
     const auth = await getAuthContext(request, env);
+    if (auth && auth.serviceUnavailable) return authGuardResp(auth, request, env);
     if (!auth) return jsonResp({ authenticated: false, config }, 200, request, env);
-    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
     if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
 
     let setCookies = [];
     let csrfToken = auth.csrfCookie || '';
     if (auth.fromCookie && hasValidSessionSecret(env)) {
-      // Slide 24h TTL while keeping the same revocable sid
-      const refreshed = await issueSessionCookies(auth.token, auth.user, env, auth.sid);
+      // Slide 24h TTL while keeping the SAME revocable sid AND original iat
+      const refreshed = await issueSessionCookies(auth.token, auth.user, env, auth.sid, auth.sessIat);
       csrfToken = refreshed.csrfToken;
       setCookies = refreshed.setCookies;
     }
@@ -663,15 +812,21 @@ export async function handleRequest(request, env) {
     }, 200, request, env, {}, setCookies);
   }
 
-  // 2) POST /auth/logout -> revoke sid server-side + clear HttpOnly SameSite=Strict cookies
+  // 2) POST /auth/logout -> revoke sid in mandatory KV + clear HttpOnly SameSite=Strict cookies
   if (url.pathname === '/auth/logout' && request.method === 'POST') {
     if (!isOriginAllowed(request, env)) return jsonResp({ error: 'ORIGIN_NOT_ALLOWED' }, 403, request, env);
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
     const cookies = parseCookies(request);
     if (cookies[SESSION_COOKIE]) {
-      const sess = await unsealSession(cookies[SESSION_COOKIE], env);
-      if (sess && sess.sid) {
-        await revokeSessionId(sess.sid, sess.exp, env);
-        auditLog({ event: 'session_revoked', sid: sess.sid.slice(0, 8), login: sess.login, ip });
+      const unsealed = await unsealSession(cookies[SESSION_COOKIE], env);
+      if (unsealed.ok && unsealed.data && unsealed.data.sid) {
+        try {
+          await revokeSessionId(unsealed.data.sid, unsealed.data.exp, env);
+          auditLog({ event: 'session_revoked', sid: unsealed.data.sid.slice(0, 8), userId: unsealed.data.id, login: unsealed.data.login, ip });
+        } catch (err) {
+          auditLog({ event: 'session_revoke_kv_error', message: String(err && err.message || err) });
+          return jsonResp({ error: 'REVOCATION_STORE_UNAVAILABLE' }, 503, request, env);
+        }
       }
     }
     const setCookies = [
@@ -681,11 +836,150 @@ export async function handleRequest(request, env) {
     return jsonResp({ ok: true }, 200, request, env, {}, setCookies);
   }
 
+  // 2b) Admin routes (/api/admin/ban, /api/admin/unban, /api/admin/revoke-user, /api/admin/bans)
+  if (url.pathname.startsWith('/api/admin/')) {
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
+    if (!getAdminIdList(env).length) {
+      return jsonResp({ error: 'SERVER_MISCONFIGURED', message: 'ADMIN_GITHUB_ID numérique non configuré.' }, 503, request, env);
+    }
+    const auth = await getAuthContext(request, env);
+    if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
+    if (!['GET', 'HEAD'].includes(request.method)) {
+      const csrf = verifyCsrf(request, auth, env);
+      if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
+    }
+    if (!auth.isSiteAdmin) {
+      auditLog({ event: 'admin_route_denied', path: url.pathname, userId: auth.user.id, login: auth.user.login, ip });
+      return jsonResp({ error: 'FORBIDDEN_NOT_ADMIN' }, 403, request, env);
+    }
+
+    const org = (env && env.HUB_ORG) || 'naim-latexnc';
+    const hubRepo = (env && env.HUB_REPO) || 'latexnc-hub';
+    const adminIds = getAdminIdList(env);
+
+    // GET /api/admin/bans -> inspect numeric-ID bans & any ambiguous legacy login-only bans
+    if (url.pathname === '/api/admin/bans' && request.method === 'GET') {
+      await checkBanStatusServerSide({ id: '0', login: '' }, false, auth.token, env);
+      return jsonResp({
+        ok: true,
+        bannedIds: Array.from(banCache.ids),
+        legacyLogins: Array.from(banCache.legacyLogins),
+        ambiguousLegacy: banCache.ambiguousLegacy,
+      }, 200, request, env);
+    }
+
+    // POST /api/admin/ban -> server-side login -> numeric GitHub ID resolution + structured v2 ban issue + KV user revocation
+    if (url.pathname === '/api/admin/ban' && request.method === 'POST') {
+      const body = await request.json().catch(() => null);
+      const rawLogin = String((body && body.login) || '').trim().replace(/^@/, '');
+      const reason = String((body && body.reason) || 'Banni par l’administrateur LaTeXNC.').slice(0, 300);
+      if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,38})$/.test(rawLogin)) {
+        return jsonResp({ error: 'INVALID_LOGIN' }, 400, request, env);
+      }
+      // ALWAYS resolve login -> numeric GitHub ID server-side (ignore any client-supplied id/githubId!)
+      const targetRes = await githubFetch(`/users/${encodeURIComponent(rawLogin)}`, auth.token);
+      if (!targetRes.ok || !targetRes.json || !targetRes.json.id) {
+        return jsonResp({ error: 'GITHUB_USER_NOT_FOUND', message: `Compte GitHub @${rawLogin} introuvable.` }, 404, request, env);
+      }
+      const targetId = String(targetRes.json.id);
+      const targetLogin = String(targetRes.json.login || rawLogin);
+      if (adminIds.includes(targetId)) {
+        return jsonResp({ error: 'CANNOT_BAN_ADMIN', message: 'Impossible de bannir un administrateur.' }, 400, request, env);
+      }
+
+      // Ensure 'banned' label exists (ignore 422 already exists)
+      await githubFetch(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(hubRepo)}/labels`, auth.token, {
+        method: 'POST',
+        body: { name: 'banned', color: 'c62828', description: 'Utilisateur banni de LaTeXNC' },
+      }).catch(() => {});
+
+      const banRecord = {
+        v: 2,
+        type: 'ban',
+        githubId: Number(targetId),
+        loginAtBan: targetLogin,
+        bannedAt: new Date().toISOString(),
+        bannedById: auth.user.id,
+        bannedByLogin: auth.user.login,
+        reason,
+      };
+      const issRes = await githubFetch(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(hubRepo)}/issues`, auth.token, {
+        method: 'POST',
+        body: {
+          title: `[BAN] #${targetId} (@${targetLogin})`,
+          body: JSON.stringify(banRecord, null, 2),
+          labels: ['banned'],
+        },
+      });
+      if (!issRes.ok) {
+        return jsonResp({ error: 'BAN_ISSUE_CREATE_FAILED', status: issRes.status }, issRes.status || 502, request, env);
+      }
+
+      // Immediately revoke ALL active sessions of this numeric GitHub ID in KV + update local caches
+      try {
+        await revokeAllUserSessions(targetId, env);
+      } catch (err) {
+        auditLog({ event: 'ban_kv_revoke_failed', targetId, message: String(err && err.message || err) });
+        return jsonResp({ error: 'REVOCATION_STORE_UNAVAILABLE' }, 503, request, env);
+      }
+      banCache.ids.add(targetId);
+      banCache.fetchedAt = Date.now();
+      for (const k of rtPermCache.keys()) {
+        if (k.endsWith(`:${targetLogin.toLowerCase()}`)) rtPermCache.delete(k);
+      }
+      auditLog({ event: 'user_banned_by_id', targetId, targetLogin, byId: auth.user.id, issueNumber: issRes.json && issRes.json.number, ip });
+      return jsonResp({
+        ok: true,
+        banned: { id: Number(targetId), login: targetLogin },
+        issueNumber: issRes.json && issRes.json.number,
+      }, 200, request, env);
+    }
+
+    // POST /api/admin/unban -> close admin-authored ban issue(s) for a numeric ID or legacy login
+    if (url.pathname === '/api/admin/unban' && request.method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const gid = /^\d+$/.test(String(body.githubId || '')) ? String(body.githubId) : '';
+      const issueNum = /^\d+$/.test(String(body.issueNumber || '')) ? String(body.issueNumber) : '';
+      const loginL = String(body.login || '').trim().replace(/^@/, '').toLowerCase();
+
+      if (issueNum) {
+        await githubFetch(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(hubRepo)}/issues/${issueNum}/labels/banned`, auth.token, { method: 'DELETE' }).catch(() => {});
+        await githubFetch(`/repos/${encodeURIComponent(org)}/${encodeURIComponent(hubRepo)}/issues/${issueNum}`, auth.token, {
+          method: 'PATCH',
+          body: { state: 'closed', labels: [] },
+        }).catch(() => {});
+      }
+      if (gid) banCache.ids.delete(gid);
+      if (loginL) banCache.legacyLogins.delete(loginL);
+      banCache.fetchedAt = 0;
+      auditLog({ event: 'user_unbanned', githubId: gid, login: loginL, issueNumber: issueNum, byId: auth.user.id, ip });
+      return jsonResp({ ok: true }, 200, request, env);
+    }
+
+    // POST /api/admin/revoke-user -> invalidate all sessions of a numeric GitHub User ID (e.g., on permission revocation)
+    if (url.pathname === '/api/admin/revoke-user' && request.method === 'POST') {
+      const body = await request.json().catch(() => null);
+      const gid = String((body && body.githubId) || '').trim();
+      if (!/^\d+$/.test(gid)) return jsonResp({ error: 'INVALID_USER_ID' }, 400, request, env);
+      try {
+        const revokedAt = await revokeAllUserSessions(gid, env);
+        auditLog({ event: 'user_sessions_revoked', targetId: gid, byId: auth.user.id, ip });
+        return jsonResp({ ok: true, githubId: Number(gid), revokedAt }, 200, request, env);
+      } catch (err) {
+        auditLog({ event: 'user_revoke_kv_failed', targetId: gid, message: String(err && err.message || err) });
+        return jsonResp({ error: 'REVOCATION_STORE_UNAVAILABLE' }, 503, request, env);
+      }
+    }
+
+    return jsonResp({ error: 'NOT_FOUND' }, 404, request, env);
+  }
+
   // 3a) GET /api/projects -> list user's repos & pending invitations (replaces /api/gh/user/*)
   if (url.pathname === '/api/projects' && request.method === 'GET') {
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
     const auth = await getAuthContext(request, env);
-    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
-    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
+    const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
     if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
 
     const [reposPg, invPg] = await Promise.all([
@@ -698,11 +992,12 @@ export async function handleRequest(request, env) {
 
   // 3b) POST /api/projects -> create a new private personal repo (replaces POST /api/gh/user/repos)
   if (url.pathname === '/api/projects' && request.method === 'POST') {
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
     const auth = await getAuthContext(request, env);
-    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
     const csrf = verifyCsrf(request, auth, env);
     if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
-    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
     if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
 
     const body = await request.json().catch(() => null);
@@ -724,11 +1019,12 @@ export async function handleRequest(request, env) {
   // 3c) PATCH /api/projects/invitations/:id -> accept a repository invitation
   const invMatch = url.pathname.match(/^\/api\/projects\/invitations\/(\d+)$/);
   if (invMatch && request.method === 'PATCH') {
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
     const auth = await getAuthContext(request, env);
-    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
     const csrf = verifyCsrf(request, auth, env);
     if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
-    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
     if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
 
     const r = await githubFetch(`/user/repository_invitations/${invMatch[1]}`, auth.token, { method: 'PATCH' });
@@ -738,12 +1034,13 @@ export async function handleRequest(request, env) {
   // 3d) PATCH /api/projects/:owner/:repo -> owner-verified rename / description / archive ONLY (explicitly strips private, visibility, default_branch, allow_*)
   const projMatch = url.pathname.match(/^\/api\/projects\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/);
   if (projMatch && request.method === 'PATCH') {
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
     const [, reqOwner, reqRepo] = projMatch;
     const auth = await getAuthContext(request, env);
-    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
     const csrf = verifyCsrf(request, auth, env);
     if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
-    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
     if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
     // Immediate owner check against :owner path param before hitting GitHub
     if (reqOwner.toLowerCase() !== auth.user.login.toLowerCase()) {
@@ -775,21 +1072,22 @@ export async function handleRequest(request, env) {
 
   // 3e) DELETE /api/projects/:owner/:repo -> SERVER-SIDE OWNERSHIP-ENFORCED REPO DELETION
   if (projMatch && request.method === 'DELETE') {
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
     const [, reqOwner, reqRepo] = projMatch;
     if (!checkRateLimit(`del:${ip}`, 10, 60_000)) {
       return jsonResp({ error: 'RATE_LIMITED' }, 429, request, env);
     }
     const auth = await getAuthContext(request, env);
-    if (!auth) {
-      auditLog({ event: 'repo_delete_denied', reason: 'UNAUTHENTICATED', reqOwner, reqRepo, ip });
-      return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    if (!auth || auth.serviceUnavailable) {
+      auditLog({ event: 'repo_delete_denied', reason: (auth && auth.error) || 'UNAUTHENTICATED', reqOwner, reqRepo, ip });
+      return authGuardResp(auth, request, env);
     }
     const csrf = verifyCsrf(request, auth, env);
     if (!csrf.ok) {
       auditLog({ event: 'repo_delete_denied', reason: csrf.reason, login: auth.user.login, reqOwner, reqRepo, ip });
       return jsonResp({ error: csrf.reason }, 403, request, env);
     }
-    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
     if (banSt !== 'allowed') {
       auditLog({ event: 'repo_delete_denied', reason: banSt, login: auth.user.login, reqOwner, reqRepo, ip });
       return banRejectionResp(banSt, request, env);
@@ -818,13 +1116,14 @@ export async function handleRequest(request, env) {
 
   // 4) /api/gh/* -> STRICT WHITELIST + NORMALIZATION + JSON-PARSED MODERATION GUARD
   if (url.pathname.startsWith('/api/gh/')) {
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
     const auth = await getAuthContext(request, env);
-    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
     if (!['GET', 'HEAD'].includes(request.method)) {
       const csrf = verifyCsrf(request, auth, env);
       if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
     }
-    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
     if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
 
     const rawGhPath = url.pathname.slice('/api/gh'.length) + (url.search || '');
@@ -873,11 +1172,12 @@ export async function handleRequest(request, env) {
 
   // 5) POST /compile -> Authenticated + CSRF-protected same-origin proxy to texlive.net
   if (url.pathname === '/compile' && request.method === 'POST') {
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
     const auth = await getAuthContext(request, env);
-    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
     const csrf = verifyCsrf(request, auth, env);
     if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
-    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
     if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
     if (!checkRateLimit(`compile:${auth.user.id}`, 30, 60_000)) {
       return jsonResp({ error: 'RATE_LIMITED' }, 429, request, env);
@@ -895,11 +1195,12 @@ export async function handleRequest(request, env) {
   // 6) POST /api/rt/ticket -> Issue short-lived (7 min) Worker-signed identity & role certificate
   if (url.pathname === '/api/rt/ticket' && request.method === 'POST') {
     if (!hasValidSessionSecret(env)) return jsonResp({ error: 'SERVER_MISCONFIGURED' }, 500, request, env);
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
     const auth = await getAuthContext(request, env);
-    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
     const csrf = verifyCsrf(request, auth, env);
     if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
-    const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
+    const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
     if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
 
     const body = await request.json().catch(() => ({}));
@@ -929,11 +1230,12 @@ export async function handleRequest(request, env) {
     return jsonResp({ ok: true, certStr, certSig, role: certObj.role, exp: certObj.exp }, 200, request, env);
   }
 
-  // 7) POST /api/rt/verify -> Verify cert HMAC, expiry, LIVE ban status, AND live repo permissions!
+  // 7) POST /api/rt/verify -> Verify cert HMAC, expiry, LIVE numeric-ID ban status, AND live repo permissions!
   if (url.pathname === '/api/rt/verify' && request.method === 'POST') {
     if (!hasValidSessionSecret(env)) return jsonResp({ error: 'SERVER_MISCONFIGURED' }, 500, request, env);
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
     const auth = await getAuthContext(request, env);
-    if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
+    if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
     const csrf = verifyCsrf(request, auth, env);
     if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
 
@@ -948,13 +1250,13 @@ export async function handleRequest(request, env) {
       return jsonResp({ valid: false, expired: true }, 200, request, env);
     }
 
-    // Re-verify cert holder is NOT banned (if banned, immediately invalidate any cached permission!)
+    // Re-verify cert holder is NOT banned by numeric userId (and legacy login)
     const [rOwner, rName] = String(cert.repo).split('/');
     if (!rOwner || !rName) return jsonResp({ valid: false, reason: 'BAD_REPO' }, 200, request, env);
     const permCacheKey = `${rOwner.toLowerCase()}/${rName.toLowerCase()}:${cert.login.toLowerCase()}`;
 
     const isCertAdmin = getAdminIdList(env).includes(String(cert.userId || ''));
-    const peerBan = await checkBanStatusServerSide(cert.login, isCertAdmin, auth.token, env);
+    const peerBan = await checkBanStatusServerSide({ id: cert.userId, login: cert.login }, isCertAdmin, auth.token, env);
     if (peerBan !== 'allowed') {
       rtPermCache.delete(permCacheKey);
       return jsonResp({ valid: false, reason: peerBan === 'banned' ? 'PEER_BANNED' : 'BAN_CHECK_UNAVAILABLE' }, 200, request, env);

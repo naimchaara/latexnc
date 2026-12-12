@@ -17,7 +17,7 @@ Configuration vérifiée directement sur la documentation officielle Cloudflare 
 
 ---
 
-## 2. Prérequis et secrets Cloudflare
+## 2. Prérequis, secrets Cloudflare & KV obligatoire (Phase 2)
 
 1. Vérifier la version de Wrangler (doit être **`>= 4.20.0`**) :
    ```bash
@@ -28,30 +28,43 @@ Configuration vérifiée directement sur la documentation officielle Cloudflare 
    npm install -D wrangler@latest
    ```
 
-2. Vérifier que les **4 secrets obligatoires** sont bien configurés sur le Worker `latexnc-authf4e` (aucune valeur n'est stockée dans le dépôt) :
+2. **Créer et attacher le namespace KV `REVOKED_SESSIONS` (OBLIGATOIRE en Phase 2)** :
+   Sans ce binding, toutes les routes authentifiées répondent volontairement **`503 SERVER_MISCONFIGURED`** (aucun repli silencieux par isolat).
    ```bash
    cd worker
-   npx wrangler secret list
-   ```
-   Doivent apparaître :
-   - `GITHUB_CLIENT_ID`
-   - `GITHUB_CLIENT_SECRET`
-   - `SESSION_SECRET` (chaîne aléatoire ≥ 32 caractères)
-   - `ADMIN_GITHUB_ID` (identifiant numérique GitHub de l'administrateur, ex. via `https://api.github.com/users/<login>`)
-
-   Si l'un manque :
-   ```bash
-   npx wrangler secret put GITHUB_CLIENT_ID
-   npx wrangler secret put GITHUB_CLIENT_SECRET
-   npx wrangler secret put SESSION_SECRET
-   npx wrangler secret put ADMIN_GITHUB_ID
-   ```
-
-3. *(Optionnel en Phase 1, requis en Phase 2)* Namespace KV `REVOKED_SESSIONS` pour la révocation distribuée des sessions :
-   ```bash
    npx wrangler kv namespace create REVOKED_SESSIONS
    ```
-   Puis décommenter `[[kv_namespaces]]` dans `worker/wrangler.toml` avec l'ID retourné.
+   Décommenter ensuite dans `worker/wrangler.toml` et coller l'ID retourné :
+   ```toml
+   [[kv_namespaces]]
+   binding = "REVOKED_SESSIONS"
+   id = "<COLLER_L_ID_RETOURNE_PAR_WRANGLER>"
+   ```
+
+3. **Distinction stricte Variables (`[vars]`) vs Secrets (`wrangler secret put`)** :
+   - **Variables publiques (`worker/wrangler.toml` `[vars]`)** : `ALLOWED_ORIGINS`, `HUB_ORG`, `HUB_REPO`, et optionnellement `ALLOWED_GITHUB_IDS` (liste d'IDs numériques GitHub séparés par des virgules pour restreindre l'accès à un groupe privé ; si absente, connexion GitHub ouverte).
+   - **Secrets obligatoires (JAMAIS dans Git, `wrangler.toml`, archives ou logs)** :
+     ```bash
+     cd worker
+     npx wrangler secret put SESSION_SECRET        # >= 32 caractères aléatoires (ex: openssl rand -hex 32)
+     npx wrangler secret put GITHUB_CLIENT_ID      # Client ID de l'OAuth App GitHub
+     npx wrangler secret put GITHUB_CLIENT_SECRET  # Client Secret de l'OAuth App GitHub
+     npx wrangler secret put ADMIN_GITHUB_ID       # ID numérique GitHub (ex: https://api.github.com/users/<login>)
+     ```
+   Vérifier la présence des 4 secrets :
+   ```bash
+   npx wrangler secret list
+   ```
+
+4. **PDF.js auto-hébergé (`pdfjs-dist@6.2.108`)** :
+   - Fichiers présents dans `worker/public/vendor/pdfjs/` (`build/pdf.mjs`, `build/pdf.worker.mjs`, `wasm/`, `cmaps/`, `standard_fonts/`, `LICENSE`).
+   - Empreintes SHA-384 réelles calculées sur disque (`openssl dgst -sha384 -binary <fichier> | openssl base64 -A`) :
+     - `build/pdf.mjs` (`853 537` octets) : `sha384-ZBNQD/ZuHE95jQ9E1MY43iSjj5XjXC1IbhFeSvpE1lRdZhfz2NpO96QHyZ44LQL2`
+     - `build/pdf.worker.mjs` (`2 222 991` octets) : `sha384-V9kqOvnyXqXtJnsx/KWwiP7o5dsk2/AokGBg/aL+7ikVK7I6qk08aRlyIky5kaQT`
+   - Pour pousser tes commits locaux sur ton dépôt GitHub (`main`) depuis ton PC :
+     ```bash
+     git push origin main
+     ```
 
 ---
 

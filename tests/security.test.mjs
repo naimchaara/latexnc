@@ -14,6 +14,7 @@
  */
 
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,10 +23,14 @@ import {
   banCache,
   rtPermCache,
   revokedSessions,
+  revokedUserBefore,
+  kvNegCache,
   normalizeAndValidateGhPath,
+  parseBanIssue,
   SESSION_TTL_SEC,
   RT_CERT_TTL_MS,
   BAN_CACHE_MAX_STALE_MS,
+  KV_CACHE_TTL_SEC,
 } from '../worker/src/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -45,6 +50,28 @@ async function test(name, fn) {
   }
 }
 
+function createMockKv() {
+  const store = new Map();
+  return {
+    reads: 0,
+    writes: 0,
+    simulateError: false,
+    store,
+    reset() { store.clear(); this.reads = 0; this.writes = 0; this.simulateError = false; },
+    async get(key) {
+      this.reads++;
+      if (this.simulateError) throw new Error('KV_SIMULATED_OUTAGE');
+      return store.has(key) ? store.get(key) : null;
+    },
+    async put(key, val) {
+      this.writes++;
+      if (this.simulateError) throw new Error('KV_SIMULATED_WRITE_ERROR');
+      store.set(key, String(val));
+    },
+  };
+}
+
+const mockKv = createMockKv();
 const WORKER_ORIGIN = 'https://latexnc-authf4e.naim-chaara.workers.dev';
 const MOCK_ENV = {
   ALLOWED_ORIGINS: WORKER_ORIGIN,
@@ -54,11 +81,13 @@ const MOCK_ENV = {
   GITHUB_CLIENT_ID: 'test-client-id',
   GITHUB_CLIENT_SECRET: 'test-client-secret',
   SESSION_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+  REVOKED_SESSIONS: mockKv,
 };
 
 const origFetch = globalThis.fetch;
 let deleteCalls = [];
 let patchCalls = [];
+let createdBanIssues = [];
 let simulateBanApiError = false;
 let simulateMultiPageBans = false;
 let simulateRevokedPeer = false;
@@ -66,14 +95,20 @@ let simulateRevokedPeer = false;
 function installMockGitHub() {
   deleteCalls = [];
   patchCalls = [];
+  createdBanIssues = [];
   simulateBanApiError = false;
   simulateMultiPageBans = false;
   simulateRevokedPeer = false;
-  banCache.logins = new Set();
+  banCache.ids = new Set();
+  banCache.legacyLogins = new Set();
+  banCache.ambiguousLegacy = [];
   banCache.fetchedAt = 0;
   banCache.lastAttemptAt = 0;
   rtPermCache.clear();
   revokedSessions.clear();
+  revokedUserBefore.clear();
+  kvNegCache.clear();
+  mockKv.reset();
 
   globalThis.fetch = async (url, opts = {}) => {
     const u = String(url);
@@ -97,6 +132,9 @@ function installMockGitHub() {
       tok_ro: { id: 2505, login: 'charlie-ro', name: 'Charlie' },
       tok_outsider: { id: 3003, login: 'eve-outsider', name: 'Eve' },
       tok_banned: { id: 4004, login: 'mallory-banned', name: 'Mallory' },
+      tok_mallory_renamed: { id: 4004, login: 'mallory-renamed', name: 'Mallory Renamed' },
+      tok_recycled_login: { id: 5005, login: 'mallory-banned', name: 'Innocent Recycled' },
+      tok_legacy_banned: { id: 6006, login: 'legacy-troll', name: 'Legacy Troll' },
       tok_page2_banned: { id: 4005, login: 'zoe-page2', name: 'Zoe' },
       tok_spoof_target: { id: 4006, login: 'innocent-user', name: 'Innocent' },
     };
@@ -106,6 +144,19 @@ function installMockGitHub() {
       if (!caller) return new Response(JSON.stringify({ message: 'Bad credentials' }), { status: 401 });
       return new Response(JSON.stringify(caller), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
+    const userLookup = u.match(/^https:\/\/api\.github\.com\/users\/([^/?]+)$/);
+    if (userLookup && method === 'GET') {
+      const targetL = decodeURIComponent(userLookup[1]).toLowerCase();
+      const found = Object.values(users).find((x) => x.login.toLowerCase() === targetL);
+      if (!found) return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+      return new Response(JSON.stringify(found), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (u === 'https://api.github.com/repos/naim-latexnc/latexnc-hub/issues' && method === 'POST') {
+      const b = JSON.parse(opts.body || '{}');
+      const num = 900 + createdBanIssues.length;
+      createdBanIssues.push({ number: num, ...b });
+      return new Response(JSON.stringify({ number: num, title: b.title, body: b.body }), { status: 201, headers: { 'Content-Type': 'application/json' } });
+    }
     if (u.includes('/issues?state=open&labels=banned')) {
       if (simulateBanApiError) {
         return new Response(JSON.stringify({ message: 'API rate limit exceeded' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
@@ -113,14 +164,17 @@ function installMockGitHub() {
       if (simulateMultiPageBans) {
         if (u.includes('page=2')) {
           return new Response(JSON.stringify([
-            { title: 'Ban @zoe-page2', user: { id: 1001, login: 'alice-owner' } },
+            { number: 201, title: '[BAN] #4005 (@zoe-page2)', body: JSON.stringify({ v: 2, type: 'ban', githubId: 4005, loginAtBan: 'zoe-page2' }), user: { id: 1001, login: 'alice-owner' } },
           ]), { status: 200, headers: { 'Content-Type': 'application/json' } });
         }
         // Page 1: 100 admin bans + 1 forged ban authored by non-admin (id: 9999) + Link rel="next"
         const page1 = Array.from({ length: 100 }, (_, i) => ({
-          title: `Ban @spammer${i}`, user: { id: 1001, login: 'alice-owner' },
+          number: i + 1,
+          title: `[BAN] #${7000 + i} (@spammer${i})`,
+          body: JSON.stringify({ v: 2, type: 'ban', githubId: 7000 + i, loginAtBan: `spammer${i}` }),
+          user: { id: 1001, login: 'alice-owner' },
         }));
-        page1.push({ title: 'Ban @innocent-user', user: { id: 9999, login: 'random-troll' } });
+        page1.push({ number: 199, title: '[BAN] #4006 (@innocent-user)', body: JSON.stringify({ v: 2, type: 'ban', githubId: 4006 }), user: { id: 9999, login: 'random-troll' } });
         return new Response(JSON.stringify(page1), {
           status: 200,
           headers: {
@@ -129,11 +183,13 @@ function installMockGitHub() {
           },
         });
       }
-      // Include admin-authored bans + forged non-admin ban on innocent-user
+      // Include v2 numeric-ID ban (4004), legacy login-only ban (@legacy-troll), malformed ban, and forged non-admin ban
       return new Response(JSON.stringify([
-        { title: 'Ban @mallory-banned', user: { id: 1001, login: 'alice-owner' } },
-        { title: 'Ban @alice-owner', user: { id: 1001, login: 'alice-owner' } },
-        { title: 'Ban @innocent-user', user: { id: 9999, login: 'random-troll' } },
+        { number: 10, title: '[BAN] #4004 (@mallory-banned)', body: JSON.stringify({ v: 2, type: 'ban', githubId: 4004, loginAtBan: 'mallory-banned' }), user: { id: 1001, login: 'alice-owner' } },
+        { number: 11, title: '[BAN] #1001 (@alice-owner)', body: JSON.stringify({ v: 2, type: 'ban', githubId: 1001, loginAtBan: 'alice-owner' }), user: { id: 1001, login: 'alice-owner' } },
+        { number: 12, title: 'Ban @legacy-troll', body: 'Legacy login-only ban', user: { id: 1001, login: 'alice-owner' } },
+        { number: 13, title: 'Malformed ban issue without id or at-sign', body: 'not json', user: { id: 1001, login: 'alice-owner' } },
+        { number: 14, title: '[BAN] #4006 (@innocent-user)', body: JSON.stringify({ v: 2, type: 'ban', githubId: 4006 }), user: { id: 9999, login: 'random-troll' } },
       ]), {
         status: 200, headers: { 'Content-Type': 'application/json' },
       });
@@ -333,7 +389,9 @@ await test('Fail-safe warm ban cache: GitHub 403/rate-limit error does NOT wipe 
 });
 
 await test('Fail-closed COLD-START ban check: empty cache + GitHub error returns 503 BAN_CHECK_UNAVAILABLE for non-admins (admin still allowed)', async () => {
-  banCache.logins = new Set();
+  banCache.ids = new Set();
+  banCache.legacyLogins = new Set();
+  banCache.ambiguousLegacy = [];
   banCache.fetchedAt = 0;
   banCache.lastAttemptAt = 0;
   simulateBanApiError = true;
@@ -543,7 +601,9 @@ await test('v4 Moderation Guard blocks Unicode JSON escape bypass ("ban\\u006eed
 });
 
 await test('v4 Ban System: full pagination >100, author verified against ADMIN_GITHUB_ID, and maxStaleMs fail-closed 503', async () => {
-  banCache.logins = new Set();
+  banCache.ids = new Set();
+  banCache.legacyLogins = new Set();
+  banCache.ambiguousLegacy = [];
   banCache.fetchedAt = 0;
   banCache.lastAttemptAt = 0;
   simulateMultiPageBans = true;
@@ -964,6 +1024,205 @@ await test('v5-headers: worker/public/_headers, wrangler.toml [assets], and GitH
   if (fs.existsSync(pubIndexPath)) {
     assert.equal(fs.readFileSync(pubIndexPath, 'utf8'), webHtml, 'worker/public/index.html must match web/index.html');
   }
+});
+
+console.log('\n=== 6. V5 Phase 2 Tests (Self-Hosted PDF.js 6.2.108, Mandatory KV Revocation, Numeric-ID Bans & Secrets) ===');
+
+await test('v5-p2-pdfjs: self-hosted pdfjs-dist@6.2.108 ES modules + WASM/CMaps/fonts, enableScripting:false, zero jsDelivr/3.11.174/isEvalSupported', () => {
+  const hdrTxt = fs.readFileSync(path.join(ROOT, 'worker', 'public', '_headers'), 'utf8');
+  assert.ok(!webHtml.includes('3.11.174'), 'No reference to vulnerable pdfjs-dist 3.11.174 allowed');
+  assert.ok(!webHtml.includes('cdn.jsdelivr.net'), 'cdn.jsdelivr.net must be completely removed from web/index.html');
+  assert.ok(!hdrTxt.includes('cdn.jsdelivr.net'), 'cdn.jsdelivr.net must be completely removed from _headers CSP');
+  assert.ok(!webHtml.includes('isEvalSupported'), 'isEvalSupported was removed in PDF.js 6.x and must not be used');
+  assert.ok(webHtml.includes('<script type="module">'), 'PDF.js 6.x must be loaded as ES module');
+  assert.ok(webHtml.includes("'/vendor/pdfjs/build/pdf.mjs'"), 'Self-hosted pdf.mjs must be used');
+  assert.ok(webHtml.includes("'/vendor/pdfjs/build/pdf.worker.mjs'"), 'Self-hosted pdf.worker.mjs must be used');
+  assert.ok(webHtml.includes('enableScripting: false'), 'getDocument must set enableScripting: false');
+  assert.ok(webHtml.includes("cMapUrl: '/vendor/pdfjs/cmaps/'"), 'cMapUrl must be configured');
+  assert.ok(webHtml.includes("standardFontDataUrl: '/vendor/pdfjs/standard_fonts/'"), 'standardFontDataUrl must be configured');
+  assert.ok(webHtml.includes("wasmUrl: '/vendor/pdfjs/wasm/'"), 'wasmUrl must be configured');
+  assert.ok(webHtml.includes("'wasm-unsafe-eval'") && hdrTxt.includes("'wasm-unsafe-eval'"), 'CSP script-src must allow wasm-unsafe-eval for PDF.js WASM decoders');
+
+  const pdfjsDir = path.join(ROOT, 'worker', 'public', 'vendor', 'pdfjs');
+  if (fs.existsSync(pdfjsDir)) {
+    const libBytes = fs.readFileSync(path.join(pdfjsDir, 'build', 'pdf.mjs'));
+    const wrkBytes = fs.readFileSync(path.join(pdfjsDir, 'build', 'pdf.worker.mjs'));
+    const libSha = 'sha384-' + crypto.createHash('sha384').update(libBytes).digest('base64');
+    const wrkSha = 'sha384-' + crypto.createHash('sha384').update(wrkBytes).digest('base64');
+    assert.equal(libSha, 'sha384-ZBNQD/ZuHE95jQ9E1MY43iSjj5XjXC1IbhFeSvpE1lRdZhfz2NpO96QHyZ44LQL2');
+    assert.equal(wrkSha, 'sha384-V9kqOvnyXqXtJnsx/KWwiP7o5dsk2/AokGBg/aL+7ikVK7I6qk08aRlyIky5kaQT');
+    assert.ok(fs.existsSync(path.join(pdfjsDir, 'wasm', 'openjpeg.wasm')));
+    assert.ok(fs.readdirSync(path.join(pdfjsDir, 'cmaps')).length > 100);
+    assert.ok(fs.readdirSync(path.join(pdfjsDir, 'standard_fonts')).length >= 10);
+  }
+});
+
+await test('v5-p2-kv-revocation: missing KV -> 503, KV error -> 503 fail-closed, per-user urev:<id> invalidates all sessions, quota proof', async () => {
+  installMockGitHub();
+  const envNoKv = { ...MOCK_ENV, REVOKED_SESSIONS: undefined };
+
+  // 1) Missing KV binding -> 503 SERVER_MISCONFIGURED on authenticated routes
+  for (const [m, p] of [['GET', '/auth/me'], ['POST', '/auth/exchange'], ['GET', '/api/projects']]) {
+    const r = await handleRequest(new Request(`${WORKER_ORIGIN}${p}`, {
+      method: m,
+      headers: { Origin: WORKER_ORIGIN, 'Content-Type': 'application/json' },
+      body: m === 'POST' ? JSON.stringify({ code: 'valid_owner_code' }) : undefined,
+    }), envNoKv);
+    assert.equal(r.status, 503, `Expected 503 without REVOKED_SESSIONS on ${m} ${p}, got ${r.status}`);
+    assert.equal((await r.json()).error, 'SERVER_MISCONFIGURED');
+  }
+
+  // 2) Mint 2 sessions for Bob + 1 admin session for Alice
+  const aliceLogin = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/pat`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: 'tok_owner' }),
+  }), MOCK_ENV);
+  const aliceCookie = extractCookiesFromResp(aliceLogin);
+  const aliceCsrf = (await aliceLogin.json()).csrfToken;
+
+  const bobLogin = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/pat`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: 'tok_collab' }),
+  }), MOCK_ENV);
+  const bobCookie = extractCookiesFromResp(bobLogin);
+
+  // 3) Quota proof: 50 consecutive authenticated requests from Bob trigger <= 2 KV reads & 0 KV writes
+  mockKv.reads = 0;
+  mockKv.writes = 0;
+  kvNegCache.clear();
+  for (let i = 0; i < 50; i++) {
+    const r = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex`, {
+      method: 'GET',
+      headers: { Origin: WORKER_ORIGIN, Cookie: bobCookie },
+    }), MOCK_ENV);
+    assert.equal(r.status, 200);
+  }
+  assert.ok(mockKv.reads <= 2, `Expected <= 2 KV reads for 50 requests via 30s cache, got ${mockKv.reads}`);
+  assert.equal(mockKv.writes, 0, 'Normal authenticated reads must cause 0 KV writes');
+  assert.ok(KV_CACHE_TTL_SEC >= 30, 'KV cacheTtl must be >= 30s (Cloudflare Free Plan minimum)');
+
+  // 4) KV outage -> FAIL CLOSED (503 REVOCATION_STORE_UNAVAILABLE), NEVER implicit allow!
+  kvNegCache.clear();
+  mockKv.simulateError = true;
+  const rOutage = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex`, {
+    method: 'GET',
+    headers: { Origin: WORKER_ORIGIN, Cookie: bobCookie },
+  }), MOCK_ENV);
+  assert.equal(rOutage.status, 503);
+  assert.equal((await rOutage.json()).error, 'REVOCATION_STORE_UNAVAILABLE');
+  mockKv.simulateError = false;
+
+  // 5) Per-user numeric revocation (POST /api/admin/revoke-user) invalidates Bob's existing cookie
+  const revRes = await handleRequest(new Request(`${WORKER_ORIGIN}/api/admin/revoke-user`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, Cookie: aliceCookie, 'X-LaTeXNC-CSRF': aliceCsrf, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ githubId: 2002 }),
+  }), MOCK_ENV);
+  assert.equal(revRes.status, 200);
+
+  const bobAfterRev = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex`, {
+    method: 'GET',
+    headers: { Origin: WORKER_ORIGIN, Cookie: bobCookie },
+  }), MOCK_ENV);
+  assert.equal(bobAfterRev.status, 401, 'Old Bob cookie must be rejected after urev:2002 marker');
+
+  // 6) A NEW session minted AFTER the revocation timestamp succeeds
+  await new Promise((r) => setTimeout(r, 15));
+  const bobFresh = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/pat`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: 'tok_collab' }),
+  }), MOCK_ENV);
+  const bobFreshCookie = extractCookiesFromResp(bobFresh);
+  const bobFreshOk = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex`, {
+    method: 'GET',
+    headers: { Origin: WORKER_ORIGIN, Cookie: bobFreshCookie },
+  }), MOCK_ENV);
+  assert.equal(bobFreshOk.status, 200, 'Fresh session minted after revocation marker must succeed');
+  globalThis.fetch = origFetch;
+});
+
+await test('v5-p2-numeric-bans: server-side login->ID ban, rename immunity, recycled login safety, legacy migration, malformed issue', async () => {
+  installMockGitHub();
+  // 1) Admin bans Bob via POST /api/admin/ban, sending a FORGED githubId: 999999 -> Worker MUST ignore forged ID & resolve real ID 2002
+  const aliceLogin = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/pat`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: 'tok_owner' }),
+  }), MOCK_ENV);
+  const aliceCookie = extractCookiesFromResp(aliceLogin);
+  const aliceCsrf = (await aliceLogin.json()).csrfToken;
+
+  const nonAdminBan = await handleRequest(new Request(`${WORKER_ORIGIN}/api/admin/ban`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ login: 'eve-outsider' }),
+  }), MOCK_ENV);
+  assert.equal(nonAdminBan.status, 403);
+
+  const banRes = await handleRequest(new Request(`${WORKER_ORIGIN}/api/admin/ban`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, Cookie: aliceCookie, 'X-LaTeXNC-CSRF': aliceCsrf, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ login: 'eve-outsider', githubId: 999999, reason: 'Abus test' }),
+  }), MOCK_ENV);
+  assert.equal(banRes.status, 200);
+  const banData = await banRes.json();
+  assert.equal(banData.banned.id, 3003, 'Worker must resolve real GitHub ID 3003, ignoring forged browser githubId 999999');
+  assert.equal(createdBanIssues.length, 1);
+  assert.ok(createdBanIssues[0].title.includes('#3003'));
+  assert.ok(mockKv.store.has('urev:3003'), 'Banning must write urev:3003 to REVOKED_SESSIONS KV');
+
+  // 2) Rename immunity: Mallory (id 4004) renamed to mallory-renamed -> STILL BANNED (403 USER_BANNED)
+  banCache.fetchedAt = 0;
+  const rRenamed = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex`, {
+    method: 'GET',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_mallory_renamed' },
+  }), MOCK_ENV);
+  assert.equal(rRenamed.status, 403);
+  assert.equal((await rRenamed.json()).error, 'USER_BANNED');
+
+  // 3) Recycled login safety: DIFFERENT account (id 5005) using old login 'mallory-banned' -> ALLOWED (200)
+  const rRecycled = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex`, {
+    method: 'GET',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_recycled_login' },
+  }), MOCK_ENV);
+  assert.equal(rRecycled.status, 200, 'Different numeric ID 5005 reusing old login must NOT be falsely banned by v2 ID ban');
+
+  // 4) Legacy login-only ban preserved WITHOUT auto-linking + flagged in ambiguousLegacy
+  const rLegacy = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex`, {
+    method: 'GET',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_legacy_banned' },
+  }), MOCK_ENV);
+  assert.equal(rLegacy.status, 403);
+  assert.equal((await rLegacy.json()).error, 'USER_BANNED');
+  assert.ok(banCache.ambiguousLegacy.some((x) => x.login === 'legacy-troll'), 'Legacy login-only ban must be reported in ambiguousLegacy');
+  assert.ok(!banCache.ids.has('6006'), 'Legacy login-only ban must NEVER be auto-bound to numeric ID 6006');
+
+  // 5) Malformed ban issue safely ignored
+  assert.equal(parseBanIssue({ number: 13, title: 'Malformed ban issue without id or at-sign', body: 'not json' }).kind, 'malformed');
+  globalThis.fetch = origFetch;
+});
+
+await test('v5-p2-secrets: missing GITHUB_CLIENT_SECRET -> 500, non-numeric ADMIN_GITHUB_ID -> 503 on /api/admin/*', async () => {
+  installMockGitHub();
+  const rNoSec = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/exchange`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: 'valid_owner_code' }),
+  }), { ...MOCK_ENV, GITHUB_CLIENT_SECRET: '' });
+  assert.equal(rNoSec.status, 500);
+  assert.equal((await rNoSec.json()).error, 'SERVER_MISCONFIGURED');
+
+  const rBadAdmin = await handleRequest(new Request(`${WORKER_ORIGIN}/api/admin/ban`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ login: 'eve-outsider' }),
+  }), { ...MOCK_ENV, ADMIN_GITHUB_ID: 'not-a-number' });
+  assert.equal(rBadAdmin.status, 503);
+  assert.equal((await rBadAdmin.json()).error, 'SERVER_MISCONFIGURED');
+  globalThis.fetch = origFetch;
 });
 
 await test('Non-regression: all core UI elements remain intact in web/index.html', () => {

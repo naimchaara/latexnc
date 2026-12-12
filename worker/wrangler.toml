@@ -10,24 +10,24 @@ directory = "./public"
 binding = "ASSETS"
 run_worker_first = ["/api/*", "/auth/*", "/compile"]
 
+# PUBLIC non-secret configuration variables (safe to commit in Git)
 [vars]
 ALLOWED_ORIGINS = "https://latexnc-authf4e.naim-chaara.workers.dev"
 HUB_ORG = "naim-latexnc"
 HUB_REPO = "latexnc-hub"
-# REQUIRED for site admin moderation (set your numeric GitHub User ID via `wrangler secret put ADMIN_GITHUB_ID` or Cloudflare Dashboard):
-# ADMIN_GITHUB_ID = ""
 # OPTIONAL private access allowlist (comma-separated numeric GitHub User IDs; leave unset for open GitHub login):
 # ALLOWED_GITHUB_IDS = ""
 
-# OPTIONAL KV namespace for distributed 24h session revocation across Worker isolates.
+# MANDATORY KV namespace for distributed 24h session & per-user revocation (V5 Phase 2).
+# Without this binding, all authenticated routes fail closed with 503 SERVER_MISCONFIGURED.
 # 1) Create once:  npx wrangler kv namespace create REVOKED_SESSIONS
-# 2) Uncomment the block below and paste the returned namespace ID:
+# 2) Uncomment the block below and paste the returned namespace ID (never invent an ID):
 # [[kv_namespaces]]
 # binding = "REVOKED_SESSIONS"
 # id = "<PASTE_KV_NAMESPACE_ID_HERE>"
 
-# Required Cloudflare Secrets (set via `wrangler secret put <NAME>` or Cloudflare Dashboard):
-# - GITHUB_CLIENT_ID
-# - GITHUB_CLIENT_SECRET
-# - SESSION_SECRET   (mandatory >= 32 random chars; /auth/exchange & /auth/pat fail closed if missing)
-# - ADMIN_GITHUB_ID  (mandatory numeric GitHub User ID; fail-closed if missing or non-numeric)
+# MANDATORY Cloudflare SECRETS (NEVER store in this file, Git, or logs; set via `npx wrangler secret put <NAME>`):
+# - SESSION_SECRET        (mandatory >= 32 random chars; fail-closed 500 if missing)
+# - GITHUB_CLIENT_ID      (mandatory OAuth App Client ID; fail-closed 500 if missing)
+# - GITHUB_CLIENT_SECRET  (mandatory OAuth App Client Secret; fail-closed 500 if missing)
+# - ADMIN_GITHUB_ID       (mandatory numeric GitHub User ID; fail-closed 503 on /api/admin/* if missing/non-numeric)

@@ -5,17 +5,19 @@
 ```
 Navigateur (Same-Origin : https://latexnc-authf4e.naim-chaara.workers.dev/)
   ├──► Cloudflare Workers Static Assets (worker/public/ + _headers, 0 invocation Worker)
-  │      ├── /index.html, /tokens.css (CSP avec frame-ancestors 'none', HSTS, nosniff, no-referrer)
+  │      ├── /index.html, /tokens.css, /vendor/pdfjs/* (pdfjs-dist@6.2.108 ES modules, enableScripting: false, zéro jsDelivr)
   │      └── Note : naim-latexnc.github.io/latexnc-hub/ ne sert plus qu'une redirection légère (web/redirect.html)
   ├──► Cloudflare Worker (run_worker_first = ["/api/*", "/auth/*", "/compile"])
+  │      ├── KV REVOKED_SESSIONS   -> Obligatoire (503 fail-closed si absent/erreur), rev:<sid> & urev:<userId>, cacheTtl=30s
   │      ├── GET  /auth/config     -> Configuration publique non secrète (clientId, org, hubRepo)
   │      ├── POST /auth/exchange   -> Échange OAuth GitHub + Cookie __Host-lnc_sess (HttpOnly; Secure; SameSite=Strict; Path=/)
   │      ├── POST /auth/pat        -> Scellement PAT dans le même cookie HttpOnly SameSite=Strict
-  │      ├── GET  /auth/me         -> Restauration + renouvellement glissant 24h (+ config publique)
-  │      ├── POST /auth/logout     -> Révocation serveur du sid + effacement cookie SameSite=Strict
+  │      ├── GET  /auth/me         -> Restauration + renouvellement glissant 24h (préserve sid + iat)
+  │      ├── POST /auth/logout     -> Révocation distribuée KV du sid + effacement cookie SameSite=Strict
+  │      ├── /api/admin/*          -> Ban/Unban par ID numérique GitHub (résolution serveur + urev:<id>), revoke-user, audit legacy
   │      ├── /api/projects*        -> Liste, création forcée private:true, renommage/archivage whitelisté, suppression propriétaire
   │      ├── /api/gh/*             -> Proxy GitHub API en liste blanche stricte + garde de modération JSON
-  │      ├── /api/rt/ticket|verify -> Certificats HMAC 7 min liés aux clés ECDSA P-256 non extractibles
+  │      ├── /api/rt/ticket|verify -> Certificats HMAC 7 min liés aux clés ECDSA P-256 non extractibles + vérif ban par ID numérique
   │      └── POST /compile         -> Proxy authentifié vers texlive.net (mobile + PC)
   │
   ├──► Broker MQTT WSS (broker.emqx.io:8084) — payloads AES-256-GCM + AAD + ECDSA P-256 + anti-rejeu persistant

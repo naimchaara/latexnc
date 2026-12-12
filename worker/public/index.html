@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="referrer" content="no-referrer" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://translate.google.com https://translate.googleapis.com https://translate-pa.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://translate.googleapis.com https://www.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.github.com https://latex.ytotech.com https://texlive.net wss://broker.emqx.io:8084 https://translate.googleapis.com; frame-src 'self' blob: https://texlive.net https://translate.google.com; worker-src 'self' blob: https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self';" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://translate.google.com https://translate.googleapis.com https://translate-pa.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://translate.googleapis.com https://www.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.github.com https://latex.ytotech.com https://texlive.net wss://broker.emqx.io:8084 https://translate.googleapis.com; frame-src 'self' blob: https://texlive.net https://translate.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self';" />
 <title>LaTeXNC Web — Espace de collaboration privé</title>
 <link rel="stylesheet" href="/tokens.css" />
 <style>
@@ -1026,7 +1026,11 @@
     .editor-col, .preview-col { min-height: 360px; border-right: none; }
   }
 </style>
-<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
+<script type="module">
+  import * as pdfjsLib from '/vendor/pdfjs/build/pdf.mjs';
+  pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/build/pdf.worker.mjs';
+  window.pdfjsLib = pdfjsLib;
+</script>
 </head>
 <body>
 
@@ -1810,6 +1814,7 @@
         const isAuthorVerifiedAdmin = knownAdminIds ? knownAdminIds.has(authorId) : false;
         const isBanned = labels.includes('banned') && isAuthorVerifiedAdmin;
         const profM = String(iss.title || '').match(/^\[PROFILE\]\s*@([a-zA-Z0-9-]+)$/i);
+        const banIdM = String(iss.title || '').match(/^\[BAN\]\s*#(\d+)(?:\s*\(@([a-zA-Z0-9-]+)\))?/i);
         const banM = String(iss.title || '').match(/^\[BAN\]\s*@([a-zA-Z0-9-]+)$/i);
         if (profM) {
           const login = profM[1];
@@ -1821,6 +1826,7 @@
           const prev = byLogin.get(key);
           byLogin.set(key, {
             login,
+            githubId: (iss.user && iss.user.id) || (prev && prev.githubId) || null,
             name: meta.name || (prev && prev.name) || '',
             avatar: meta.avatar_url || (iss.user && iss.user.avatar_url) || `https://github.com/${encodeURIComponent(login)}.png?size=64`,
             issueNumber: iss.number,
@@ -1828,6 +1834,23 @@
             banIssueNumber: prev && prev.banIssueNumber,
           });
           if (isBanned) state.bannedLogins.add(key);
+        } else if (banIdM && isBanned) {
+          let meta = {};
+          try { meta = JSON.parse(iss.body || '{}'); } catch (_) {}
+          const gid = String(meta.githubId || banIdM[1] || '');
+          const login = String(meta.loginAtBan || banIdM[2] || `#${gid}`);
+          const key = login.toLowerCase();
+          state.bannedLogins.add(key);
+          const prev = byLogin.get(key);
+          byLogin.set(key, {
+            login,
+            githubId: gid,
+            name: (prev && prev.name) || '',
+            avatar: (prev && prev.avatar) || (banIdM[2] ? `https://github.com/${encodeURIComponent(banIdM[2])}.png?size=64` : ''),
+            issueNumber: prev && prev.issueNumber,
+            banned: true,
+            banIssueNumber: iss.number,
+          });
         } else if (banM && isBanned) {
           const login = banM[1];
           const key = login.toLowerCase();
@@ -5344,10 +5367,19 @@ jobs:
   }
 
   async function renderPdfWithPdfJs(bytes) {
-    if (!window.pdfjsLib) return false;
+    const pdfjsLib = window.pdfjsLib || await import('/vendor/pdfjs/build/pdf.mjs').catch(() => null);
+    if (!pdfjsLib) return false;
+    window.pdfjsLib = pdfjsLib;
     try {
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
-      const pdf = await window.pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+      pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/build/pdf.worker.mjs';
+      const pdf = await pdfjsLib.getDocument({
+        data: bytes.slice(0),
+        enableScripting: false,
+        cMapUrl: '/vendor/pdfjs/cmaps/',
+        cMapPacked: true,
+        standardFontDataUrl: '/vendor/pdfjs/standard_fonts/',
+        wasmUrl: '/vendor/pdfjs/wasm/',
+      }).promise;
       state.pdfDoc = pdf;
       state.pdfNumPages = pdf.numPages;
       state.pdfPageTexts = new Map();
@@ -6798,29 +6830,19 @@ jobs:
   }
   $('btn-refresh-reqs').onclick = () => loadDirectoryAndBans().then(() => { renderDirectoryGrid(); loadRequests(); });
 
-  // --- Site Admin Moderation (Ban / Unban GitHub Users — Site Admin ONLY) ---
-  async function ensureBannedLabel() {
-    await gh(`${hubApi()}/labels`, {
-      method: 'POST',
-      okStatuses: [201, 422],
-      body: { name: 'banned', color: 'c62828', description: 'Utilisateur banni de LaTeXNC' },
-    }).catch(() => {});
-  }
-
+  // --- Site Admin Moderation (Numeric-ID Ban / Unban via Worker Admin Routes — Display Only in UI) ---
   async function banGithubUser(login) {
     if (!state.isSiteAdmin) return;
     const clean = String(login || '').trim().replace(/^@/, '');
     if (!clean) return;
     if (clean.toLowerCase() === state.user.login.toLowerCase()) { toast('Vous ne pouvez pas vous bannir vous-même.'); return; }
     try {
-      await ensureBannedLabel();
-      const prof = state.directory.find((u) => u.login.toLowerCase() === clean.toLowerCase() && u.issueNumber);
-      if (prof) {
-        await gh(`${hubApi()}/issues/${prof.issueNumber}/labels`, { method: 'POST', body: { labels: ['banned'] } });
-      } else {
-        await gh(`${hubApi()}/issues`, { method: 'POST', body: { title: `[BAN] @${clean}`, body: 'Banni par l’administrateur LaTeXNC.', labels: ['banned'] } });
-      }
-      toast(`🚫 @${clean} banni de LaTeXNC`);
+      const res = await workerApi('/api/admin/ban', {
+        method: 'POST',
+        body: { login: clean, reason: 'Banni par l’administrateur LaTeXNC.' },
+      });
+      const b = (res.json && res.json.banned) || { login: clean };
+      toast(`🚫 @${b.login}${b.id ? ` (#${b.id})` : ''} banni et sessions révoquées`);
       await loadDirectoryAndBans();
       renderAdminUsers();
     } catch (e) { toast(`Erreur bannissement : ${e.message}`, 4500); }
@@ -6829,12 +6851,14 @@ jobs:
   async function unbanGithubUser(u) {
     if (!state.isSiteAdmin || !u) return;
     try {
-      if (u.issueNumber) {
-        await gh(`${hubApi()}/issues/${u.issueNumber}/labels/banned`, { method: 'DELETE', okStatuses: [200, 204, 404] });
-      }
-      if (u.banIssueNumber) {
-        await gh(`${hubApi()}/issues/${u.banIssueNumber}`, { method: 'PATCH', body: { state: 'closed', labels: [] } });
-      }
+      await workerApi('/api/admin/unban', {
+        method: 'POST',
+        body: {
+          githubId: u.githubId || undefined,
+          issueNumber: u.banIssueNumber || u.issueNumber || undefined,
+          login: u.login,
+        },
+      });
       toast(`✓ @${u.login} débanni`);
       await loadDirectoryAndBans();
       renderAdminUsers();
