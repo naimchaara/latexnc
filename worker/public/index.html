@@ -384,11 +384,19 @@
   }
   .sidebar.collapsed, .editor-col.collapsed, .preview-col.collapsed { display: none !important; }
   .side-zoom-bar {
-    display: flex; align-items: center; justify-content: space-between; gap: 4px;
-    padding: 4px 8px; border-top: 1px solid var(--border-1);
-    background: var(--bg-toolbar); font-size: var(--text-xs); color: var(--text-3);
-    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 7px 10px; border-top: 1px solid var(--border-1);
+    background: var(--bg-sidebar); font-size: 11.5px; color: var(--text-2);
+    flex-shrink: 0; min-height: 38px;
   }
+  .side-ws-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    min-width: 0; flex: 1; color: var(--text-2);
+    font-size: 11.5px; font-weight: 500;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .side-ws-badge svg { width: 14px; height: 14px; flex-shrink: 0; opacity: 0.8; }
+  .side-ws-badge span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .zoom-mini {
     display: inline-flex; align-items: center; gap: 2px;
     background: var(--bg-surface); border: 1px solid var(--border-1);
@@ -491,17 +499,84 @@
   }
   .sidebar.ext-drag .drop-overlay { display: flex; }
 
-  /* Overleaf Minimalist Monochrome File Tree & File Outline */
+  /* Minimalist Prism-Inspired Sidebar Chrome, File Tree & Outline */
+  .side-top-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    height: 40px; padding: 6px 10px 2px; flex-shrink: 0;
+  }
+  .side-proj-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 4px 10px 10px; position: relative; flex-shrink: 0;
+  }
+  .side-proj-pill {
+    flex: 1; min-width: 0; height: 34px; padding: 0 11px;
+    border-radius: var(--rad-pill); border: 1px solid var(--border-2);
+    background: var(--bg-surface); color: var(--text-1);
+    display: inline-flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 13px; font-weight: var(--fw-medium); cursor: pointer;
+    transition: background var(--tr-fast), border-color var(--tr-fast);
+  }
+  .side-proj-pill:hover { background: var(--bg-surface-hover); border-color: var(--ol-green-border); }
+  .side-proj-pill .proj-pill-name {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
+  }
+  .side-invite-btn {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 1px solid var(--border-2); background: var(--text-1); color: var(--bg-1);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; flex-shrink: 0;
+    transition: opacity var(--tr-fast), transform var(--tr-fast);
+  }
+  .side-invite-btn:hover { opacity: 0.88; transform: scale(1.03); }
+  .proj-switcher-menu {
+    display: none; position: absolute; top: 44px; left: 10px; right: 10px; z-index: var(--z-popover);
+    max-height: 260px; overflow-y: auto; padding: 5px;
+    background: var(--bg-surface); border: 1px solid var(--border-2);
+    border-radius: var(--rad-lg); box-shadow: var(--shadow-lg);
+    flex-direction: column; gap: 2px;
+  }
+  .proj-switcher-menu.open { display: flex; }
+  .proj-sw-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    width: 100%; padding: 7px 10px; border: none; border-radius: var(--rad-md);
+    background: transparent; color: var(--text-1); font-size: 13px; text-align: left;
+    cursor: pointer; transition: background var(--tr-fast);
+  }
+  .proj-sw-item:hover { background: var(--bg-surface-hover); }
+  .proj-sw-item.active { background: var(--ol-green-soft); color: var(--ol-green-text); font-weight: var(--fw-semibold); }
+  .proj-sw-item .sw-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .side-tab-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    height: 36px; padding: 0 10px; border-bottom: 1px solid var(--border-1);
+    flex-shrink: 0; position: relative;
+  }
+  .side-tab-active {
+    display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 2px;
+    border: none; border-bottom: 2px solid var(--text-1); background: transparent;
+    color: var(--text-1); font-size: 13.5px; font-weight: var(--fw-semibold);
+    cursor: pointer; letter-spacing: -0.01em; margin-bottom: -1px;
+  }
+  .side-tab-active.collapsed { opacity: 0.65; border-bottom-color: transparent; }
+  .tree-search-wrap {
+    display: none; padding: 6px 10px 4px; flex-shrink: 0;
+  }
+  .tree-search-wrap.open { display: flex; }
+  .tree-search-wrap input {
+    width: 100%; height: 28px; padding: 0 9px; font-size: 12px;
+    border-radius: var(--rad-md); background: var(--bg-input);
+    border: 1px solid var(--border-2); color: var(--text-1);
+  }
   .ol-tree-head {
     display: flex; align-items: center; justify-content: space-between; gap: 4px;
-    height: 40px; padding: 0 8px 0 10px; flex-shrink: 0; position: relative;
+    height: 36px; padding: 0 10px; flex-shrink: 0; position: relative;
   }
   .ol-section-toggle {
     display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent;
-    color: var(--text-1); font-size: 14.5px; font-weight: var(--fw-bold); letter-spacing: -0.01em;
-    cursor: pointer; padding: 4px 4px; border-radius: var(--rad-sm); min-width: 0;
+    color: var(--text-1); font-size: 13.5px; font-weight: var(--fw-semibold); letter-spacing: -0.01em;
+    cursor: pointer; padding: 4px 2px; border-radius: var(--rad-sm); min-width: 0;
   }
-  .ol-section-toggle:hover { background: var(--bg-surface-hover); }
+  .ol-section-toggle:hover { color: var(--text-1); opacity: 0.85; }
   .ol-section-toggle .chev {
     display: inline-flex; width: 14px; height: 14px; align-items: center; justify-content: center;
     transition: transform var(--tr-fast); color: var(--text-2); flex-shrink: 0;
@@ -510,15 +585,15 @@
   .ol-head-acts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
   .ol-icon-btn {
     width: 28px; height: 28px; border: none; border-radius: var(--rad-sm);
-    background: transparent; color: var(--text-1); cursor: pointer;
+    background: transparent; color: var(--text-2); cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center;
     transition: background var(--tr-fast), color var(--tr-fast);
   }
-  .ol-icon-btn:hover { background: var(--bg-surface-hover); }
-  .ol-plus-btn { border-radius: 50%; }
-  .ol-plus-btn.open, .ol-plus-btn:hover { background: var(--bg-surface-hover); }
+  .ol-icon-btn:hover, .ol-icon-btn.active { background: var(--bg-surface-hover); color: var(--text-1); }
+  .ol-plus-btn { border-radius: var(--rad-sm); }
+  .ol-plus-btn.open, .ol-plus-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); }
   .ol-plus-menu {
-    display: none; position: absolute; top: 38px; right: 10px; z-index: var(--z-popover);
+    display: none; position: absolute; top: 36px; right: 10px; z-index: var(--z-popover);
     min-width: 170px; padding: 6px 0;
     background: var(--bg-surface); border: 1px solid var(--border-2);
     border-radius: var(--rad-lg); box-shadow: var(--shadow-lg);
@@ -528,7 +603,7 @@
   .ol-plus-item {
     display: flex; align-items: center; width: 100%; text-align: left;
     padding: 9px 16px; border: none; background: transparent;
-    color: var(--text-1); font-size: 13.5px; font-weight: var(--fw-medium); cursor: pointer;
+    color: var(--text-1); font-size: 13px; font-weight: var(--fw-medium); cursor: pointer;
     transition: background var(--tr-fast);
   }
   .ol-plus-item:hover { background: var(--bg-surface-hover); }
@@ -540,23 +615,26 @@
   }
   .tree-sel-bar.show { display: flex; }
   .side-body {
-    flex: 1 1 52%; min-height: 60px; overflow-y: auto; padding: 2px 6px 8px;
-    display: flex; flex-direction: column; gap: 1px; outline: none;
+    flex: 1 1 52%; min-height: 60px; overflow-y: auto; padding: 8px 8px 10px;
+    display: flex; flex-direction: column; gap: 2px; outline: none;
   }
   .side-body.collapsed { display: none; }
   .tree-row {
-    display: flex; align-items: center; gap: 7px;
-    height: 30px; padding: 0 6px 0 8px;
-    border-radius: var(--rad-sm); cursor: pointer;
-    font-size: 13.5px; color: var(--text-1);
+    display: flex; align-items: center; gap: 8px;
+    height: 32px; padding: 0 8px 0 10px;
+    border-radius: 8px; cursor: pointer;
+    font-size: 13.5px; color: var(--text-2);
     border: 1px solid transparent;
     transition: background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
     user-select: none; flex-shrink: 0;
   }
-  .tree-row:hover { background: var(--bg-surface-hover); }
+  .tree-row:hover { background: var(--bg-surface-hover); color: var(--text-1); }
   .tree-row.active {
-    background: var(--tree-selected-bg); color: var(--tree-selected-text);
+    background: var(--bg-surface-hover); color: var(--text-1);
     font-weight: var(--fw-semibold);
+  }
+  html[data-theme="light"] .tree-row.active {
+    background: var(--tree-selected-bg); color: var(--tree-selected-text);
   }
   .tree-row.multi-sel:not(.active) {
     background: var(--tree-multi-bg); border-color: var(--tree-multi-border); color: var(--text-1);
@@ -566,70 +644,80 @@
   }
   .tree-row.kb-focus { box-shadow: inset 0 0 0 1.5px var(--focus-ring); }
   .tree-row .fname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tree-row .caret {
+  .tree-row .folder-chev {
     width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center;
-    color: inherit; opacity: 0.85; flex-shrink: 0; transition: transform var(--tr-fast);
+    color: var(--text-3); flex-shrink: 0; transition: transform var(--tr-fast), color var(--tr-fast);
   }
-  .tree-row .caret.open { transform: rotate(90deg); }
+  .tree-row:hover .folder-chev { color: var(--text-2); }
+  .tree-row .folder-chev.open { transform: rotate(90deg); }
   .tree-row .mono-ico {
     width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center;
-    color: inherit; opacity: 0.85; flex-shrink: 0;
+    color: var(--text-3); flex-shrink: 0;
   }
+  .tree-row:hover .mono-ico, .tree-row.active .mono-ico { color: inherit; }
+  .tree-row .fadd {
+    opacity: 0; background: none; border: none; color: var(--text-2);
+    cursor: pointer; width: 20px; height: 20px; border-radius: var(--rad-sm);
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    transition: opacity var(--tr-fast), background var(--tr-fast), color var(--tr-fast);
+  }
+  .tree-row:hover .fadd, .tree-row:focus-within .fadd { opacity: 1; }
+  .tree-row .fadd:hover { background: rgba(128,128,128,0.22); color: var(--text-1); }
   .tree-row .fmore {
     opacity: 0; background: none; border: none; color: inherit;
     cursor: pointer; font-size: 15px; line-height: 1; font-weight: var(--fw-bold);
-    width: 22px; height: 22px; border-radius: var(--rad-sm);
+    width: 20px; height: 20px; border-radius: var(--rad-sm);
     display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
     transition: opacity var(--tr-fast), background var(--tr-fast);
   }
-  .tree-row:hover .fmore, .tree-row.active .fmore, .tree-row:focus-within .fmore { opacity: 1; }
-  .tree-row .fmore:hover { background: rgba(128,128,128,0.22); }
+  .tree-row:hover .fmore, .tree-row.active .fmore, .tree-row:focus-within .fmore { opacity: 0.85; }
+  .tree-row .fmore:hover { opacity: 1; background: rgba(128,128,128,0.22); }
   .tree-inline-inp {
     flex: 1; min-width: 40px; height: 22px; padding: 1px 6px !important;
     font-size: var(--text-sm) !important; border-radius: var(--rad-xs) !important;
   }
 
-  /* Overleaf Horizontal Splitter (••••) + File Outline Panel */
+  /* Subtle Horizontal Splitter + File Outline Panel */
   .outline-vsplit {
-    height: 10px; flex-shrink: 0; cursor: row-resize; position: relative;
-    display: flex; align-items: center; justify-content: center;
+    height: 6px; flex-shrink: 0; cursor: row-resize; position: relative;
     border-top: 1px solid var(--border-1); background: transparent;
+    transition: background var(--tr-fast);
   }
-  .outline-vsplit::after {
-    content: "••••"; font-size: 9px; letter-spacing: 2px; color: var(--text-3);
-    line-height: 1; opacity: 0.75;
-  }
-  .outline-vsplit:hover { background: var(--bg-surface-hover); }
+  .outline-vsplit:hover { background: var(--ol-green-soft); }
   .outline-pane {
     flex: 1 1 48%; min-height: 40px; display: flex; flex-direction: column; overflow: hidden;
   }
   .outline-pane.collapsed { flex: 0 0 auto; }
   .outline-list {
-    flex: 1; overflow-y: auto; padding: 2px 6px 10px; display: flex; flex-direction: column; gap: 1px;
+    flex: 1; overflow-y: auto; padding: 2px 10px 10px; display: flex; flex-direction: column; gap: 1px;
   }
   .outline-pane.collapsed .outline-list { display: none; }
   .ol-out-sec {
-    display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: var(--rad-sm);
-    font-size: 13.5px; color: var(--text-1); cursor: pointer; user-select: none;
+    display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: var(--rad-md);
+    font-size: 13px; color: var(--text-2); cursor: pointer; user-select: none;
+    transition: background var(--tr-fast), color var(--tr-fast);
   }
-  .ol-out-sec:hover { background: var(--bg-surface-hover); }
+  .ol-out-sec:hover { background: var(--bg-surface-hover); color: var(--text-1); }
   .ol-out-sec .chev {
     width: 14px; height: 14px; display: inline-flex; align-items: center; justify-content: center;
-    color: var(--text-2); flex-shrink: 0; transition: transform var(--tr-fast);
+    color: var(--text-3); flex-shrink: 0; transition: transform var(--tr-fast);
   }
   .ol-out-sec.collapsed .chev { transform: rotate(-90deg); }
   .ol-out-sec .otxt, .ol-out-child .otxt { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ol-out-children {
-    margin-left: 12px; padding-left: 10px; border-left: 1px solid var(--border-2);
+    margin-left: 12px; padding-left: 8px;
     display: flex; flex-direction: column; gap: 1px;
   }
   .ol-out-children.collapsed { display: none; }
   .ol-out-child {
-    padding: 5px 8px; border-radius: var(--rad-sm); font-size: 13px; color: var(--text-2);
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 8px; border-radius: var(--rad-md); font-size: 12.5px; color: var(--text-2);
     cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    transition: background var(--tr-fast), color var(--tr-fast);
   }
   .ol-out-child:hover { background: var(--bg-surface-hover); color: var(--text-1); }
-  .ol-out-child.active, .ol-out-sec.active { background: var(--tree-selected-bg); color: var(--tree-selected-text); font-weight: var(--fw-semibold); }
+  .ol-out-child.active, .ol-out-sec.active { background: var(--bg-surface-hover); color: var(--text-1); font-weight: var(--fw-semibold); }
+  html[data-theme="light"] .ol-out-child.active, html[data-theme="light"] .ol-out-sec.active { background: var(--tree-selected-bg); color: var(--tree-selected-text); }
 
   /* Overleaf-style Context Menu */
   .ctx-menu {
@@ -1065,26 +1153,41 @@
     <div class="studio" id="studio-shell">
       <aside class="sidebar" id="ed-sidebar">
         <div class="drop-overlay" id="tree-drop-overlay" data-i18n="dropUpload">Déposez vos fichiers ou dossiers pour importer</div>
-        <div class="ol-tree-head">
-          <div style="display:inline-flex;align-items:center;gap:4px;min-width:0;">
-            <button class="ed-home-btn" id="btn-ed-home" title="Retour à Mes projets (Accueil)" aria-label="Retour à Mes projets">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-            </button>
-            <button class="ol-section-toggle" id="btn-toggle-tree-sec" title="Replier / déplier l'arborescence">
-              <span class="chev"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
-              <span id="lbl-file-tree" data-i18n="fileTree">File tree</span>
-            </button>
-          </div>
-          <span id="ed-proj-name" style="display:none;"></span>
+        <div class="side-top-row">
+          <button class="ed-home-btn" id="btn-ed-home" title="Retour à Mes projets (Accueil)" aria-label="Retour à Mes projets">
+            <svg width="24" height="20" viewBox="0 0 36 28" fill="none" aria-hidden="true">
+              <path d="M3.5 4v20h9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/>
+              <path d="M10.5 20.5V8l9 12.5V8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M32 10.6a6.2 6.2 0 1 0 0 7.2" stroke="var(--ol-green)" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <button class="ol-icon-btn" id="btn-tree-close" title="Réduire la colonne" aria-label="Réduire la colonne">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+          </button>
+        </div>
+        <div class="side-proj-row">
+          <button class="side-proj-pill" id="btn-proj-switcher" title="Changer de projet" aria-haspopup="menu" aria-expanded="false">
+            <span class="proj-pill-name notranslate" translate="no" id="ed-proj-name">—</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:0.75;"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <button class="side-invite-btn" id="btn-side-invite" title="Inviter" aria-label="Inviter">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+          </button>
+          <div class="proj-switcher-menu" id="proj-switcher-menu" role="menu"></div>
+        </div>
+        <div class="side-tab-row">
+          <button class="side-tab-active" id="btn-toggle-tree-sec" title="Replier / déplier l'arborescence">
+            <span id="lbl-file-tree" data-i18n="fileTree">Fichiers</span>
+          </button>
           <div class="ol-head-acts" id="ed-file-actions">
-            <button class="ol-icon-btn ol-plus-btn" id="btn-tree-plus" title="Nouveau fichier, dossier ou importer" aria-haspopup="menu" aria-expanded="false">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <button class="ol-icon-btn" id="btn-tree-search" title="Rechercher dans les fichiers" aria-label="Rechercher dans les fichiers">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             </button>
             <button class="ol-icon-btn" id="btn-tree-sort" title="Trier" aria-haspopup="menu">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/></svg>
             </button>
-            <button class="ol-icon-btn" id="btn-tree-close" title="Fermer le panneau latéral">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            <button class="ol-icon-btn ol-plus-btn" id="btn-tree-plus" title="Nouveau fichier, dossier ou importer" aria-haspopup="menu" aria-expanded="false">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             </button>
           </div>
           <div class="ol-plus-menu" id="tree-plus-menu" role="menu">
@@ -1099,6 +1202,9 @@
           </div>
           <input type="file" id="hidden-upload" multiple style="display:none;" />
         </div>
+        <div class="tree-search-wrap" id="tree-search-wrap">
+          <input type="text" id="tree-search-inp" placeholder="Rechercher un fichier..." autocomplete="off" />
+        </div>
         <div class="tree-sel-bar" id="tree-sel-bar">
           <span id="tree-sel-count">0 sélectionné(s)</span>
           <div class="spacer"></div>
@@ -1109,17 +1215,20 @@
         <div class="outline-vsplit" id="outline-vsplit" title="Glisser verticalement pour redimensionner Arborescence / Plan"></div>
 
         <div class="outline-pane" id="outline-pane">
-          <div class="ol-tree-head" style="height:36px;">
+          <div class="ol-tree-head">
             <button class="ol-section-toggle" id="btn-toggle-outline-sec" title="Replier / déplier le plan du fichier">
-              <span class="chev"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
-              <span id="lbl-file-outline" data-i18n="fileOutline">File outline</span>
+              <span class="chev"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+              <span id="lbl-file-outline" data-i18n="fileOutline">Plan</span>
             </button>
           </div>
           <div class="outline-list notranslate" translate="no" id="side-outline"></div>
         </div>
 
         <div class="side-zoom-bar">
-          <span data-i18n="zoomPanel">Zoom panneau</span>
+          <div class="side-ws-badge" id="side-workspace-type" title="Espace de travail personnel">
+            <span id="side-ws-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+            <span id="side-ws-label" data-i18n="wsPersonal">Espace de travail personnel</span>
+          </div>
           <div class="zoom-mini">
             <button id="btn-side-zout" title="Dézoomer la colonne fichiers">−</button>
             <span id="side-zoom-lbl">100%</span>
@@ -1948,7 +2057,15 @@
             const cList = (Array.isArray(cRes && cRes.json) ? cRes.json : []).filter((c) => c.login && c.login.toLowerCase() !== myL && c.login.toLowerCase() !== oL);
             const iList = (Array.isArray(iRes && iRes.json) ? iRes.json : []).filter((i) => i.invitee);
             const nextCnt = cList.length + iList.length;
-            if (nextCnt !== r.collabCount) { r.collabCount = nextCnt; cachedCounts[r.fullName] = nextCnt; changed = true; }
+            if (nextCnt !== r.collabCount) {
+              r.collabCount = nextCnt;
+              cachedCounts[r.fullName] = nextCnt;
+              changed = true;
+              if (state.activeRepo && state.activeRepo.fullName === r.fullName) {
+                state.activeRepo.collabCount = nextCnt;
+                if (typeof updateSidebarWorkspaceLabel === 'function') updateSidebarWorkspaceLabel();
+              }
+            }
           }
         } catch (_) {}
         return changed;
@@ -2999,6 +3116,7 @@ jobs:
     $('pdf-frame-wrap').style.display = 'none';
     $('pdf-placeholder').style.display = 'flex';
     $('ed-proj-name').textContent = repoObj.displayName || repoObj.repo;
+    updateSidebarWorkspaceLabel();
     applyReadOnlyState();
     switchTab('editor');
     await refreshProjectFiles(true);
@@ -4226,16 +4344,49 @@ jobs:
     openDeleteConfirmModal(items);
   };
 
-  // --- Overleaf-Style Nested Expandable File Tree (Natural Sort, DnD, Multi-Select, ⋮ Menu, Keyboard) ---
+  function updateSidebarWorkspaceLabel() {
+    const lbl = $('side-ws-label');
+    const ico = $('side-ws-ico');
+    const badge = $('side-workspace-type');
+    const invBtn = $('btn-side-invite');
+    const repo = state.activeRepo;
+    const isShared = Boolean(repo && (!repo.isOwner || (repo.collabCount || 0) > 0));
+    const key = isShared ? 'wsShared' : 'wsPersonal';
+    const txt = typeof window.uiT === 'function' ? window.uiT(key) : (isShared ? 'Espace de travail partagé' : 'Espace de travail personnel');
+    if (lbl) {
+      lbl.dataset.i18n = key;
+      lbl.textContent = txt;
+    }
+    if (badge) badge.title = txt;
+    if (ico) {
+      ico.innerHTML = isShared
+        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+    }
+    if (invBtn) {
+      invBtn.style.display = (repo && repo.isOwner) ? 'inline-flex' : 'none';
+    }
+  }
+
+  // --- Minimalist Nested Expandable File Tree (Natural Sort, Search, DnD, Multi-Select, ⋮ Menu, Keyboard) ---
+  let treeSearchQuery = '';
   function renderFilesList() {
     const box = $('side-files');
     const canWrite = Boolean(state.activeRepo && state.activeRepo.canWrite);
     box.innerHTML = '';
     state.visibleTreeItems = [];
     const mainFile = (state.files.find((f) => f.path === 'main.tex') || state.files.find((f) => f.path.endsWith('.tex')) || {}).path || '';
+    const q = (treeSearchQuery || '').trim().toLowerCase();
+    const visibleFiles = q ? state.files.filter((f) => f.path.toLowerCase().includes(q)) : state.files;
+
+    if (q && !visibleFiles.length) {
+      box.innerHTML = `<div style="padding:10px 10px;font-size:12.5px;color:var(--text-3);">${esc(window.uiT ? window.uiT('noSearchMatch') : 'Aucun fichier correspondant')}</div>`;
+      updateTreeSelBar();
+      return;
+    }
 
     const root = { dirs: new Map(), files: [] };
-    for (const f of state.files) {
+    for (const f of visibleFiles) {
       const parts = f.path.split('/').filter(Boolean);
       let node = root;
       let curPath = '';
@@ -4264,7 +4415,10 @@ jobs:
         ev.dataTransfer.effectAllowed = 'move';
         ev.dataTransfer.setData('text/plain', dragList.map((d) => d.path).join('\n'));
       };
-      row.ondragend = () => { state.dragPaths = []; clearTimeout(springTimer); };
+      row.ondragend = () => {
+        clearTimeout(springTimer); springTimer = null;
+        clearAllDragStates();
+      };
       if (item.isDir) {
         row.ondragover = (ev) => {
           ev.preventDefault();
@@ -4280,20 +4434,23 @@ jobs:
         row.ondragleave = () => { row.classList.remove('drop-target'); clearTimeout(springTimer); springTimer = null; };
         row.ondrop = async (ev) => {
           ev.preventDefault(); ev.stopPropagation();
-          row.classList.remove('drop-target'); clearTimeout(springTimer); springTimer = null;
-          if (ev.dataTransfer.items && ev.dataTransfer.files && ev.dataTransfer.files.length) {
-            await uploadDroppedItems(ev.dataTransfer.items, item.path);
-          } else if (state.dragPaths.length) {
-            await moveTreeItems(state.dragPaths, item.path);
+          clearTimeout(springTimer); springTimer = null;
+          const dragged = [...state.dragPaths];
+          const dtItems = ev.dataTransfer && ev.dataTransfer.items;
+          const hasFiles = Boolean(ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length);
+          clearAllDragStates();
+          if (hasFiles && dtItems) {
+            await uploadDroppedItems(dtItems, item.path);
+          } else if (dragged.length) {
+            await moveTreeItems(dragged, item.path);
           }
         };
       }
     };
 
-    const CHEV_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>';
-    const FILE_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>';
-    const IMG_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
-    const PDF_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+    const CHEV_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>';
+    const FOLDER_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+    const PLUS_SM_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
 
     const renderNode = (node, depth) => {
       const cmpTree = (a, b) => {
@@ -4308,7 +4465,7 @@ jobs:
       };
       const sortedDirs = Array.from(node.dirs.values()).sort(cmpTree);
       for (const d of sortedDirs) {
-        const collapsed = state.collapsedFolders.has(d.path);
+        const collapsed = q ? false : state.collapsedFolders.has(d.path);
         const flatItem = { path: d.path, name: d.name, isDir: true, depth };
         state.visibleTreeItems.push(flatItem);
         const row = document.createElement('div');
@@ -4319,13 +4476,21 @@ jobs:
         row.setAttribute('aria-expanded', String(!collapsed));
         row.setAttribute('aria-selected', String(state.selectedPaths.has(d.path)));
         row.setAttribute('aria-level', String(depth + 1));
-        row.style.paddingLeft = `${8 + depth * 14}px`;
+        row.style.paddingLeft = `${10 + depth * 14}px`;
         row.innerHTML = `
-          <span class="caret ${collapsed ? '' : 'open'}">${CHEV_SVG}</span>
+          <span class="mono-ico">${FOLDER_SVG}</span>
           <span class="fname" title="${esc(d.path)}">${esc(d.name)}</span>
+          ${canWrite ? `<button class="fadd" title="Ajouter dans ce dossier">${PLUS_SM_SVG}</button>` : ''}
+          <span class="folder-chev ${collapsed ? '' : 'open'}">${CHEV_SVG}</span>
           ${canWrite ? '<button class="fmore" title="Options">⋮</button>' : ''}
         `;
         row.onclick = (e) => {
+          if (e.target.closest('.fadd')) {
+            e.stopPropagation();
+            state.selectedFolder = d.path;
+            createNewFileInFolder(d.path);
+            return;
+          }
           if (e.target.closest('.fmore')) {
             e.stopPropagation();
             const r = e.target.getBoundingClientRect();
@@ -4359,10 +4524,8 @@ jobs:
         row.setAttribute('role', 'treeitem');
         row.setAttribute('aria-selected', String(f.path === state.activeFile || state.selectedPaths.has(f.path)));
         row.setAttribute('aria-level', String(depth + 1));
-        row.style.paddingLeft = `${8 + depth * 14}px`;
-        const ico = f.isImage ? IMG_SVG : f.path.toLowerCase().endsWith('.pdf') ? PDF_SVG : FILE_SVG;
+        row.style.paddingLeft = `${12 + depth * 14}px`;
         row.innerHTML = `
-          <span class="mono-ico">${ico}</span>
           <span class="fname" title="${esc(f.path)}">${esc(f.name)}</span>
           <button class="fmore" title="Options">⋮</button>
         `;
@@ -4523,24 +4686,37 @@ jobs:
   }
 
   const edSide = $('ed-sidebar');
+  function clearAllDragStates() {
+    if (edSide) edSide.classList.remove('ext-drag');
+    document.querySelectorAll('.tree-row.drop-target').forEach((el) => el.classList.remove('drop-target'));
+    state.dragPaths = [];
+  }
   edSide.addEventListener('dragover', (e) => {
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     e.preventDefault();
-    if (e.dataTransfer.types && Array.from(e.dataTransfer.types).includes('Files')) edSide.classList.add('ext-drag');
-  });
-  edSide.addEventListener('dragleave', (e) => {
-    if (!edSide.contains(e.relatedTarget)) edSide.classList.remove('ext-drag');
-  });
-  edSide.addEventListener('drop', async (e) => {
-    edSide.classList.remove('ext-drag');
-    if (!state.activeRepo || !state.activeRepo.canWrite) return;
-    e.preventDefault();
-    if (e.dataTransfer.files && e.dataTransfer.files.length) {
-      await uploadDroppedItems(e.dataTransfer.items, state.selectedFolder || '');
-    } else if (state.dragPaths.length) {
-      await moveTreeItems(state.dragPaths, '');
+    if (!state.dragPaths.length && e.dataTransfer && e.dataTransfer.types && Array.from(e.dataTransfer.types).includes('Files')) {
+      edSide.classList.add('ext-drag');
     }
   });
+  edSide.addEventListener('dragleave', (e) => {
+    if (!e.relatedTarget || !edSide.contains(e.relatedTarget)) edSide.classList.remove('ext-drag');
+  });
+  edSide.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    const dragged = [...state.dragPaths];
+    const dtItems = e.dataTransfer && e.dataTransfer.items;
+    const hasFiles = Boolean(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length);
+    clearAllDragStates();
+    if (!state.activeRepo || !state.activeRepo.canWrite) return;
+    if (hasFiles && dtItems) {
+      await uploadDroppedItems(dtItems, state.selectedFolder || '');
+    } else if (dragged.length) {
+      await moveTreeItems(dragged, '');
+    }
+  });
+  window.addEventListener('drop', clearAllDragStates);
+  window.addEventListener('dragend', clearAllDragStates);
+  document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) clearAllDragStates(); });
 
   async function createNewFolderIn(folderPrefix = '') {
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
@@ -5880,6 +6056,78 @@ jobs:
 
   $('btn-quick-preview').onclick = () => runWebRecompile(false);
 
+  // --- Project Switcher, Invite Button & Inline File Search ---
+  function closeProjSwitcher() {
+    if ($('proj-switcher-menu')) $('proj-switcher-menu').classList.remove('open');
+    if ($('btn-proj-switcher')) $('btn-proj-switcher').setAttribute('aria-expanded', 'false');
+  }
+  if ($('btn-proj-switcher')) {
+    $('btn-proj-switcher').onclick = (e) => {
+      e.stopPropagation();
+      const menu = $('proj-switcher-menu');
+      const open = !menu.classList.contains('open');
+      closePlusMenu();
+      if ($('tree-sort-menu')) $('tree-sort-menu').classList.remove('open');
+      if (open) {
+        menu.innerHTML = '';
+        const list = state.repos || [];
+        for (const r of list) {
+          const b = document.createElement('button');
+          const isCur = state.activeRepo && state.activeRepo.fullName === r.fullName;
+          b.className = 'proj-sw-item' + (isCur ? ' active' : '');
+          b.innerHTML = `<span class="sw-name notranslate" translate="no">${esc(r.displayName || r.repo)}</span>${isCur ? '<span>✓</span>' : ''}`;
+          b.onclick = (ev) => {
+            ev.stopPropagation();
+            closeProjSwitcher();
+            if (!isCur) openProject(r);
+          };
+          menu.appendChild(b);
+        }
+      }
+      menu.classList.toggle('open', open);
+      $('btn-proj-switcher').setAttribute('aria-expanded', String(open));
+    };
+  }
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#proj-switcher-menu') && !e.target.closest('#btn-proj-switcher')) closeProjSwitcher();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeProjSwitcher(); });
+
+  if ($('btn-side-invite')) {
+    $('btn-side-invite').onclick = () => {
+      if (state.activeRepo && state.activeRepo.isOwner) openProjectCollabsModal(state.activeRepo);
+    };
+  }
+
+  if ($('btn-tree-search') && $('tree-search-wrap') && $('tree-search-inp')) {
+    $('btn-tree-search').onclick = () => {
+      const wrap = $('tree-search-wrap');
+      const open = !wrap.classList.contains('open');
+      wrap.classList.toggle('open', open);
+      $('btn-tree-search').classList.toggle('active', open);
+      if (open) {
+        $('tree-search-inp').focus();
+      } else {
+        treeSearchQuery = '';
+        $('tree-search-inp').value = '';
+        renderFilesList();
+      }
+    };
+    $('tree-search-inp').oninput = (e) => {
+      treeSearchQuery = e.target.value || '';
+      renderFilesList();
+    };
+    $('tree-search-inp').onkeydown = (e) => {
+      if (e.key === 'Escape') {
+        treeSearchQuery = '';
+        $('tree-search-inp').value = '';
+        $('tree-search-wrap').classList.remove('open');
+        $('btn-tree-search').classList.remove('active');
+        renderFilesList();
+      }
+    };
+  }
+
   // --- Overleaf Header Controls (+ Menu, Collapse All, Close Sidebar) & File Outline ---
   function closePlusMenu() {
     if ($('tree-plus-menu')) $('tree-plus-menu').classList.remove('open');
@@ -5994,80 +6242,82 @@ jobs:
       return;
     }
     const lines = src.replace(/\r\n/g, '\n').split('\n');
-    const groups = [];
-    let curGroup = null;
+    const roots = [];
+    let curSec = null;
+    let curSub = null;
     for (let i = 0; i < lines.length; i++) {
       const ln = lines[i];
       if (/^\s*%/.test(ln)) continue;
       const secM = ln.match(/\\(part|chapter|section)\*?(?:\[[^\]]*\])?\{([^}]+)\}/);
-      const subM = ln.match(/\\(subsection|subsubsection|paragraph)\*?(?:\[[^\]]*\])?\{([^}]+)\}/);
+      const subM = ln.match(/\\(subsection)\*?(?:\[[^\]]*\])?\{([^}]+)\}/);
+      const sub2M = ln.match(/\\(subsubsection|paragraph)\*?(?:\[[^\]]*\])?\{([^}]+)\}/);
       const frmM = ln.match(/\\begin\{frame\}(?:\[[^\]]*\])?(?:\{([^}]+)\})/);
       const ftM = ln.match(/\\frametitle(?:\[[^\]]*\])?\{([^}]+)\}/);
+      const cleanT = (s) => String(s || '').replace(/\\[a-zA-Z]+\{([^}]*)\}/g, '$1').trim();
       if (secM) {
-        const title = secM[2].replace(/\\[a-zA-Z]+\{([^}]*)\}/g, '$1').trim();
-        curGroup = { title, line: i + 1, children: [] };
-        groups.push(curGroup);
+        curSec = { title: cleanT(secM[2]), line: i + 1, children: [] };
+        curSub = null;
+        if (curSec.title) roots.push(curSec);
       } else if (subM || frmM || ftM) {
-        const raw = (subM ? subM[2] : frmM ? frmM[1] : ftM[1]) || '';
-        const title = raw.replace(/\\[a-zA-Z]+\{([^}]*)\}/g, '$1').trim();
+        const title = cleanT(subM ? subM[2] : frmM ? frmM[1] : ftM[1]);
         if (!title) continue;
-        if (!curGroup) { curGroup = { title: '', line: i + 1, children: [] }; groups.push(curGroup); }
-        curGroup.children.push({ title, line: i + 1 });
+        const node = { title, line: i + 1, children: [] };
+        if (curSec) curSec.children.push(node);
+        else roots.push(node);
+        curSub = node;
+      } else if (sub2M) {
+        const title = cleanT(sub2M[2]);
+        if (!title) continue;
+        const node = { title, line: i + 1, children: [] };
+        if (curSub) curSub.children.push(node);
+        else if (curSec) curSec.children.push(node);
+        else roots.push(node);
       }
     }
-    if (!groups.length) {
+    if (!roots.length) {
       box.innerHTML = `<div style="padding:6px 8px;font-size:12px;color:var(--text-3);">${uiT('noOutline')}</div>`;
       return;
     }
     const curLine = state.activeLineNum || 1;
     let activeItemLine = -1;
-    for (const g of groups) {
-      if (g.title && g.line <= curLine) activeItemLine = g.line;
-      for (const ch of g.children) if (ch.line <= curLine) activeItemLine = ch.line;
-    }
-    const chevDown = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+    const findActive = (nodes) => {
+      for (const n of nodes) {
+        if (n.line <= curLine) activeItemLine = n.line;
+        if (n.children && n.children.length) findActive(n.children);
+      }
+    };
+    findActive(roots);
+    const chevDown = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
     box.innerHTML = '';
-    for (const g of groups) {
-      if (g.title) {
-        const key = `${state.activeFile}:${g.line}:${g.title}`;
+    const renderNodes = (nodes, container, depth) => {
+      for (const n of nodes) {
+        const hasKids = n.children && n.children.length > 0;
+        const key = `${state.activeFile}:${n.line}:${n.title}`;
         const isCol = collapsedOutlineSecs.has(key);
-        const secEl = document.createElement('div');
-        secEl.className = 'ol-out-sec' + (isCol ? ' collapsed' : '') + (activeItemLine === g.line ? ' active' : '');
-        secEl.title = `${g.title} (L${g.line})`;
-        secEl.innerHTML = `${g.children.length ? `<span class="chev">${chevDown}</span>` : '<span class="chev" style="visibility:hidden;"></span>'}<span class="otxt">${esc(g.title)}</span>`;
-        secEl.onclick = (e) => {
-          if (e.target.closest('.chev') && g.children.length) {
+        const row = document.createElement('div');
+        row.className = (depth === 0 ? 'ol-out-sec' : 'ol-out-child')
+          + (isCol ? ' collapsed' : '')
+          + (activeItemLine === n.line ? ' active' : '');
+        row.title = `${n.title} (L${n.line})`;
+        row.innerHTML = `<span class="otxt">${esc(n.title)}</span>${hasKids ? `<span class="chev">${chevDown}</span>` : ''}`;
+        row.onclick = (e) => {
+          if (hasKids && e.target.closest('.chev')) {
             isCol ? collapsedOutlineSecs.delete(key) : collapsedOutlineSecs.add(key);
             renderWebOutline();
           } else {
-            jumpWebToLine(g.line);
+            jumpWebToLine(n.line);
           }
         };
-        box.appendChild(secEl);
-        if (g.children.length) {
-          const chWrap = document.createElement('div');
-          chWrap.className = 'ol-out-children' + (isCol ? ' collapsed' : '');
-          for (const ch of g.children) {
-            const cEl = document.createElement('div');
-            cEl.className = 'ol-out-child' + (activeItemLine === ch.line ? ' active' : '');
-            cEl.textContent = ch.title;
-            cEl.title = `${ch.title} (L${ch.line})`;
-            cEl.onclick = () => jumpWebToLine(ch.line);
-            chWrap.appendChild(cEl);
-          }
-          box.appendChild(chWrap);
-        }
-      } else {
-        for (const ch of g.children) {
-          const cEl = document.createElement('div');
-          cEl.className = 'ol-out-child' + (activeItemLine === ch.line ? ' active' : '');
-          cEl.textContent = ch.title;
-          cEl.title = `${ch.title} (L${ch.line})`;
-          cEl.onclick = () => jumpWebToLine(ch.line);
-          box.appendChild(cEl);
+        container.appendChild(row);
+        if (hasKids) {
+          const wrap = document.createElement('div');
+          wrap.className = 'ol-out-children' + (isCol ? ' collapsed' : '');
+          renderNodes(n.children, wrap, depth + 1);
+          container.appendChild(wrap);
         }
       }
-    }
+    };
+    renderNodes(roots, box, 0);
   }
 
   // --- History Button (next to Undo/Redo) & Overleaf-style Team History Modal ---
@@ -6278,6 +6528,10 @@ jobs:
       ];
       cpCurrentLogins = new Set(all.map((a) => a.login.toLowerCase()));
       cpActiveRepo.collabCount = all.length;
+      if (state.activeRepo && state.activeRepo.fullName === cpActiveRepo.fullName) {
+        state.activeRepo.collabCount = all.length;
+        updateSidebarWorkspaceLabel();
+      }
       renderProjectsList();
       renderCpDirGrid();
 
@@ -7056,8 +7310,8 @@ jobs:
 
   // --- UI language (FR / EN native, any language through Google Translate) ---
   const I18N = {
-    fr: { fileTree: 'Arborescence', fileOutline: 'Plan du fichier', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', delete: 'Supprimer', logout: 'Déconnexion', zoomPanel: 'Zoom panneau', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: '📂 Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section', gtTitle: 'Google Traduction (toutes langues)', gtHint: 'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.' },
-    en: { fileTree: 'File tree', fileOutline: 'File outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', delete: 'Delete', logout: 'Log out', zoomPanel: 'Panel zoom', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: '📂 Drop files or folders to upload', noOutline: 'No sections', gtTitle: 'Google Translate (all languages)', gtHint: 'Translates the interface only — your LaTeX code, formulas and file names stay untouched.' },
+    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', delete: 'Supprimer', logout: 'Déconnexion', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section', gtTitle: 'Google Traduction (toutes langues)', gtHint: 'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.' },
+    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', delete: 'Delete', logout: 'Log out', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections', gtTitle: 'Google Translate (all languages)', gtHint: 'Translates the interface only — your LaTeX code, formulas and file names stay untouched.' },
   };
   let uiLang = 'fr';
   try { uiLang = localStorage.getItem('latexnc_ui_lang') || 'fr'; } catch (_) {}
@@ -7066,6 +7320,7 @@ jobs:
     const d = I18N[uiLang === 'en' ? 'en' : 'fr'];
     document.documentElement.lang = uiLang === 'en' ? 'en' : 'fr';
     document.querySelectorAll('[data-i18n]').forEach((n) => { if (d[n.dataset.i18n]) n.textContent = d[n.dataset.i18n]; });
+    if (typeof updateSidebarWorkspaceLabel === 'function') updateSidebarWorkspaceLabel();
     if (typeof renderWebOutline === 'function') renderWebOutline();
     if (typeof renderProjectsList === 'function' && state.repos && state.repos.length) renderProjectsList();
     if (window.lncSetEn) window.lncSetEn(uiLang === 'en');
@@ -7241,7 +7496,10 @@ jobs:
     'Connexion officielle GitHub en 1 clic — vos projets privés restent 100 % privés sur votre compte.':'Official 1-click GitHub sign-in — your private projects remain 100% private on your account.',
     'Accès suspendu':'Access suspended','Votre compte GitHub a été banni de LaTeXNC par l’administrateur.':'Your GitHub account has been banned from LaTeXNC by the administrator.',
     'Importer (.zip / dossier / fichiers)':'Import (.zip / folder / files)','Coller du code':'Paste code','Nouveau modèle':'New template','Rapport ULB':'ULB Report',
-    'Déposez vos fichiers ou dossiers pour importer':'Drop files or folders to upload','Configuration du hub LaTeXNC':'LaTeXNC hub configuration','Organisation / propriétaire du hub':'Hub organization / owner'
+    'Déposez vos fichiers ou dossiers pour importer':'Drop files or folders to upload','Configuration du hub LaTeXNC':'LaTeXNC hub configuration','Organisation / propriétaire du hub':'Hub organization / owner',
+    'Plan':'Outline','Inviter':'Invite','Espace de travail personnel':'Personal workspace','Espace de travail partagé':'Shared workspace',
+    'Rechercher un fichier...':'Search files...','Rechercher dans les fichiers':'Search files','Changer de projet':'Switch project',
+    'Réduire la colonne':'Collapse sidebar','Ajouter dans ce dossier':'Add to this folder','Aucun fichier correspondant':'No matching files'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],
