@@ -4,8 +4,9 @@
 
 ```
 Navigateur (Same-Origin : https://latexnc-authf4e.naim-chaara.workers.dev/)
-  ├──► Cloudflare Workers Static Assets (worker/public/ + _headers, 0 invocation Worker)
-  │      ├── /index.html, /tokens.css, /vendor/pdfjs/* (pdfjs-dist@6.2.108 ES modules, enableScripting: false, zéro jsDelivr)
+  ├──► Cloudflare Workers Static Assets (worker/public/ + _headers, 0 invocation Worker, sync via worker/scripts/sync-assets.mjs)
+  │      ├── /index.html, /app.js (externe, zéro inline script), /tokens.css
+  │      ├── /vendor/pdfjs/* (pdfjs-dist@6.2.108 chargé paresseusement via import(), enableScripting: false, zéro jsDelivr)
   │      └── Note : naim-latexnc.github.io/latexnc-hub/ ne sert plus qu'une redirection légère (web/redirect.html)
   ├──► Cloudflare Worker (run_worker_first = ["/api/*", "/auth/*", "/compile"])
   │      ├── KV REVOKED_SESSIONS   -> Obligatoire (503 fail-closed si absent/erreur), rev:<sid> & urev:<userId>, cacheTtl=30s

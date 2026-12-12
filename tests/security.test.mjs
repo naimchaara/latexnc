@@ -463,8 +463,9 @@ await test('Cryptographic RT Impersonation Test (Worker /api/rt/ticket + /api/rt
     return { payloadStr, sig, certStr, certSig };
   };
 
-  // Load REAL production handleRealtimeMessage + replay persistence from web/index.html
-  const webSrc = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
+  // Load REAL production handleRealtimeMessage + replay persistence from web/app.js (or web/index.html)
+  const webAppPath = path.join(ROOT, 'web', 'app.js');
+  const webSrc = fs.existsSync(webAppPath) ? fs.readFileSync(webAppPath, 'utf8') : fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
   const getFn = (sig) => {
     const s = webSrc.indexOf(sig);
     let i = webSrc.indexOf('{', s), d = 0;
@@ -672,8 +673,9 @@ await test('v4 RT Certs: 5-10 min TTL, /api/rt/verify re-checks revoked permissi
   simulateRevokedPeer = false;
 
   // Test REAL client verifyPeerCertViaWorker 45s positive cache & negative cache (prevents flooding /api/rt/verify)
-  const webSrc = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
-  assert.ok(webSrc.includes("generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false,"), 'web/index.html must generate ECDSA key with extractable: false');
+  const webAppPath2 = path.join(ROOT, 'web', 'app.js');
+  const webSrc = fs.existsSync(webAppPath2) ? fs.readFileSync(webAppPath2, 'utf8') : fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
+  assert.ok(webSrc.includes("generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false,"), 'web client must generate ECDSA key with extractable: false');
   const getFn = (sig) => {
     const s = webSrc.indexOf(sig);
     let i = webSrc.indexOf('{', s), d = 0;
@@ -782,6 +784,8 @@ globalThis.fetch = origFetch;
 console.log('\n=== 3. Web Client: Real Production Functions (XSS, ZIP, Realtime Anti-Replay & Roles) ===');
 
 const webHtml = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
+const webAppJsPath = path.join(ROOT, 'web', 'app.js');
+const webJs = fs.existsSync(webAppJsPath) ? fs.readFileSync(webAppJsPath, 'utf8') : webHtml;
 const collabCjs = fs.readFileSync(path.join(ROOT, 'server', 'collab.cjs'), 'utf8');
 
 function extractFnSource(src, signature) {
@@ -800,7 +804,7 @@ function extractFnSource(src, signature) {
 }
 
 await test('Real safeHexColor from web/index.html neutralizes CSS/HTML breakout payloads', () => {
-  const src = extractFnSource(webHtml, 'function safeHexColor(c)');
+  const src = extractFnSource(webJs, 'function safeHexColor(c)');
   const safeHexColor = new Function(`${src}; return safeHexColor;`)();
   assert.equal(safeHexColor('#10b981'), '#10b981');
   assert.equal(safeHexColor('red" onmouseover="alert(1)'), '#2B7DE9');
@@ -855,16 +859,18 @@ function buildTestZip(entries) {
 }
 
 await test('Real extractWebZip from web/index.html filters traversal, .github/ workflows, key files & rejects >300 files', async () => {
-  const limitsSrc = webHtml.match(/const ZIP_LIMITS = \{[\s\S]*?\};/)[0];
-  const sanSrc = extractFnSource(webHtml, 'function sanitizeArchivePath(raw)');
-  const readSrc = extractFnSource(webHtml, 'async function readStreamWithLimit(stream, maxBytes)');
-  const extSrc = extractFnSource(webHtml, 'async function extractWebZip(arrayBuffer)');
+  const limitsSrc = webJs.match(/const ZIP_LIMITS = \{[\s\S]*?\};/)[0];
+  const sanSrc = extractFnSource(webJs, 'function sanitizeArchivePath(raw)');
+  const readSrc = extractFnSource(webJs, 'async function readStreamWithLimit(stream, maxBytes)');
+  const extSrc = extractFnSource(webJs, 'async function extractWebZip(arrayBuffer)');
   const extractWebZip = new Function(`${limitsSrc}\n${sanSrc}\n${readSrc}\n${extSrc}\nreturn extractWebZip;`)();
 
   const mixedZip = buildTestZip([
     { name: 'main.tex', data: '\\documentclass{article}' },
     { name: '../../etc/passwd', data: 'root:x:0:0' },
     { name: '.github/workflows/compile.yml', data: 'run: curl evil.com' },
+    { name: 'wrangler.toml', data: 'name = "pwn"' },
+    { name: '_headers', data: '/*' },
     { name: '.latexnc-rt-key.json', data: '{"keyB64":"pwn"}' },
     { name: 'chapters/intro.tex', data: 'Hello' },
   ]);
@@ -881,21 +887,21 @@ await test('Real extractWebZip from web/index.html filters traversal, .github/ w
 console.log('\n=== 4. Static Security Invariants & Non-Regression ===');
 
 await test('OAuth anti-login-CSRF state check present & ZERO localStorage token writes in web/index.html', () => {
-  assert.ok(webHtml.includes('latexnc_oauth_state'), 'OAuth state anti-login-CSRF must be present');
-  assert.ok(webHtml.includes('returnedState !== expectedState'), 'OAuth state verification must be enforced');
-  assert.ok(!webHtml.includes("localStorage.setItem('latexnc_token'"), 'ZERO localStorage token writes allowed');
-  assert.ok(!webHtml.includes("await gh(repoApi(r), { method: 'DELETE' })"), 'No direct GitHub DELETE fallback');
-  assert.ok(!webHtml.includes('hRes.json.permissions.push'), 'permissions.push never grants admin');
+  assert.ok(webJs.includes('latexnc_oauth_state'), 'OAuth state anti-login-CSRF must be present');
+  assert.ok(webJs.includes('returnedState !== expectedState'), 'OAuth state verification must be enforced');
+  assert.ok(!webJs.includes("localStorage.setItem('latexnc_token'"), 'ZERO localStorage token writes allowed');
+  assert.ok(!webJs.includes("await gh(repoApi(r), { method: 'DELETE' })"), 'No direct GitHub DELETE fallback');
+  assert.ok(!webJs.includes('hRes.json.permissions.push'), 'permissions.push never grants admin');
 });
 
 await test('GitHub Actions workflows are pinned to 40-char SHAs with safe env: quoting & CSP locked to same-origin', () => {
-  assert.ok(webHtml.includes('actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683'));
-  assert.ok(webHtml.includes('xu-cheng/latex-action@e08c6f33b70f42d41e188504699e1a05a1b64234'));
+  assert.ok(webJs.includes('actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683'));
+  assert.ok(webJs.includes('xu-cheng/latex-action@e08c6f33b70f42d41e188504699e1a05a1b64234'));
   assert.ok(collabCjs.includes('actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683'));
   assert.ok(collabCjs.includes('xu-cheng/latex-action@e08c6f33b70f42d41e188504699e1a05a1b64234'));
   assert.ok(webHtml.includes("connect-src 'self'"), 'CSP connect-src must include self for same-origin API');
   assert.ok(!webHtml.includes('https://*.workers.dev'));
-  assert.ok(!webHtml.includes('OAUTH_PROXY'), 'Frontend must use same-origin relative paths (zero OAUTH_PROXY cross-origin URLs)');
+  assert.ok(!webJs.includes('OAUTH_PROXY'), 'Frontend must use same-origin relative paths (zero OAUTH_PROXY cross-origin URLs)');
 });
 
 console.log('\n=== 5. V5 Phase 1 Tests (Same-Origin Cookies, OAuth Flow & Static Assets Headers) ===');
@@ -1028,19 +1034,19 @@ await test('v5-headers: worker/public/_headers, wrangler.toml [assets], and GitH
 
 console.log('\n=== 6. V5 Phase 2 Tests (Self-Hosted PDF.js 6.2.108, Mandatory KV Revocation, Numeric-ID Bans & Secrets) ===');
 
-await test('v5-p2-pdfjs: self-hosted pdfjs-dist@6.2.108 ES modules + WASM/CMaps/fonts, enableScripting:false, zero jsDelivr/3.11.174/isEvalSupported', () => {
+await test('v5-p2-pdfjs: self-hosted pdfjs-dist@6.2.108 lazy ES module + WASM/CMaps/fonts, enableScripting:false, zero jsDelivr/3.11.174/isEvalSupported', () => {
   const hdrTxt = fs.readFileSync(path.join(ROOT, 'worker', 'public', '_headers'), 'utf8');
-  assert.ok(!webHtml.includes('3.11.174'), 'No reference to vulnerable pdfjs-dist 3.11.174 allowed');
-  assert.ok(!webHtml.includes('cdn.jsdelivr.net'), 'cdn.jsdelivr.net must be completely removed from web/index.html');
+  assert.ok(!webHtml.includes('3.11.174') && !webJs.includes('3.11.174'), 'No reference to vulnerable pdfjs-dist 3.11.174 allowed');
+  assert.ok(!webHtml.includes('cdn.jsdelivr.net') && !webJs.includes('cdn.jsdelivr.net'), 'cdn.jsdelivr.net must be completely removed from web client');
   assert.ok(!hdrTxt.includes('cdn.jsdelivr.net'), 'cdn.jsdelivr.net must be completely removed from _headers CSP');
-  assert.ok(!webHtml.includes('isEvalSupported'), 'isEvalSupported was removed in PDF.js 6.x and must not be used');
-  assert.ok(webHtml.includes('<script type="module">'), 'PDF.js 6.x must be loaded as ES module');
-  assert.ok(webHtml.includes("'/vendor/pdfjs/build/pdf.mjs'"), 'Self-hosted pdf.mjs must be used');
-  assert.ok(webHtml.includes("'/vendor/pdfjs/build/pdf.worker.mjs'"), 'Self-hosted pdf.worker.mjs must be used');
-  assert.ok(webHtml.includes('enableScripting: false'), 'getDocument must set enableScripting: false');
-  assert.ok(webHtml.includes("cMapUrl: '/vendor/pdfjs/cmaps/'"), 'cMapUrl must be configured');
-  assert.ok(webHtml.includes("standardFontDataUrl: '/vendor/pdfjs/standard_fonts/'"), 'standardFontDataUrl must be configured');
-  assert.ok(webHtml.includes("wasmUrl: '/vendor/pdfjs/wasm/'"), 'wasmUrl must be configured');
+  assert.ok(!webJs.includes('isEvalSupported'), 'isEvalSupported was removed in PDF.js 6.x and must not be used');
+  assert.ok(!webHtml.includes('<script type="module">'), 'PDF.js must be lazy-loaded on first PDF open (no eager 850KB boot import)');
+  assert.ok(webJs.includes("import('/vendor/pdfjs/build/pdf.mjs')"), 'Self-hosted pdf.mjs must be dynamically imported on demand');
+  assert.ok(webJs.includes("'/vendor/pdfjs/build/pdf.worker.mjs'"), 'Self-hosted pdf.worker.mjs must be used');
+  assert.ok(webJs.includes('enableScripting: false'), 'getDocument must set enableScripting: false');
+  assert.ok(webJs.includes("cMapUrl: '/vendor/pdfjs/cmaps/'"), 'cMapUrl must be configured');
+  assert.ok(webJs.includes("standardFontDataUrl: '/vendor/pdfjs/standard_fonts/'"), 'standardFontDataUrl must be configured');
+  assert.ok(webJs.includes("wasmUrl: '/vendor/pdfjs/wasm/'"), 'wasmUrl must be configured');
   assert.ok(webHtml.includes("'wasm-unsafe-eval'") && hdrTxt.includes("'wasm-unsafe-eval'"), 'CSP script-src must allow wasm-unsafe-eval for PDF.js WASM decoders');
 
   const pdfjsDir = path.join(ROOT, 'worker', 'public', 'vendor', 'pdfjs');
@@ -1222,6 +1228,161 @@ await test('v5-p2-secrets: missing GITHUB_CLIENT_SECRET -> 500, non-numeric ADMI
   }), { ...MOCK_ENV, ADMIN_GITHUB_ID: 'not-a-number' });
   assert.equal(rBadAdmin.status, 503);
   assert.equal((await rBadAdmin.json()).error, 'SERVER_MISCONFIGURED');
+  globalThis.fetch = origFetch;
+});
+
+console.log('\n=== 7. V5 Phase 3 Tests (Admin Guards, Strict CSP No unsafe-inline/https:, .github/** & Force-Push Protection) ===');
+
+await test('v5-admin-auth-csrf: non-admin receives 403 on ALL /api/admin/* routes AND cookie mutation without CSRF returns 403', async () => {
+  installMockGitHub();
+  const aliceLogin = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/pat`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: 'tok_owner' }),
+  }), MOCK_ENV);
+  const aliceCookie = extractCookiesFromResp(aliceLogin);
+
+  // Non-admin (bob-editor) MUST get 403 on every /api/admin/* route
+  for (const [m, p, body] of [
+    ['GET', '/api/admin/bans', undefined],
+    ['POST', '/api/admin/ban', { login: 'eve-outsider' }],
+    ['POST', '/api/admin/unban', { githubId: 4004 }],
+    ['POST', '/api/admin/revoke-user', { githubId: 2002 }],
+  ]) {
+    const r = await handleRequest(new Request(`${WORKER_ORIGIN}${p}`, {
+      method: m,
+      headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    }), MOCK_ENV);
+    assert.equal(r.status, 403, `Non-admin must get 403 on ${m} ${p}`);
+    assert.equal((await r.json()).error, 'FORBIDDEN_NOT_ADMIN');
+  }
+
+  // Cookie-authenticated admin WITHOUT X-LaTeXNC-CSRF MUST get 403 CSRF_TOKEN_MISMATCH
+  for (const [p, body] of [
+    ['/api/admin/ban', { login: 'eve-outsider' }],
+    ['/api/admin/unban', { githubId: 4004 }],
+    ['/api/admin/revoke-user', { githubId: 2002 }],
+  ]) {
+    const r = await handleRequest(new Request(`${WORKER_ORIGIN}${p}`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, Cookie: aliceCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }), MOCK_ENV);
+    assert.equal(r.status, 403, `Missing CSRF must be rejected on POST ${p}`);
+    assert.equal((await r.json()).error, 'CSRF_TOKEN_MISMATCH');
+  }
+  assert.ok(webJs.includes("workerApi('/api/admin/ban'") && webJs.includes("workerApi('/api/admin/unban'"), 'Frontend admin panel must call /api/admin/ban and /api/admin/unban');
+  globalThis.fetch = origFetch;
+});
+
+await test('v5-csp-no-unsafe-inline & v5-csp-no-global-https: external app.js, zero inline scripts/handlers, strict CSP', () => {
+  const hdrTxt = fs.readFileSync(path.join(ROOT, 'worker', 'public', '_headers'), 'utf8');
+  const cspLine = hdrTxt.split(/\r?\n/).find((l) => l.includes('Content-Security-Policy:')) || '';
+  assert.ok(cspLine, 'CSP header must exist in _headers');
+  const scriptSrc = (cspLine.match(/script-src\s+([^;]+)/) || ['', ''])[1];
+  const defaultSrc = (cspLine.match(/default-src\s+([^;]+)/) || ['', ''])[1];
+  const imgSrc = (cspLine.match(/img-src\s+([^;]+)/) || ['', ''])[1];
+
+  assert.ok(!scriptSrc.includes("'unsafe-inline'"), 'script-src must NOT contain unsafe-inline');
+  assert.ok(!scriptSrc.includes("'unsafe-eval'"), 'script-src must NOT contain unsafe-eval');
+  assert.ok(!/\bhttps:\b/.test(defaultSrc), 'default-src must NOT contain global https:');
+  assert.ok(!/\bhttps:\b/.test(imgSrc), 'img-src must NOT contain global https:');
+  assert.ok(cspLine.includes("frame-ancestors 'none'"));
+
+  // Check web/index.html has zero inline <script> bodies & zero on*= handlers
+  if (fs.existsSync(webAppJsPath)) {
+    assert.ok(webHtml.includes('<script src="/app.js" defer></script>'), 'web/index.html must load external /app.js');
+    const scriptTags = webHtml.match(/<script[\s>][\s\S]*?<\/script>/gi) || [];
+    assert.equal(scriptTags.length, 1, 'web/index.html must have only the single external /app.js script tag');
+    assert.equal((webHtml.match(/\son[a-z]+\s*=/gi) || []).length, 0, 'web/index.html must have ZERO inline event handlers');
+  }
+});
+
+await test('v5-workflow-write-protection: only repo owner can modify .github/** or deployment files via contents; editor normal .tex allowed', async () => {
+  installMockGitHub();
+  // Editor & reader CANNOT write .github/workflows/compile.yml, wrangler.toml, or _headers
+  for (const tok of ['tok_collab', 'tok_ro']) {
+    for (const p of ['.github/workflows/compile.yml', 'wrangler.toml', 'worker/public/_headers']) {
+      const r = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex/contents/${p}`, {
+        method: 'PUT',
+        headers: { Origin: WORKER_ORIGIN, Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'tamper', content: 'eA==' }),
+      }), MOCK_ENV);
+      assert.equal(r.status, 403, `Expected 403 for ${tok} writing ${p}, got ${r.status}`);
+      assert.equal((await r.json()).error, 'FORBIDDEN_PROTECTED_PATH');
+    }
+  }
+  // Owner CAN write .github/workflows/compile.yml
+  const rOwn = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex/contents/.github/workflows/compile.yml`, {
+    method: 'PUT',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'owner workflow update', content: 'eA==' }),
+  }), MOCK_ENV);
+  assert.equal(rOwn.status, 200);
+
+  // Editor CAN still write normal .tex files
+  const rTex = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex/contents/chapters/intro.tex`, {
+    method: 'PUT',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'edit intro', content: 'eA==' }),
+  }), MOCK_ENV);
+  assert.equal(rTex.status, 200);
+  globalThis.fetch = origFetch;
+});
+
+await test('v5-git-trees-bypass: non-owner POST git/trees with .github/** or wrangler.toml is blocked (403); owner & normal tree succeed', async () => {
+  installMockGitHub();
+  for (const badPath of ['.github/workflows/pwn.yml', 'wrangler.toml', 'worker/src/index.js']) {
+    const r = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex/git/trees`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tree: [{ path: badPath, mode: '100644', type: 'blob', sha: '0'.repeat(40) }] }),
+    }), MOCK_ENV);
+    assert.equal(r.status, 403, `Expected 403 for non-owner git/trees path ${badPath}`);
+    assert.equal((await r.json()).error, 'FORBIDDEN_PROTECTED_PATH');
+  }
+  // Normal tree by editor succeeds
+  const rOk = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex/git/trees`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tree: [{ path: 'chapters/intro.tex', mode: '100644', type: 'blob', sha: '0'.repeat(40) }] }),
+  }), MOCK_ENV);
+  assert.equal(rOk.status, 200);
+
+  // Owner tree with .github/workflows/compile.yml succeeds
+  const rOwn = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex/git/trees`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tree: [{ path: '.github/workflows/compile.yml', mode: '100644', type: 'blob', sha: '0'.repeat(40) }] }),
+  }), MOCK_ENV);
+  assert.equal(rOwn.status, 200);
+  globalThis.fetch = origFetch;
+});
+
+await test('v5-force-push: non-owner PATCH git/refs/heads/main with force:true is blocked (403); normal push & owner force-push succeed', async () => {
+  installMockGitHub();
+  const rForceCollab = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex/git/refs/heads/main`, {
+    method: 'PATCH',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sha: 'a'.repeat(40), force: true }),
+  }), MOCK_ENV);
+  assert.equal(rForceCollab.status, 403);
+  assert.equal((await rForceCollab.json()).error, 'FORBIDDEN_FORCE_PUSH');
+
+  const rNormCollab = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex/git/refs/heads/main`, {
+    method: 'PATCH',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sha: 'a'.repeat(40), force: false }),
+  }), MOCK_ENV);
+  assert.equal(rNormCollab.status, 200);
+
+  const rForceOwner = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex/git/refs/heads/main`, {
+    method: 'PATCH',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sha: 'a'.repeat(40), force: true }),
+  }), MOCK_ENV);
+  assert.equal(rForceOwner.status, 200);
   globalThis.fetch = origFetch;
 });
 

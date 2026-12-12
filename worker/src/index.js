@@ -571,6 +571,29 @@ export function isGhRouteWhitelisted(method, decodedPath, env) {
   return false;
 }
 
+// Phase 3: Protected repository paths (only the verified repo owner may create/modify/delete these)
+export function isProtectedRepoPath(rawPath) {
+  let s = String(rawPath || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+  try { s = decodeURIComponent(s); } catch (_) {}
+  const p = s.toLowerCase();
+  if (!p) return false;
+  if (p === '.github' || p.startsWith('.github/')) return true;
+  if (p === '.latexnc-rt-key.json') return true;
+  if (/(^|\/)(wrangler\.(toml|jsonc?)|_headers|_redirects|deploy\.sh|\.gitlab-ci\.yml)$/i.test(p)) return true;
+  if (/^worker\/(src\/index\.js|wrangler\.toml|public\/_headers|scripts\/sync-assets\.mjs)$/i.test(p)) return true;
+  return false;
+}
+
+async function verifyRepoOwner(reqOwner, reqRepo, auth) {
+  const repoRes = await githubFetch(`/repos/${encodeURIComponent(reqOwner)}/${encodeURIComponent(reqRepo)}`, auth.token);
+  if (!repoRes.ok || !repoRes.json || !repoRes.json.owner) {
+    return { ok: false, status: repoRes.status === 404 ? 404 : 403 };
+  }
+  const actualOwner = String(repoRes.json.owner.login || '').toLowerCase();
+  const caller = String((auth.user && auth.user.login) || '').toLowerCase();
+  return { ok: Boolean(actualOwner && caller && actualOwner === caller), status: 403, repo: repoRes.json };
+}
+
 // JSON-parsed moderation guard (zero regex bypass via Unicode escapes like "ban\u006eed")
 export function checkHubModerationGuard(decodedPath, method, bodyText, isSiteAdmin, env) {
   const m = String(method || '').toUpperCase();
@@ -1150,6 +1173,71 @@ export async function handleRequest(request, env) {
     if (!modCheck.ok) {
       auditLog({ event: 'moderation_denied', caller: auth.user.login, userId: auth.user.id, path: norm.decoded, error: modCheck.error, ip });
       return jsonResp({ error: modCheck.error, message: 'Opération de modération réservée à l’administrateur.' }, modCheck.status, request, env);
+    }
+
+    // Phase 3.2: Owner-only protection for .github/**, deployment files (contents & git/trees), and force-push
+    const contentsM = ['PUT', 'DELETE'].includes(request.method)
+      ? norm.decoded.match(new RegExp(`^/repos/(${SEG})/(${SEG})/contents/(.+)$`))
+      : null;
+    if (contentsM) {
+      const [, cOwner, cRepo, filePath] = contentsM;
+      if (isProtectedRepoPath(filePath)) {
+        const own = await verifyRepoOwner(cOwner, cRepo, auth);
+        if (!own.ok) {
+          auditLog({ event: 'protected_path_denied', caller: auth.user.login, userId: auth.user.id, repo: `${cOwner}/${cRepo}`, filePath, ip });
+          return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'Seul le propriétaire du projet peut modifier .github/ ou les fichiers de déploiement.' }, 403, request, env);
+        }
+      }
+    }
+
+    const gitTreesM = request.method === 'POST'
+      ? norm.decoded.match(new RegExp(`^/repos/(${SEG})/(${SEG})/git/trees$`))
+      : null;
+    if (gitTreesM) {
+      const [, tOwner, tRepo] = gitTreesM;
+      let treeBody = null;
+      try { treeBody = JSON.parse(reqBody || ''); } catch (_) {
+        return jsonResp({ error: 'INVALID_JSON' }, 400, request, env);
+      }
+      if (!treeBody || !Array.isArray(treeBody.tree)) {
+        return jsonResp({ error: 'INVALID_TREE_PAYLOAD' }, 400, request, env);
+      }
+      let touchesProtected = false;
+      for (const entry of treeBody.tree) {
+        if (!entry || typeof entry.path !== 'string' || !entry.path.trim()) {
+          return jsonResp({ error: 'INVALID_TREE_PATH' }, 400, request, env);
+        }
+        const ep = entry.path;
+        if (ep.startsWith('/') || ep.includes('\\') || ep.split('/').some((seg) => seg === '.' || seg === '..')) {
+          return jsonResp({ error: 'INVALID_TREE_PATH' }, 400, request, env);
+        }
+        if (isProtectedRepoPath(ep)) touchesProtected = true;
+      }
+      if (touchesProtected) {
+        const own = await verifyRepoOwner(tOwner, tRepo, auth);
+        if (!own.ok) {
+          auditLog({ event: 'git_tree_protected_denied', caller: auth.user.login, userId: auth.user.id, repo: `${tOwner}/${tRepo}`, ip });
+          return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'Seul le propriétaire du projet peut modifier .github/ ou les fichiers de déploiement via git/trees.' }, 403, request, env);
+        }
+      }
+    }
+
+    const gitRefPatchM = request.method === 'PATCH'
+      ? norm.decoded.match(new RegExp(`^/repos/(${SEG})/(${SEG})/git/refs/heads/${SEG}$`))
+      : null;
+    if (gitRefPatchM) {
+      const [, rOwner, rRepo] = gitRefPatchM;
+      let refBody = null;
+      try { refBody = JSON.parse(reqBody || ''); } catch (_) {
+        return jsonResp({ error: 'INVALID_JSON' }, 400, request, env);
+      }
+      if (refBody && refBody.force) {
+        const own = await verifyRepoOwner(rOwner, rRepo, auth);
+        if (!own.ok) {
+          auditLog({ event: 'force_push_denied', caller: auth.user.login, userId: auth.user.id, repo: `${rOwner}/${rRepo}`, path: norm.decoded, ip });
+          return jsonResp({ error: 'FORBIDDEN_FORCE_PUSH', message: 'Le force-push sur une branche est réservé au propriétaire du dépôt.' }, 403, request, env);
+        }
+      }
     }
 
     const ghRes = await fetch(`${GITHUB_API}${norm.pathname}${norm.search}`, {

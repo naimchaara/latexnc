@@ -44,6 +44,31 @@ Si vous découvrez une faille de sécurité dans LaTeXNC Hub :
 
 ---
 
+## 1d. CSP stricte, Protection `.github/**` & Audit Dépendances (V5 Phase 3)
+
+### Politique CSP HTTP (`worker/public/_headers`) — zéro `unsafe-inline` dans `script-src`, zéro `https:` global
+- Tout le JavaScript client est extrait dans `web/app.js` (`<script src="/app.js" defer></script>`), avec **zéro `<script>` inline** et **zéro gestionnaire `on*=`** dans `web/index.html`.
+- `pdfjs-dist@6.2.108` est chargé paresseusement via `import('/vendor/pdfjs/build/pdf.mjs')` uniquement à l'ouverture du premier PDF (0 octet téléchargé au démarrage).
+- Justification de chaque origine autorisée :
+  - `default-src 'self'` : refus par défaut de toute origine tierce.
+  - `script-src 'self' 'wasm-unsafe-eval' https://translate.google.com https://translate.googleapis.com https://translate-pa.googleapis.com` : `'wasm-unsafe-eval'` requis pour les décodeurs WASM PDF.js (`openjpeg.wasm`, `jbig2.wasm`, `qcms_bg.wasm`) sans autoriser `eval()` JS ; Google Translate chargé uniquement à la demande si l'utilisateur choisit « Autres langues ».
+  - `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://translate.googleapis.com https://www.gstatic.com` : `'unsafe-inline'` conservé uniquement pour `style-src` (positionnement dynamique des séparateurs, zoom, curseurs distants et SVG MathJax — aucun risque d'exécution de script).
+  - `img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com https://translate.googleapis.com https://www.gstatic.com` : avatars GitHub + aperçus d'images locales (`data:`/`blob:`), zéro `https:` global.
+  - `connect-src 'self' https://latex.ytotech.com https://texlive.net wss://broker.emqx.io:8084 https://translate.googleapis.com` : `api.github.com` retiré (tout passe en same-origin via `/api/gh/*` et `/api/projects*`).
+  - `worker-src 'self' blob:`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self' https://texlive.net`, `frame-ancestors 'none'`.
+
+### Protection `.github/**`, fichiers de déploiement & force-push (`worker/src/index.js`)
+- Seul le **propriétaire vérifié du dépôt** (`repo.owner.login === auth.user.login`) peut écrire ou supprimer `.github/**`, `.latexnc-rt-key.json`, `wrangler.toml/json/jsonc`, `_headers`, `_redirects`, `deploy.sh` via `PUT/DELETE contents`, via `POST git/trees` (inspection complète de `body.tree[].path`), ou via import ZIP (`sanitizeArchivePath`).
+- `PATCH /api/gh/repos/:owner/:repo/git/refs/heads/*` avec `force: true` est **refusé (`403 FORBIDDEN_FORCE_PUSH`)** pour tout non-propriétaire ; les pushes fast-forward normaux restent autorisés.
+- **Justification `contents: write` dans `compile.yml`** : le workflow déclare `permissions: contents: read` au niveau global et `contents: write` uniquement sur le job `build` car la dernière étape publie `preview.pdf` et `preview.synctex.gz` sur la branche orpheline `pdf-preview` (`git push -f origin pdf-preview`). Toutes les actions sont épinglées par SHA 40 caractères et aucun déclencheur `pull_request_target` n'est utilisé.
+
+### Audit des dépendances (3.3)
+- **Worker Cloudflare** : zéro dépendance npm runtime (Web Crypto API et Fetch natifs).
+- **PDF.js** : `pdfjs-dist@6.2.108` auto-hébergé (`npm audit` : 0 vulnérabilité), zéro dépendance `cdn.jsdelivr.net`.
+- **Google Translate** : seul script tiers restant, chargé strictement à la demande (jamais au démarrage).
+
+---
+
 ## 2. Modèle de propriété & permissions GitHub
 
 LaTeXNC distingue strictement **deux niveaux de droits** :

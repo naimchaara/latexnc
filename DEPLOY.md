@@ -83,17 +83,38 @@ Enregistrez (`Update application`).
 
 ---
 
-## 4. Déployer le Worker + Static Assets
+## 4. Déployer le Worker + Static Assets (sync automatique)
+
+`worker/wrangler.toml` déclare `[build] command = "node scripts/sync-assets.mjs"` : avant chaque déploiement, `web/index.html`, `web/app.js` et `ui/tokens.css` (source unique de vérité) sont automatiquement recopiés dans `worker/public/` sans duplication manuelle.
 
 ```bash
 cd worker
 npx wrangler deploy
 ```
 
-Wrangler publie automatiquement :
-- Le script Worker (`worker/src/index.js`) pour `/api/*`, `/auth/*`, `/compile`.
-- Les assets statiques (`worker/public/index.html`, `worker/public/tokens.css`, `worker/public/_headers`) servis gratuitement depuis le réseau Cloudflare sans invoquer le Worker.
-- La variable `[vars]` `ALLOWED_ORIGINS = "https://latexnc-authf4e.naim-chaara.workers.dev"`.
+### (Optionnel) Mettre à jour `pdfjs-dist` vers la dernière `6.x` (ex. `6.5.438`) et vérifier l'intégrité SHA-512 du tarball npm
+```powershell
+$npm = 'C:\Users\naimc\AppData\Local\Programs\nodejs\npm.cmd'
+& $npm view pdfjs-dist version
+& $npm view pdfjs-dist@6.5.438 dist.integrity
+# Vérifier le tarball téléchargé :
+& $npm pack pdfjs-dist@6.5.438
+# Comparer avec : openssl dgst -sha512 -binary pdfjs-dist-6.5.438.tgz | openssl base64 -A
+```
+
+---
+
+## 4b. Limites du Worker (mode PAT) & protections à configurer côté GitHub
+
+**Limite honnête** : un collaborateur qui détient un PAT GitHub direct ou des identifiants Git locaux peut pousser directement sur `github.com` sans passer par le Worker. Le Worker protège strictement tous les flux passant par LaTeXNC (`.github/**`, fichiers de déploiement via `contents` et `git/trees`, `force: true` sur `git/refs/heads/*`, suppression de dépôt).
+
+**À configurer directement sur GitHub** :
+1. **2FA obligatoire** sur ton compte propriétaire GitHub.
+2. **Zéro collaborateur en écriture** sur le dépôt public `naim-latexnc/latexnc-hub` (uniquement le propriétaire).
+3. **Fichier `.github/CODEOWNERS`** dans les projets sensibles (`/.github/ @<ton-login>`).
+4. **Protection de branche / Rulesets** :
+   - Sur le dépôt **public** `naim-latexnc/latexnc-hub` : disponible gratuitement (bloquer les force-push et exiger une PR).
+   - Sur les dépôts **privés** : **non disponible sur GitHub Free** (nécessite GitHub Pro, Team ou Enterprise). Sans plan payant, n'accorde les droits d'écriture sur un dépôt privé qu'aux collaborateurs de confiance.
 
 ---
 

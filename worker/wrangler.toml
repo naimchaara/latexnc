@@ -3,6 +3,10 @@ name = "latexnc-authf4e"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 
+# Single source of truth: automatically syncs web/index.html, web/app.js & ui/tokens.css -> worker/public/
+[build]
+command = "node scripts/sync-assets.mjs"
+
 # Static Assets served directly by Cloudflare (free & unlimited bandwidth/requests, 0 Worker invocations)
 # Only /api/*, /auth/* and /compile invoke the Worker script.
 [assets]
