@@ -120,20 +120,20 @@ jobs:
 }
 
 function buildHubIndexHtml(org, hubRepo, clientId = '', oauthProxyUrl = '') {
-  const webAppPath = path.join(__dirname, '..', 'web', 'index.html');
-  const tokensCssPath = path.join(__dirname, '..', 'ui', 'tokens.css');
-  const tokensCss = fs.existsSync(tokensCssPath) ? fs.readFileSync(tokensCssPath, 'utf8') : '';
-  if (fs.existsSync(webAppPath)) {
+  // V5 Phase 1: GitHub Pages (naim-latexnc.github.io/latexnc-hub/) serves ONLY a lightweight
+  // continuity redirect to the same-origin Cloudflare Worker app (no application code on GitHub Pages).
+  const targetOrigin = String(oauthProxyUrl || 'https://latexnc-authf4e.naim-chaara.workers.dev')
+    .replace(/['"\\]/g, '')
+    .replace(/\/+$/, '');
+  const targetUrl = `${targetOrigin}/`;
+  const redirectPath = path.join(__dirname, '..', 'web', 'redirect.html');
+  if (fs.existsSync(redirectPath)) {
     return fs
-      .readFileSync(webAppPath, 'utf8')
-      .replace('/* __LATEXNC_TOKENS_CSS__ */', () => tokensCss)
-      .replace(/__LATEXNC_ORG__/g, String(org || '').replace(/['"\\]/g, ''))
-      .replace(/__LATEXNC_HUB__/g, String(hubRepo || 'latexnc-hub').replace(/['"\\]/g, ''))
-      .replace(/__LATEXNC_CLIENT_ID__/g, String(clientId || '').replace(/['"\\]/g, ''))
-      .replace(/__LATEXNC_OAUTH_PROXY__/g, String(oauthProxyUrl || '').replace(/['"\\]/g, ''));
+      .readFileSync(redirectPath, 'utf8')
+      .replace(/https:\/\/latexnc-authf4e\.naim-chaara\.workers\.dev\//g, targetUrl);
   }
-  const safeOrg = escapeHtml(org);
-  return `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>LaTeXNC (${safeOrg})</title></head><body><h1>LaTeXNC — ${safeOrg}</h1></body></html>`;
+  const safeUrl = escapeHtml(targetUrl);
+  return `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta http-equiv="refresh" content="0; url=${safeUrl}"><title>LaTeXNC — Redirection</title></head><body><a href="${safeUrl}">Accéder à LaTeXNC</a></body></html>`;
 }
 
 function buildIssueTemplateYml() {

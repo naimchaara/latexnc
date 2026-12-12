@@ -1,9 +1,17 @@
+# Requires Wrangler >= 4.20.0 (for run_worker_first route arrays)
 name = "latexnc-authf4e"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 
+# Static Assets served directly by Cloudflare (free & unlimited bandwidth/requests, 0 Worker invocations)
+# Only /api/*, /auth/* and /compile invoke the Worker script.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/auth/*", "/compile"]
+
 [vars]
-ALLOWED_ORIGINS = "https://naim-latexnc.github.io"
+ALLOWED_ORIGINS = "https://latexnc-authf4e.naim-chaara.workers.dev"
 HUB_ORG = "naim-latexnc"
 HUB_REPO = "latexnc-hub"
 # REQUIRED for site admin moderation (set your numeric GitHub User ID via `wrangler secret put ADMIN_GITHUB_ID` or Cloudflare Dashboard):

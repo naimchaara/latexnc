@@ -9,6 +9,16 @@ Si vous découvrez une faille de sécurité dans LaTeXNC Hub :
 
 ---
 
+## 1b. Architecture Same-Origin (V5 Phase 1)
+
+- L'application web (`worker/public/`) et les routes API/Auth (`/api/*`, `/auth/*`, `/compile`) sont servis depuis la **même origine** (`https://latexnc-authf4e.naim-chaara.workers.dev`) via Cloudflare Workers Static Assets (`run_worker_first = ["/api/*", "/auth/*", "/compile"]`).
+- Le cookie de session utilise `__Host-lnc_sess` avec `HttpOnly; Secure; SameSite=Strict; Path=/` (sans attribut `Domain`), éliminant tout cookie tiers et les blocages ITP/ETP sur Safari, Firefox Strict, Brave, Incognito et mobile.
+- Les en-têtes HTTP de sécurité (`Content-Security-Policy` incluant `frame-ancestors 'none'`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`) sont appliqués à la fois sur les assets statiques via `worker/public/_headers` et sur toutes les réponses Worker.
+- `https://naim-latexnc.github.io/latexnc-hub/` ne sert plus l'application mais une page de redirection légère (`web/redirect.html`) : une modification du dépôt public `latexnc-hub` ne peut plus altérer l'application exécutée par les utilisateurs.
+- Voir `DEPLOY.md` pour la procédure complète de déploiement et la checklist de tests réels navigateur.
+
+---
+
 ## 2. Modèle de propriété & permissions GitHub
 
 LaTeXNC distingue strictement **deux niveaux de droits** :

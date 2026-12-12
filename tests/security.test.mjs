@@ -45,8 +45,9 @@ async function test(name, fn) {
   }
 }
 
+const WORKER_ORIGIN = 'https://latexnc-authf4e.naim-chaara.workers.dev';
 const MOCK_ENV = {
-  ALLOWED_ORIGINS: 'https://naim-latexnc.github.io',
+  ALLOWED_ORIGINS: WORKER_ORIGIN,
   HUB_ORG: 'naim-latexnc',
   HUB_REPO: 'latexnc-hub',
   ADMIN_GITHUB_ID: '1001',
@@ -180,9 +181,9 @@ let ownerCookieHeader = '';
 let ownerCsrf = '';
 
 await test('POST /auth/exchange FAILS CLOSED (500) when SESSION_SECRET is missing', async () => {
-  const req = new Request('https://worker.test/auth/exchange', {
+  const req = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/auth/exchange', {
     method: 'POST',
-    headers: { Origin: 'https://naim-latexnc.github.io', 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, 'Content-Type': 'application/json' },
     body: JSON.stringify({ code: 'valid_owner_code' }),
   });
   const res = await handleRequest(req, { ...MOCK_ENV, SESSION_SECRET: '' });
@@ -191,16 +192,16 @@ await test('POST /auth/exchange FAILS CLOSED (500) when SESSION_SECRET is missin
   assert.equal(body.error, 'SERVER_MISCONFIGURED');
 });
 
-await test('POST /auth/exchange sets HttpOnly+Secure+SameSite=None cookie, never returns access_token, sets numeric admin', async () => {
-  const req = new Request('https://worker.test/auth/exchange', {
+await test('POST /auth/exchange sets HttpOnly+Secure+SameSite=Strict __Host- cookie, never returns access_token, sets numeric admin', async () => {
+  const req = new Request(`${WORKER_ORIGIN}/auth/exchange`, {
     method: 'POST',
-    headers: { Origin: 'https://naim-latexnc.github.io', 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, 'Content-Type': 'application/json' },
     body: JSON.stringify({ code: 'valid_owner_code' }),
   });
   const res = await handleRequest(req, MOCK_ENV);
   assert.equal(res.status, 200);
   const setCookies = res.headers.getSetCookie ? res.headers.getSetCookie() : [res.headers.get('set-cookie') || ''];
-  assert.ok(setCookies.some((c) => c.startsWith('__Host-lnc_sess=') && c.includes('HttpOnly') && c.includes('Secure') && c.includes('SameSite=None')));
+  assert.ok(setCookies.some((c) => c.startsWith('__Host-lnc_sess=') && c.includes('HttpOnly') && c.includes('Secure') && c.includes('SameSite=Strict') && c.includes('Path=/') && !/Domain=/i.test(c)));
   const body = await res.json();
   assert.equal(body.ok, true);
   assert.equal(body.access_token, undefined, 'Raw GitHub token must NEVER be returned to browser');
@@ -211,9 +212,9 @@ await test('POST /auth/exchange sets HttpOnly+Secure+SameSite=None cookie, never
 });
 
 await test('GET /auth/me restores session cleanly from HttpOnly cookie without exposing token', async () => {
-  const req = new Request('https://worker.test/auth/me', {
+  const req = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/auth/me', {
     method: 'GET',
-    headers: { Origin: 'https://naim-latexnc.github.io', Cookie: ownerCookieHeader },
+    headers: { Origin: WORKER_ORIGIN, Cookie: ownerCookieHeader },
   });
   const res = await handleRequest(req, MOCK_ENV);
   assert.equal(res.status, 200);
@@ -225,9 +226,9 @@ await test('GET /auth/me restores session cleanly from HttpOnly cookie without e
 });
 
 await test('POST /auth/pat seals manual PAT into HttpOnly cookie (non-admin gets isSiteAdmin: false)', async () => {
-  const req = new Request('https://worker.test/auth/pat', {
+  const req = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/auth/pat', {
     method: 'POST',
-    headers: { Origin: 'https://naim-latexnc.github.io', 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, 'Content-Type': 'application/json' },
     body: JSON.stringify({ token: 'tok_collab' }),
   });
   const res = await handleRequest(req, MOCK_ENV);
@@ -240,9 +241,9 @@ await test('POST /auth/pat seals manual PAT into HttpOnly cookie (non-admin gets
 
 await test('Cookie-authenticated DELETE without X-LaTeXNC-CSRF is rejected (403 CSRF_TOKEN_MISMATCH)', async () => {
   deleteCalls = [];
-  const req = new Request('https://worker.test/api/projects/alice-owner/thesis-tex', {
+  const req = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/projects/alice-owner/thesis-tex', {
     method: 'DELETE',
-    headers: { Origin: 'https://naim-latexnc.github.io', Cookie: ownerCookieHeader },
+    headers: { Origin: WORKER_ORIGIN, Cookie: ownerCookieHeader },
   });
   const res = await handleRequest(req, MOCK_ENV);
   assert.equal(res.status, 403);
@@ -253,9 +254,9 @@ await test('Cookie-authenticated DELETE without X-LaTeXNC-CSRF is rejected (403 
 
 await test('Cookie-authenticated owner DELETE WITH valid X-LaTeXNC-CSRF succeeds (200)', async () => {
   deleteCalls = [];
-  const req = new Request('https://worker.test/api/projects/alice-owner/thesis-tex', {
+  const req = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/projects/alice-owner/thesis-tex', {
     method: 'DELETE',
-    headers: { Origin: 'https://naim-latexnc.github.io', Cookie: ownerCookieHeader, 'X-LaTeXNC-CSRF': ownerCsrf },
+    headers: { Origin: WORKER_ORIGIN, Cookie: ownerCookieHeader, 'X-LaTeXNC-CSRF': ownerCsrf },
   });
   const res = await handleRequest(req, MOCK_ENV);
   assert.equal(res.status, 200);
@@ -266,9 +267,9 @@ console.log('\n=== 2. Worker: Ownership, Moderation Guard, Fail-Safe Ban Cache &
 
 await test('Collaborator editor CANNOT delete someone else\'s repo (403 FORBIDDEN_NOT_OWNER)', async () => {
   deleteCalls = [];
-  const req = new Request('https://worker.test/api/projects/alice-owner/thesis-tex', {
+  const req = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/projects/alice-owner/thesis-tex', {
     method: 'DELETE',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_collab' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab' },
   });
   const res = await handleRequest(req, MOCK_ENV);
   assert.equal(res.status, 403);
@@ -277,9 +278,9 @@ await test('Collaborator editor CANNOT delete someone else\'s repo (403 FORBIDDE
 });
 
 await test('Direct DELETE /api/gh/repos/:owner/:repo bypass is hard-blocked (403)', async () => {
-  const req = new Request('https://worker.test/api/gh/repos/alice-owner/thesis-tex', {
+  const req = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/alice-owner/thesis-tex', {
     method: 'DELETE',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_collab' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab' },
   });
   const res = await handleRequest(req, MOCK_ENV);
   assert.equal(res.status, 403);
@@ -287,9 +288,9 @@ await test('Direct DELETE /api/gh/repos/:owner/:repo bypass is hard-blocked (403
 });
 
 await test('Collaborator CAN delete a file inside a shared repo (DELETE /api/gh/repos/.../contents/chapters/old.tex -> 200)', async () => {
-  const req = new Request('https://worker.test/api/gh/repos/alice-owner/thesis-tex/contents/chapters/old.tex', {
+  const req = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/alice-owner/thesis-tex/contents/chapters/old.tex', {
     method: 'DELETE',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
     body: JSON.stringify({ message: 'delete file', sha: 'abc123' }),
   });
   const res = await handleRequest(req, MOCK_ENV);
@@ -297,9 +298,9 @@ await test('Collaborator CAN delete a file inside a shared repo (DELETE /api/gh/
 });
 
 await test('Non-admin CANNOT apply moderation ban labels via /api/gh/* (403 FORBIDDEN_NOT_ADMIN)', async () => {
-  const req = new Request('https://worker.test/api/gh/repos/naim-latexnc/latexnc-hub/issues/12/labels', {
+  const req = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/naim-latexnc/latexnc-hub/issues/12/labels', {
     method: 'POST',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
     body: JSON.stringify({ labels: ['banned'] }),
   });
   const res = await handleRequest(req, MOCK_ENV);
@@ -308,9 +309,9 @@ await test('Non-admin CANNOT apply moderation ban labels via /api/gh/* (403 FORB
 });
 
 await test('Numeric site admin CAN apply moderation ban labels via /api/gh/* (200)', async () => {
-  const req = new Request('https://worker.test/api/gh/repos/naim-latexnc/latexnc-hub/issues/12/labels', {
+  const req = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/naim-latexnc/latexnc-hub/issues/12/labels', {
     method: 'POST',
-    headers: { Origin: 'https://naim-latexnc.github.io', Cookie: ownerCookieHeader, 'X-LaTeXNC-CSRF': ownerCsrf, 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, Cookie: ownerCookieHeader, 'X-LaTeXNC-CSRF': ownerCsrf, 'Content-Type': 'application/json' },
     body: JSON.stringify({ labels: ['banned'] }),
   });
   const res = await handleRequest(req, MOCK_ENV);
@@ -321,9 +322,9 @@ await test('Fail-safe warm ban cache: GitHub 403/rate-limit error does NOT wipe 
   banCache.fetchedAt = Date.now() - 90_000; // 90s old (stale past 60s TTL, still within 5 min maxStaleMs)
   banCache.lastAttemptAt = 0;
   simulateBanApiError = true;
-  const req = new Request('https://worker.test/api/gh/repos/alice-owner/thesis-tex', {
+  const req = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/alice-owner/thesis-tex', {
     method: 'GET',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_banned' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_banned' },
   });
   const res = await handleRequest(req, MOCK_ENV);
   assert.equal(res.status, 403);
@@ -337,33 +338,33 @@ await test('Fail-closed COLD-START ban check: empty cache + GitHub error returns
   banCache.lastAttemptAt = 0;
   simulateBanApiError = true;
 
-  const reqUser = new Request('https://worker.test/api/gh/repos/alice-owner/thesis-tex', {
+  const reqUser = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/alice-owner/thesis-tex', {
     method: 'GET',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_banned' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_banned' },
   });
   const resUser = await handleRequest(reqUser, MOCK_ENV);
   assert.equal(resUser.status, 503);
   assert.equal((await resUser.json()).error, 'BAN_CHECK_UNAVAILABLE');
 
-  const reqAdmin = new Request('https://worker.test/api/gh/repos/alice-owner/thesis-tex', {
+  const reqAdmin = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/alice-owner/thesis-tex', {
     method: 'GET',
-    headers: { Origin: 'https://naim-latexnc.github.io', Cookie: ownerCookieHeader },
+    headers: { Origin: WORKER_ORIGIN, Cookie: ownerCookieHeader },
   });
   const resAdmin = await handleRequest(reqAdmin, MOCK_ENV);
   assert.equal(resAdmin.status, 200);
 
   simulateBanApiError = false;
   banCache.lastAttemptAt = 0;
-  await handleRequest(new Request('https://worker.test/api/gh/repos/alice-owner/thesis-tex', {
+  await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/alice-owner/thesis-tex', {
     method: 'GET',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_collab' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab' },
   }), MOCK_ENV);
 });
 
 await test('POST /compile rejects unauthenticated callers (401 UNAUTHENTICATED)', async () => {
-  const req = new Request('https://worker.test/compile', {
+  const req = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/compile', {
     method: 'POST',
-    headers: { Origin: 'https://naim-latexnc.github.io' },
+    headers: { Origin: WORKER_ORIGIN },
     body: 'dummy',
   });
   const res = await handleRequest(req, MOCK_ENV);
@@ -378,18 +379,18 @@ await test('Cryptographic RT Impersonation Test (Worker /api/rt/ticket + /api/rt
   const charliePubJwk = await crypto.subtle.exportKey('jwk', charlieKp.publicKey);
 
   // Worker issues certified role tickets
-  const bobTktRes = await handleRequest(new Request('https://worker.test/api/rt/ticket', {
+  const bobTktRes = await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/rt/ticket', {
     method: 'POST',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
     body: JSON.stringify({ owner: 'alice-owner', repo: 'thesis-tex', pubJwk: bobPubJwk }),
   }), MOCK_ENV);
   assert.equal(bobTktRes.status, 200);
   const bobTkt = await bobTktRes.json();
   assert.equal(bobTkt.role, 'write');
 
-  const charlieTktRes = await handleRequest(new Request('https://worker.test/api/rt/ticket', {
+  const charlieTktRes = await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/rt/ticket', {
     method: 'POST',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_ro', 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_ro', 'Content-Type': 'application/json' },
     body: JSON.stringify({ owner: 'alice-owner', repo: 'thesis-tex', pubJwk: charliePubJwk }),
   }), MOCK_ENV);
   assert.equal(charlieTktRes.status, 200);
@@ -419,9 +420,9 @@ await test('Cryptographic RT Impersonation Test (Worker /api/rt/ticket + /api/rt
   const mockSessionStorage = { getItem: (k) => memStore.get(k) || null, setItem: (k, v) => memStore.set(k, v) };
   const b64ToBytes = (b64) => new Uint8Array(Buffer.from(b64, 'base64'));
   const verifyViaWorker = async (certStr, certSig) => {
-    const r = await handleRequest(new Request('https://worker.test/api/rt/verify', {
+    const r = await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/rt/verify', {
       method: 'POST',
-      headers: { Origin: 'https://naim-latexnc.github.io', Cookie: ownerCookieHeader, 'X-LaTeXNC-CSRF': ownerCsrf, 'Content-Type': 'application/json' },
+      headers: { Origin: WORKER_ORIGIN, Cookie: ownerCookieHeader, 'X-LaTeXNC-CSRF': ownerCsrf, 'Content-Type': 'application/json' },
       body: JSON.stringify({ certStr, certSig }),
     }), MOCK_ENV);
     const d = await r.json();
@@ -511,9 +512,9 @@ await test('v4 Proxy Whitelist & Normalization blocks /repositories/*, %2F, %2D,
     ['POST', '/api/gh/user/keys'],
   ];
   for (const [method, p] of blocked) {
-    const req = new Request(`https://worker.test${p}`, {
+    const req = new Request(`https://latexnc-authf4e.naim-chaara.workers.dev${p}`, {
       method,
-      headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+      headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
       body: ['POST', 'PATCH', 'PUT'].includes(method) ? '{}' : undefined,
     });
     const res = await handleRequest(req, MOCK_ENV);
@@ -523,18 +524,18 @@ await test('v4 Proxy Whitelist & Normalization blocks /repositories/*, %2F, %2D,
 
 await test('v4 Moderation Guard blocks Unicode JSON escape bypass ("ban\\u006eed") and invalid JSON', async () => {
   const unicodePayload = '{"title":"hello","labels":["ban\\u006eed"]}';
-  const req = new Request('https://worker.test/api/gh/repos/naim-latexnc/latexnc-hub/issues', {
+  const req = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/naim-latexnc/latexnc-hub/issues', {
     method: 'POST',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
     body: unicodePayload,
   });
   const res = await handleRequest(req, MOCK_ENV);
   assert.equal(res.status, 403);
   assert.equal((await res.json()).error, 'FORBIDDEN_NOT_ADMIN');
 
-  const badJsonReq = new Request('https://worker.test/api/gh/repos/naim-latexnc/latexnc-hub/issues', {
+  const badJsonReq = new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/naim-latexnc/latexnc-hub/issues', {
     method: 'POST',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
     body: '{invalid-json',
   });
   const badRes = await handleRequest(badJsonReq, MOCK_ENV);
@@ -548,17 +549,17 @@ await test('v4 Ban System: full pagination >100, author verified against ADMIN_G
   simulateMultiPageBans = true;
 
   // User banned on page 2 (>100th issue) MUST be blocked (403)
-  const rPage2 = await handleRequest(new Request('https://worker.test/api/gh/repos/alice-owner/thesis-tex', {
+  const rPage2 = await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/alice-owner/thesis-tex', {
     method: 'GET',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_page2_banned' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_page2_banned' },
   }), MOCK_ENV);
   assert.equal(rPage2.status, 403);
   assert.equal((await rPage2.json()).error, 'USER_BANNED');
 
   // User targeted by a forged ban issue authored by non-admin (id: 9999) MUST NOT be banned (200)
-  const rInnocent = await handleRequest(new Request('https://worker.test/api/gh/repos/alice-owner/thesis-tex', {
+  const rInnocent = await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/alice-owner/thesis-tex', {
     method: 'GET',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_spoof_target' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_spoof_target' },
   }), MOCK_ENV);
   assert.equal(rInnocent.status, 200);
 
@@ -567,18 +568,18 @@ await test('v4 Ban System: full pagination >100, author verified against ADMIN_G
   simulateBanApiError = true;
   banCache.fetchedAt = Date.now() - (BAN_CACHE_MAX_STALE_MS + 10_000);
   banCache.lastAttemptAt = 0;
-  const rStale = await handleRequest(new Request('https://worker.test/api/gh/repos/alice-owner/thesis-tex', {
+  const rStale = await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/alice-owner/thesis-tex', {
     method: 'GET',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_collab' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab' },
   }), MOCK_ENV);
   assert.equal(rStale.status, 503);
   assert.equal((await rStale.json()).error, 'BAN_CHECK_UNAVAILABLE');
   simulateBanApiError = false;
   banCache.lastAttemptAt = 0;
   // Re-warm cache
-  await handleRequest(new Request('https://worker.test/api/gh/repos/alice-owner/thesis-tex', {
+  await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/alice-owner/thesis-tex', {
     method: 'GET',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_collab' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab' },
   }), MOCK_ENV);
 });
 
@@ -588,9 +589,9 @@ await test('v4 RT Certs: 5-10 min TTL, /api/rt/verify re-checks revoked permissi
   assert.equal(kp.privateKey.extractable, false, 'ECDSA privateKey must be non-extractable');
   const pubJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
 
-  const tRes = await handleRequest(new Request('https://worker.test/api/rt/ticket', {
+  const tRes = await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/rt/ticket', {
     method: 'POST',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
     body: JSON.stringify({ owner: 'alice-owner', repo: 'thesis-tex', pubJwk }),
   }), MOCK_ENV);
   const tkt = await tRes.json();
@@ -600,9 +601,9 @@ await test('v4 RT Certs: 5-10 min TTL, /api/rt/verify re-checks revoked permissi
   // Revoke Bob's repo permission -> clear 25s perm cache and /api/rt/verify MUST reject previously valid cert!
   rtPermCache.clear();
   simulateRevokedPeer = true;
-  const vRes = await handleRequest(new Request('https://worker.test/api/rt/verify', {
+  const vRes = await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/rt/verify', {
     method: 'POST',
-    headers: { Origin: 'https://naim-latexnc.github.io', Cookie: ownerCookieHeader, 'X-LaTeXNC-CSRF': ownerCsrf, 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, Cookie: ownerCookieHeader, 'X-LaTeXNC-CSRF': ownerCsrf, 'Content-Type': 'application/json' },
     body: JSON.stringify({ certStr: tkt.certStr, certSig: tkt.certSig }),
   }), MOCK_ENV);
   const vd = await vRes.json();
@@ -629,9 +630,9 @@ await test('v4 RT Certs: 5-10 min TTL, /api/rt/verify re-checks revoked permissi
   };
   const rtObj = { verifiedCerts: new Map(), negCerts: new Map() };
   const verifyPeerCertViaWorker = new Function(
-    'rt', 'state', 'OAUTH_PROXY', 'fetch',
+    'rt', 'state', 'fetch',
     `const RT_CERT_POS_CACHE_MS = 45000; const RT_CERT_NEG_CACHE_MS = 45000; const RT_CERT_NEG_MAX = 200;\n${getFn('async function verifyPeerCertViaWorker(certStr, certSig)')}\nreturn verifyPeerCertViaWorker;`,
-  )(rtObj, { csrfToken: 'c' }, 'https://worker.test', mockFetch);
+  )(rtObj, { csrfToken: 'c' }, mockFetch);
   await verifyPeerCertViaWorker('{}', 'bad-sig-1');
   await verifyPeerCertViaWorker('{}', 'bad-sig-1');
   await verifyPeerCertViaWorker('{}', 'bad-sig-1');
@@ -641,29 +642,29 @@ await test('v4 RT Certs: 5-10 min TTL, /api/rt/verify re-checks revoked permissi
 await test('v4 Session: 24h TTL & server-side revocation on POST /auth/logout invalidates replayed cookie', async () => {
   assert.equal(SESSION_TTL_SEC, 86400, 'Session TTL must be 24h (86400s)');
   // Mint a fresh session cookie for Bob
-  const loginRes = await handleRequest(new Request('https://worker.test/auth/pat', {
+  const loginRes = await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/auth/pat', {
     method: 'POST',
-    headers: { Origin: 'https://naim-latexnc.github.io', 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, 'Content-Type': 'application/json' },
     body: JSON.stringify({ token: 'tok_collab' }),
   }), MOCK_ENV);
   assert.equal(loginRes.status, 200);
   const bobCookie = extractCookiesFromResp(loginRes);
 
   // Before logout -> /auth/me authenticates
-  const meBefore = await (await handleRequest(new Request('https://worker.test/auth/me', {
-    method: 'GET', headers: { Origin: 'https://naim-latexnc.github.io', Cookie: bobCookie },
+  const meBefore = await (await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/auth/me', {
+    method: 'GET', headers: { Origin: WORKER_ORIGIN, Cookie: bobCookie },
   }), MOCK_ENV)).json();
   assert.equal(meBefore.authenticated, true);
 
   // Logout -> revokes sid server-side
-  const outRes = await handleRequest(new Request('https://worker.test/auth/logout', {
-    method: 'POST', headers: { Origin: 'https://naim-latexnc.github.io', Cookie: bobCookie },
+  const outRes = await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/auth/logout', {
+    method: 'POST', headers: { Origin: WORKER_ORIGIN, Cookie: bobCookie },
   }), MOCK_ENV);
   assert.equal(outRes.status, 200);
 
   // Replaying the exact same cookie after logout MUST fail!
-  const meAfter = await (await handleRequest(new Request('https://worker.test/auth/me', {
-    method: 'GET', headers: { Origin: 'https://naim-latexnc.github.io', Cookie: bobCookie },
+  const meAfter = await (await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/auth/me', {
+    method: 'GET', headers: { Origin: WORKER_ORIGIN, Cookie: bobCookie },
   }), MOCK_ENV)).json();
   assert.equal(meAfter.authenticated, false, 'Replayed cookie after logout must be rejected');
 });
@@ -671,18 +672,18 @@ await test('v4 Session: 24h TTL & server-side revocation on POST /auth/logout in
 await test('v4.1 PATCH /api/projects/:owner/:repo strips private/visibility/default_branch and rejects non-owner (403)', async () => {
   patchCalls = [];
   // 1) Owner sends forbidden fields only -> rejected 400 NO_ALLOWED_FIELDS, nothing sent to GitHub
-  const rOnlyBad = await handleRequest(new Request('https://worker.test/api/projects/alice-owner/thesis-tex', {
+  const rOnlyBad = await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/projects/alice-owner/thesis-tex', {
     method: 'PATCH',
-    headers: { Origin: 'https://naim-latexnc.github.io', Cookie: ownerCookieHeader, 'X-LaTeXNC-CSRF': ownerCsrf, 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, Cookie: ownerCookieHeader, 'X-LaTeXNC-CSRF': ownerCsrf, 'Content-Type': 'application/json' },
     body: JSON.stringify({ private: false, visibility: 'public', default_branch: 'pwn' }),
   }), MOCK_ENV);
   assert.equal(rOnlyBad.status, 400);
   assert.equal(patchCalls.length, 0);
 
   // 2) Owner sends mixed allowed + forbidden fields -> ONLY allowed fields reach GitHub
-  const rMixed = await handleRequest(new Request('https://worker.test/api/projects/alice-owner/thesis-tex', {
+  const rMixed = await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/projects/alice-owner/thesis-tex', {
     method: 'PATCH',
-    headers: { Origin: 'https://naim-latexnc.github.io', Cookie: ownerCookieHeader, 'X-LaTeXNC-CSRF': ownerCsrf, 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, Cookie: ownerCookieHeader, 'X-LaTeXNC-CSRF': ownerCsrf, 'Content-Type': 'application/json' },
     body: JSON.stringify({ description: 'New desc', private: false, visibility: 'public', allow_forking: true }),
   }), MOCK_ENV);
   assert.equal(rMixed.status, 200);
@@ -690,9 +691,9 @@ await test('v4.1 PATCH /api/projects/:owner/:repo strips private/visibility/defa
   assert.deepEqual(patchCalls[0], { description: 'New desc' });
 
   // 3) Non-owner attempting PATCH /api/projects/:owner/:repo -> 403 FORBIDDEN_NOT_OWNER
-  const rNonOwner = await handleRequest(new Request('https://worker.test/api/projects/alice-owner/thesis-tex', {
+  const rNonOwner = await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/projects/alice-owner/thesis-tex', {
     method: 'PATCH',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
     body: JSON.stringify({ description: 'Hijack' }),
   }), MOCK_ENV);
   assert.equal(rNonOwner.status, 403);
@@ -700,16 +701,16 @@ await test('v4.1 PATCH /api/projects/:owner/:repo strips private/visibility/defa
 });
 
 await test('v4.1 Non-admin CANNOT delete ban label via URL OR close ban issue via PATCH {"state":"closed"} (403)', async () => {
-  const rDelLbl = await handleRequest(new Request('https://worker.test/api/gh/repos/naim-latexnc/latexnc-hub/issues/12/labels/banned', {
+  const rDelLbl = await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/naim-latexnc/latexnc-hub/issues/12/labels/banned', {
     method: 'DELETE',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_collab' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab' },
   }), MOCK_ENV);
   assert.equal(rDelLbl.status, 403);
   assert.equal((await rDelLbl.json()).error, 'FORBIDDEN_NOT_ADMIN');
 
-  const rClose = await handleRequest(new Request('https://worker.test/api/gh/repos/naim-latexnc/latexnc-hub/issues/12', {
+  const rClose = await handleRequest(new Request('https://latexnc-authf4e.naim-chaara.workers.dev/api/gh/repos/naim-latexnc/latexnc-hub/issues/12', {
     method: 'PATCH',
-    headers: { Origin: 'https://naim-latexnc.github.io', Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
     body: JSON.stringify({ state: 'closed' }),
   }), MOCK_ENV);
   assert.equal(rClose.status, 403);
@@ -827,13 +828,142 @@ await test('OAuth anti-login-CSRF state check present & ZERO localStorage token 
   assert.ok(!webHtml.includes('hRes.json.permissions.push'), 'permissions.push never grants admin');
 });
 
-await test('GitHub Actions workflows are pinned to 40-char SHAs with safe env: quoting & CSP locked to Worker', () => {
+await test('GitHub Actions workflows are pinned to 40-char SHAs with safe env: quoting & CSP locked to same-origin', () => {
   assert.ok(webHtml.includes('actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683'));
   assert.ok(webHtml.includes('xu-cheng/latex-action@e08c6f33b70f42d41e188504699e1a05a1b64234'));
   assert.ok(collabCjs.includes('actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683'));
   assert.ok(collabCjs.includes('xu-cheng/latex-action@e08c6f33b70f42d41e188504699e1a05a1b64234'));
-  assert.ok(webHtml.includes('https://latexnc-authf4e.naim-chaara.workers.dev'));
+  assert.ok(webHtml.includes("connect-src 'self'"), 'CSP connect-src must include self for same-origin API');
   assert.ok(!webHtml.includes('https://*.workers.dev'));
+  assert.ok(!webHtml.includes('OAUTH_PROXY'), 'Frontend must use same-origin relative paths (zero OAUTH_PROXY cross-origin URLs)');
+});
+
+console.log('\n=== 5. V5 Phase 1 Tests (Same-Origin Cookies, OAuth Flow & Static Assets Headers) ===');
+
+await test('v5-same-origin-cookie: __Host-lnc_sess uses SameSite=Strict, no Domain, rejects foreign & legacy origins without CORS leak', async () => {
+  installMockGitHub();
+  const loginRes = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/pat`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: 'tok_owner' }),
+  }), MOCK_ENV);
+  assert.equal(loginRes.status, 200);
+  const cookies = loginRes.headers.getSetCookie ? loginRes.headers.getSetCookie() : [loginRes.headers.get('set-cookie') || ''];
+  const sessCookie = cookies.find((c) => c.startsWith('__Host-lnc_sess='));
+  const csrfCookie = cookies.find((c) => c.startsWith('lnc_csrf='));
+  assert.ok(sessCookie, '__Host-lnc_sess must be issued');
+  assert.ok(sessCookie.includes('HttpOnly') && sessCookie.includes('Secure') && sessCookie.includes('SameSite=Strict') && sessCookie.includes('Path=/') && !/Domain=/i.test(sessCookie));
+  assert.ok(csrfCookie && csrfCookie.includes('Secure') && csrfCookie.includes('SameSite=Strict') && csrfCookie.includes('Path=/'));
+  assert.equal(loginRes.headers.get('Access-Control-Allow-Origin'), null, 'Same-origin response must not emit unnecessary ACAO header');
+  assert.equal(loginRes.headers.get('Access-Control-Allow-Credentials'), null, 'Same-origin response must not emit ACAC header');
+
+  const cookieHdr = extractCookiesFromResp(loginRes);
+  const loginBody = await loginRes.json();
+
+  // Foreign & legacy cross-site origins MUST be rejected (403) with zero CORS headers
+  for (const badOrigin of ['https://evil.example', 'https://naim-latexnc.github.io']) {
+    const rBad = await handleRequest(new Request(`${WORKER_ORIGIN}/api/projects/alice-owner/thesis-tex`, {
+      method: 'DELETE',
+      headers: { Origin: badOrigin, Cookie: cookieHdr, 'X-LaTeXNC-CSRF': loginBody.csrfToken },
+    }), MOCK_ENV);
+    assert.equal(rBad.status, 403);
+    assert.equal((await rBad.json()).error, 'ORIGIN_NOT_ALLOWED');
+    assert.equal(rBad.headers.get('Access-Control-Allow-Origin'), null);
+
+    const rOpt = await handleRequest(new Request(`${WORKER_ORIGIN}/api/projects`, {
+      method: 'OPTIONS',
+      headers: { Origin: badOrigin },
+    }), MOCK_ENV);
+    assert.equal(rOpt.status, 403);
+    assert.equal(rOpt.headers.get('Access-Control-Allow-Origin'), null);
+  }
+  globalThis.fetch = origFetch;
+});
+
+await test('v5-oauth-flow: same-origin /auth/config -> /auth/me(unauth) -> /auth/exchange -> /auth/me(auth) -> /auth/logout -> replay blocked', async () => {
+  installMockGitHub();
+  // 1) Public config endpoint never leaks secrets
+  const cfgRes = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/config`, { method: 'GET' }), MOCK_ENV);
+  assert.equal(cfgRes.status, 200);
+  const cfg = await cfgRes.json();
+  assert.equal(cfg.clientId, 'test-client-id');
+  assert.equal(cfg.org, 'naim-latexnc');
+  assert.equal(cfg.hubRepo, 'latexnc-hub');
+  assert.equal(cfg.clientSecret, undefined);
+  assert.equal(cfg.GITHUB_CLIENT_SECRET, undefined);
+  assert.equal(cfg.SESSION_SECRET, undefined);
+
+  // 2) Unauthenticated /auth/me returns config for 1-click OAuth boot
+  const unauthMe = await (await handleRequest(new Request(`${WORKER_ORIGIN}/auth/me`, { method: 'GET' }), MOCK_ENV)).json();
+  assert.equal(unauthMe.authenticated, false);
+  assert.equal(unauthMe.config.clientId, 'test-client-id');
+
+  // 3) Exchange OAuth code on same-origin
+  const exRes = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/exchange`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: 'valid_owner_code', redirect_uri: `${WORKER_ORIGIN}/` }),
+  }), MOCK_ENV);
+  assert.equal(exRes.status, 200);
+  const exCookie = extractCookiesFromResp(exRes);
+
+  // 4) Authenticated /auth/me restores session
+  const authMe = await (await handleRequest(new Request(`${WORKER_ORIGIN}/auth/me`, {
+    method: 'GET',
+    headers: { Origin: WORKER_ORIGIN, Cookie: exCookie },
+  }), MOCK_ENV)).json();
+  assert.equal(authMe.authenticated, true);
+  assert.equal(authMe.user.login, 'alice-owner');
+
+  // 5) Logout clears cookie with SameSite=Strict & Max-Age=0 and revokes sid
+  const outRes = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/logout`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, Cookie: exCookie },
+  }), MOCK_ENV);
+  assert.equal(outRes.status, 200);
+  const outCookies = outRes.headers.getSetCookie ? outRes.headers.getSetCookie() : [outRes.headers.get('set-cookie') || ''];
+  assert.ok(outCookies.some((c) => c.startsWith('__Host-lnc_sess=;') && c.includes('SameSite=Strict') && c.includes('Max-Age=0')));
+
+  // 6) Replayed cookie after logout is rejected
+  const afterMe = await (await handleRequest(new Request(`${WORKER_ORIGIN}/auth/me`, {
+    method: 'GET',
+    headers: { Origin: WORKER_ORIGIN, Cookie: exCookie },
+  }), MOCK_ENV)).json();
+  assert.equal(afterMe.authenticated, false);
+  globalThis.fetch = origFetch;
+});
+
+await test('v5-headers: worker/public/_headers, wrangler.toml [assets], and GitHub Pages redirect-only continuity', () => {
+  const headersPath = path.join(ROOT, 'worker', 'public', '_headers');
+  const wranglerPath = path.join(ROOT, 'worker', 'wrangler.toml');
+  const redirectPath = path.join(ROOT, 'web', 'redirect.html');
+  const pubIndexPath = path.join(ROOT, 'worker', 'public', 'index.html');
+
+  const hdrTxt = fs.readFileSync(headersPath, 'utf8');
+  assert.ok(hdrTxt.includes('Content-Security-Policy:'), '_headers must define CSP');
+  assert.ok(hdrTxt.includes("frame-ancestors 'none'"), '_headers CSP must include frame-ancestors none');
+  assert.ok(hdrTxt.includes('Strict-Transport-Security:'), '_headers must define HSTS');
+  assert.ok(hdrTxt.includes('X-Content-Type-Options: nosniff'), '_headers must define nosniff');
+  assert.ok(hdrTxt.includes('X-Frame-Options: DENY'), '_headers must define X-Frame-Options DENY');
+  assert.ok(hdrTxt.includes('Referrer-Policy: no-referrer'), '_headers must define no-referrer');
+  assert.ok(hdrTxt.includes('Permissions-Policy:'), '_headers must define Permissions-Policy');
+  assert.ok(hdrTxt.includes('Cache-Control: public, max-age=0, must-revalidate'), '_headers must revalidate index.html');
+  assert.ok(hdrTxt.includes('Cache-Control: public, max-age=31536000, immutable'), '_headers must cache /vendor/* immutable');
+
+  const wrTxt = fs.readFileSync(wranglerPath, 'utf8');
+  assert.ok(wrTxt.includes('[assets]'), 'wrangler.toml must define [assets]');
+  assert.ok(wrTxt.includes('directory = "./public"'), 'wrangler.toml must point to ./public');
+  assert.ok(wrTxt.includes('run_worker_first = ["/api/*", "/auth/*", "/compile"]'), 'wrangler.toml must restrict run_worker_first');
+  assert.ok(wrTxt.includes(`ALLOWED_ORIGINS = "${WORKER_ORIGIN}"`), 'wrangler.toml ALLOWED_ORIGINS must be locked to Worker origin');
+
+  const redirTxt = fs.readFileSync(redirectPath, 'utf8');
+  assert.ok(redirTxt.includes(`url=${WORKER_ORIGIN}/`), 'redirect.html must meta-refresh to Worker origin');
+  assert.ok(!redirTxt.includes('handleRealtimeMessage') && !redirTxt.includes('id="code-editor"'), 'redirect.html must NOT contain app code');
+  assert.ok(collabCjs.includes('redirect.html'), 'server/collab.cjs buildHubIndexHtml must publish lightweight redirect');
+
+  if (fs.existsSync(pubIndexPath)) {
+    assert.equal(fs.readFileSync(pubIndexPath, 'utf8'), webHtml, 'worker/public/index.html must match web/index.html');
+  }
 });
 
 await test('Non-regression: all core UI elements remain intact in web/index.html', () => {

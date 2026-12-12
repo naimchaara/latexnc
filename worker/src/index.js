@@ -86,9 +86,19 @@ async function isSessionRevoked(sid, env) {
   return false;
 }
 
+const DEFAULT_ALLOWED_ORIGIN = 'https://latexnc-authf4e.naim-chaara.workers.dev';
+
 function parseAllowedOrigins(env) {
-  const raw = (env && env.ALLOWED_ORIGINS) || 'https://naim-latexnc.github.io';
+  const raw = (env && env.ALLOWED_ORIGINS) || DEFAULT_ALLOWED_ORIGIN;
   return raw.split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+function getPublicConfig(env) {
+  return {
+    clientId: (env && env.GITHUB_CLIENT_ID) || '',
+    org: (env && env.HUB_ORG) || 'naim-latexnc',
+    hubRepo: (env && env.HUB_REPO) || 'latexnc-hub',
+  };
 }
 
 function getAdminIdList(env) {
@@ -108,21 +118,30 @@ function isUserAllowedByAllowlist(user, env) {
   return allowed.includes(uid) || admins.includes(uid);
 }
 
-function getCorsHeaders(request, env) {
-  const origin = request.headers.get('Origin') || '';
-  const allowed = parseAllowedOrigins(env);
-  const matched = allowed.includes(origin) ? origin : allowed[0];
-  return {
-    'Access-Control-Allow-Origin': matched,
-    'Access-Control-Allow-Credentials': 'true',
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-LaTeXNC-CSRF, Accept',
+function getSecurityHeaders(request, env) {
+  const headers = {
     'Vary': 'Origin',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
     'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   };
+  // Same-origin production traffic needs NO cross-origin CORS headers.
+  // Only emit narrow CORS headers if an explicit dev origin (different from request URL origin) is allowlisted.
+  const origin = request.headers.get('Origin') || '';
+  if (origin) {
+    let reqOrigin = '';
+    try { reqOrigin = new URL(request.url).origin; } catch (_) {}
+    const allowed = parseAllowedOrigins(env);
+    if (origin !== reqOrigin && allowed.includes(origin)) {
+      headers['Access-Control-Allow-Origin'] = origin;
+      headers['Access-Control-Allow-Credentials'] = 'true';
+      headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
+      headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-LaTeXNC-CSRF, Accept';
+    }
+  }
+  return headers;
 }
 
 function isOriginAllowed(request, env) {
@@ -135,7 +154,7 @@ function jsonResp(data, status, request, env, extraHeaders = {}, setCookies = []
   const h = new Headers({
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    ...getCorsHeaders(request, env),
+    ...getSecurityHeaders(request, env),
     ...extraHeaders,
   });
   for (const c of setCookies) h.append('Set-Cookie', c);
@@ -506,8 +525,8 @@ async function issueSessionCookies(token, user, env, existingSid = '') {
   const sealed = await sealSession({ sid, token, login: user.login, id: user.id, exp }, env);
   const csrfToken = randomHex(16);
   const setCookies = [
-    `${SESSION_COOKIE}=${encodeURIComponent(sealed)}; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=${SESSION_TTL_SEC}`,
-    `${CSRF_COOKIE}=${encodeURIComponent(csrfToken)}; Secure; SameSite=None; Path=/; Max-Age=${SESSION_TTL_SEC}`,
+    `${SESSION_COOKIE}=${encodeURIComponent(sealed)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_SEC}`,
+    `${CSRF_COOKIE}=${encodeURIComponent(csrfToken)}; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_SEC}`,
   ];
   return { sid, exp, csrfToken, setCookies };
 }
@@ -517,14 +536,22 @@ export async function handleRequest(request, env) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
 
   if (request.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: getCorsHeaders(request, env) });
+    if (!isOriginAllowed(request, env)) {
+      return jsonResp({ error: 'ORIGIN_NOT_ALLOWED' }, 403, request, env);
+    }
+    return new Response(null, { status: 204, headers: getSecurityHeaders(request, env) });
   }
 
   if (!checkRateLimit(`ip:${ip}`, 180, 60_000)) {
     return jsonResp({ error: 'RATE_LIMITED', message: 'Trop de requêtes, réessayez dans un instant.' }, 429, request, env);
   }
 
-  // 1) POST /auth/exchange -> OAuth code exchange (24h sliding HttpOnly cookie, fail-closed if SESSION_SECRET missing)
+  // 0) GET /auth/config -> public non-secret app config (clientId, org, hubRepo)
+  if (url.pathname === '/auth/config' && request.method === 'GET') {
+    return jsonResp({ ok: true, ...getPublicConfig(env) }, 200, request, env);
+  }
+
+  // 1) POST /auth/exchange -> OAuth code exchange (24h sliding HttpOnly SameSite=Strict cookie, fail-closed if SESSION_SECRET missing)
   if (url.pathname === '/auth/exchange' && request.method === 'POST') {
     if (!isOriginAllowed(request, env)) return jsonResp({ error: 'ORIGIN_NOT_ALLOWED' }, 403, request, env);
     if (!hasValidSessionSecret(env)) return jsonResp({ error: 'SERVER_MISCONFIGURED', message: 'SESSION_SECRET manquant.' }, 500, request, env);
@@ -534,10 +561,22 @@ export async function handleRequest(request, env) {
     const code = String(body.code || '').trim();
     if (!code) return jsonResp({ error: 'MISSING_CODE' }, 400, request, env);
 
+    const exchangePayload = {
+      client_id: env.GITHUB_CLIENT_ID,
+      client_secret: env.GITHUB_CLIENT_SECRET,
+      code,
+    };
+    if (typeof body.redirect_uri === 'string') {
+      const allowed = parseAllowedOrigins(env);
+      if (allowed.some((o) => body.redirect_uri === `${o}/` || body.redirect_uri === o)) {
+        exchangePayload.redirect_uri = body.redirect_uri;
+      }
+    }
+
     const ghRes = await fetch('https://github.com/login/oauth/access_token', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code }),
+      body: JSON.stringify(exchangePayload),
     });
     const tokJson = await ghRes.json().catch(() => ({}));
     if (!tokJson.access_token) {
@@ -598,10 +637,11 @@ export async function handleRequest(request, env) {
     }, 200, request, env, {}, setCookies);
   }
 
-  // 1c) GET /auth/me -> restore & slide 24h HttpOnly cookie session
+  // 1c) GET /auth/me -> restore & slide 24h HttpOnly cookie session (+ public config)
   if (url.pathname === '/auth/me' && request.method === 'GET') {
+    const config = getPublicConfig(env);
     const auth = await getAuthContext(request, env);
-    if (!auth) return jsonResp({ authenticated: false }, 200, request, env);
+    if (!auth) return jsonResp({ authenticated: false, config }, 200, request, env);
     const banSt = await checkBanStatusServerSide(auth.user.login, auth.isSiteAdmin, auth.token, env);
     if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
 
@@ -619,11 +659,13 @@ export async function handleRequest(request, env) {
       isSiteAdmin: auth.isSiteAdmin,
       adminIds: getAdminIdList(env),
       csrfToken,
+      config,
     }, 200, request, env, {}, setCookies);
   }
 
-  // 2) POST /auth/logout -> revoke sid server-side + clear HttpOnly cookies
+  // 2) POST /auth/logout -> revoke sid server-side + clear HttpOnly SameSite=Strict cookies
   if (url.pathname === '/auth/logout' && request.method === 'POST') {
+    if (!isOriginAllowed(request, env)) return jsonResp({ error: 'ORIGIN_NOT_ALLOWED' }, 403, request, env);
     const cookies = parseCookies(request);
     if (cookies[SESSION_COOKIE]) {
       const sess = await unsealSession(cookies[SESSION_COOKIE], env);
@@ -633,8 +675,8 @@ export async function handleRequest(request, env) {
       }
     }
     const setCookies = [
-      `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`,
-      `${CSRF_COOKIE}=; Secure; SameSite=None; Path=/; Max-Age=0`,
+      `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`,
+      `${CSRF_COOKIE}=; Secure; SameSite=Strict; Path=/; Max-Age=0`,
     ];
     return jsonResp({ ok: true }, 200, request, env, {}, setCookies);
   }
@@ -823,13 +865,13 @@ export async function handleRequest(request, env) {
       body: reqBody,
     });
     const outBody = await ghRes.arrayBuffer();
-    const respHeaders = new Headers(getCorsHeaders(request, env));
+    const respHeaders = new Headers(getSecurityHeaders(request, env));
     respHeaders.set('Content-Type', ghRes.headers.get('Content-Type') || 'application/json');
     if (ghRes.headers.get('Link')) respHeaders.set('Link', ghRes.headers.get('Link'));
     return new Response(outBody, { status: ghRes.status, headers: respHeaders });
   }
 
-  // 5) POST /compile -> Authenticated + CSRF-protected CORS proxy to texlive.net
+  // 5) POST /compile -> Authenticated + CSRF-protected same-origin proxy to texlive.net
   if (url.pathname === '/compile' && request.method === 'POST') {
     const auth = await getAuthContext(request, env);
     if (!auth) return jsonResp({ error: 'UNAUTHENTICATED' }, 401, request, env);
@@ -845,7 +887,7 @@ export async function handleRequest(request, env) {
       headers: { 'Content-Type': request.headers.get('Content-Type') || 'multipart/form-data' },
       body: request.body,
     });
-    const hdrs = new Headers(getCorsHeaders(request, env));
+    const hdrs = new Headers(getSecurityHeaders(request, env));
     hdrs.set('Content-Type', up.headers.get('Content-Type') || 'application/pdf');
     return new Response(up.body, { status: up.status, headers: hdrs });
   }
@@ -947,6 +989,14 @@ export async function handleRequest(request, env) {
     }
 
     return jsonResp({ valid: true, cert }, 200, request, env);
+  }
+
+  // Static Assets fallback (for non-API routes if ever routed to the Worker)
+  if (
+    env && env.ASSETS && typeof env.ASSETS.fetch === 'function' &&
+    !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/auth/') && url.pathname !== '/compile'
+  ) {
+    return env.ASSETS.fetch(request);
   }
 
   return jsonResp({ error: 'NOT_FOUND' }, 404, request, env);

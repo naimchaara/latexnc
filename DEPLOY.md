@@ -1,0 +1,132 @@
+# Guide de déploiement — LaTeXNC V5 (Phase 1 : Migration Same-Origin)
+
+Ce guide contient toutes les étapes manuelles à exécuter par le mainteneur pour déployer la **Phase 1 (Same-Origin sur Cloudflare Workers Static Assets)**. L'agent ne déploie rien en production et ne génère aucun secret.
+
+---
+
+## 1. Documentation officielle Cloudflare vérifiée (étape 1.1)
+
+Configuration vérifiée directement sur la documentation officielle Cloudflare :
+- **Workers Static Assets (configuration `[assets]`)** : `https://developers.cloudflare.com/workers/static-assets/`
+- **Routage `run_worker_first` (tableaux de motifs)** : `https://developers.cloudflare.com/workers/static-assets/routing/worker-script/` — requiert **Wrangler `>= 4.20.0`** (jusqu'à 100 motifs avec `*` et `!`).
+- **En-têtes statiques (`public/_headers`)** : `https://developers.cloudflare.com/workers/static-assets/headers/` — les règles `_headers` s'appliquent aux fichiers statiques servis directement par Cloudflare (les routes `/api/*`, `/auth/*`, `/compile` invoquant le Worker appliquent leurs en-têtes de sécurité directement dans `worker/src/index.js`).
+- **Limites du plan gratuit (Workers Free)** :
+  - Requêtes et bande passante des fichiers statiques : **gratuites et illimitées** (0 invocation Worker lorsque le fichier statique est servi directement).
+  - Jusqu'à **20 000 fichiers**, **25 MiB max par fichier**.
+  - Invocations Worker (`/api/*`, `/auth/*`, `/compile`) : **100 000 requêtes/jour**, **10 ms CPU/invocation**.
+
+---
+
+## 2. Prérequis et secrets Cloudflare
+
+1. Vérifier la version de Wrangler (doit être **`>= 4.20.0`**) :
+   ```bash
+   npx wrangler --version
+   ```
+   Si inférieure à `4.20.0` :
+   ```bash
+   npm install -D wrangler@latest
+   ```
+
+2. Vérifier que les **4 secrets obligatoires** sont bien configurés sur le Worker `latexnc-authf4e` (aucune valeur n'est stockée dans le dépôt) :
+   ```bash
+   cd worker
+   npx wrangler secret list
+   ```
+   Doivent apparaître :
+   - `GITHUB_CLIENT_ID`
+   - `GITHUB_CLIENT_SECRET`
+   - `SESSION_SECRET` (chaîne aléatoire ≥ 32 caractères)
+   - `ADMIN_GITHUB_ID` (identifiant numérique GitHub de l'administrateur, ex. via `https://api.github.com/users/<login>`)
+
+   Si l'un manque :
+   ```bash
+   npx wrangler secret put GITHUB_CLIENT_ID
+   npx wrangler secret put GITHUB_CLIENT_SECRET
+   npx wrangler secret put SESSION_SECRET
+   npx wrangler secret put ADMIN_GITHUB_ID
+   ```
+
+3. *(Optionnel en Phase 1, requis en Phase 2)* Namespace KV `REVOKED_SESSIONS` pour la révocation distribuée des sessions :
+   ```bash
+   npx wrangler kv namespace create REVOKED_SESSIONS
+   ```
+   Puis décommenter `[[kv_namespaces]]` dans `worker/wrangler.toml` avec l'ID retourné.
+
+---
+
+## 3. Mettre à jour l'OAuth App GitHub (OBLIGATOIRE avant test de connexion)
+
+Dans **GitHub → Settings → Developer settings → OAuth Apps → votre app LaTeXNC** :
+- **Homepage URL** :
+  ```
+  https://latexnc-authf4e.naim-chaara.workers.dev/
+  ```
+- **Authorization callback URL** :
+  ```
+  https://latexnc-authf4e.naim-chaara.workers.dev/
+  ```
+Enregistrez (`Update application`).
+
+---
+
+## 4. Déployer le Worker + Static Assets
+
+```bash
+cd worker
+npx wrangler deploy
+```
+
+Wrangler publie automatiquement :
+- Le script Worker (`worker/src/index.js`) pour `/api/*`, `/auth/*`, `/compile`.
+- Les assets statiques (`worker/public/index.html`, `worker/public/tokens.css`, `worker/public/_headers`) servis gratuitement depuis le réseau Cloudflare sans invoquer le Worker.
+- La variable `[vars]` `ALLOWED_ORIGINS = "https://latexnc-authf4e.naim-chaara.workers.dev"`.
+
+---
+
+## 5. Mettre à jour la page de redirection GitHub Pages (`naim-latexnc.github.io/latexnc-hub/`)
+
+Publier le fichier léger `web/redirect.html` en tant que `index.html` dans le dépôt `naim-latexnc/latexnc-hub` (soit via le bouton de publication du plugin Antigravity qui utilise désormais `server/collab.cjs` → `web/redirect.html`, soit manuellement via Git).
+
+**Ce que cela change sur la sécurité :**
+- Le dépôt public `naim-latexnc/latexnc-hub` ne contient plus le code de l'application web, uniquement une redirection légère (< 1,2 Ko).
+- Écrire dans le dépôt `latexnc-hub` (ou compromettre GitHub Pages) ne permet **plus** de modifier l'application LaTeXNC servie aux utilisateurs.
+
+---
+
+## 6. Optionnel : renommer le Worker plus tard
+
+Le nom du Worker est volontairement conservé (`latexnc-authf4e`) pour préserver vos secrets et votre URL existante.
+Si vous souhaitez un nom plus propre (ex. `latexnc`) ultérieurement :
+1. Changez `name = "latexnc"` dans `worker/wrangler.toml` et `ALLOWED_ORIGINS = "https://latexnc.<sous-domaine>.workers.dev"`.
+2. Recréez les 4 secrets (`wrangler secret put ...`) sur le nouveau Worker (les secrets ne se transfèrent pas automatiquement).
+3. Mettez à jour **Authorization callback URL** sur GitHub et l'URL cible dans `web/redirect.html`.
+
+---
+
+## 7. Plan de retour arrière (Rollback)
+
+En cas d'anomalie après déploiement :
+1. Revenir à la version précédente du Worker en une commande :
+   ```bash
+   cd worker
+   npx wrangler deployments list
+   npx wrangler rollback
+   ```
+2. Si nécessaire, remettre `Authorization callback URL` sur `https://naim-latexnc.github.io/latexnc-hub/` dans GitHub OAuth Apps et restaurer l'ancien `index.html` sur `naim-latexnc/latexnc-hub`.
+
+---
+
+## 8. Checklist de vérification manuelle (Tests réels navigateur)
+
+À exécuter après déploiement sur `https://latexnc-authf4e.naim-chaara.workers.dev/` :
+
+- [ ] **Chrome (normal)** : connexion GitHub 1 clic → rechargement `F5` → session conservée (`GET /auth/me` renvoie `authenticated: true`), aucun `UNAUTHENTICATED`.
+- [ ] **Chrome (Navigation privée / Incognito)** : connexion → `F5` → session conservée.
+- [ ] **Firefox (Protection renforcée contre le pistage : Stricte)** : connexion → `F5` → session conservée.
+- [ ] **Safari (macOS / iPhone iOS)** : connexion → `F5` → session conservée (plus de blocage ITP car le cookie `__Host-lnc_sess` est désormais *first-party* same-origin).
+- [ ] **Brave (Boucliers activés)** : connexion → `F5` → session conservée.
+- [ ] **Vérification des en-têtes HTTP (`DevTools → Network → /`)** : présence de `Content-Security-Policy` (avec `frame-ancestors 'none'`), `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cache-Control: public, max-age=0, must-revalidate`.
+- [ ] **Vérification du cookie (`DevTools → Application → Cookies`)** : `__Host-lnc_sess` présent avec `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, sans attribut `Domain`.
+- [ ] **Vérification de la redirection** : ouvrir `https://naim-latexnc.github.io/latexnc-hub/` → redirige immédiatement vers `https://latexnc-authf4e.naim-chaara.workers.dev/`.
+- [ ] **Déconnexion** : cliquer sur `Déconnexion` → `F5` → retour à l'écran de connexion (cookie effacé et `sid` révoqué).

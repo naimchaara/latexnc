@@ -3,21 +3,22 @@
 ## 1. Flux de données et frontières de confiance
 
 ```
-Navigateur (GitHub Pages : https://naim-latexnc.github.io/latexnc-hub/)
-  ├──► Cloudflare Worker (latexnc-authf4e.naim-chaara.workers.dev)
-  │      ├── POST /auth/exchange   -> Échange OAuth GitHub + Cookie HttpOnly/Secure/SameSite=None (AES-256-GCM)
-  │      ├── POST /auth/logout     -> Révocation cookie session
-  │      ├── DELETE /api/projects/:owner/:repo
-  │      │     1. Vérifie session / identité réelle via GitHub GET /user
-  │      │     2. Vérifie Origin + CSRF double-submit (X-LaTeXNC-CSRF)
-  │      │     3. Vérifie ban list côté serveur (cache 60s)
-  │      │     4. Vérifie propriété réelle repo.owner.login === caller.login
-  │      │     5. Journalise en JSON structuré (auditLog) et exécute DELETE
-  │      ├── /api/gh/*             -> Proxy GitHub API (bloque DELETE /repos/:owner/:repo + applique bans)
-  │      └── POST /compile         -> Proxy CORS rapide vers texlive.net (mobile + PC)
+Navigateur (Same-Origin : https://latexnc-authf4e.naim-chaara.workers.dev/)
+  ├──► Cloudflare Workers Static Assets (worker/public/ + _headers, 0 invocation Worker)
+  │      ├── /index.html, /tokens.css (CSP avec frame-ancestors 'none', HSTS, nosniff, no-referrer)
+  │      └── Note : naim-latexnc.github.io/latexnc-hub/ ne sert plus qu'une redirection légère (web/redirect.html)
+  ├──► Cloudflare Worker (run_worker_first = ["/api/*", "/auth/*", "/compile"])
+  │      ├── GET  /auth/config     -> Configuration publique non secrète (clientId, org, hubRepo)
+  │      ├── POST /auth/exchange   -> Échange OAuth GitHub + Cookie __Host-lnc_sess (HttpOnly; Secure; SameSite=Strict; Path=/)
+  │      ├── POST /auth/pat        -> Scellement PAT dans le même cookie HttpOnly SameSite=Strict
+  │      ├── GET  /auth/me         -> Restauration + renouvellement glissant 24h (+ config publique)
+  │      ├── POST /auth/logout     -> Révocation serveur du sid + effacement cookie SameSite=Strict
+  │      ├── /api/projects*        -> Liste, création forcée private:true, renommage/archivage whitelisté, suppression propriétaire
+  │      ├── /api/gh/*             -> Proxy GitHub API en liste blanche stricte + garde de modération JSON
+  │      ├── /api/rt/ticket|verify -> Certificats HMAC 7 min liés aux clés ECDSA P-256 non extractibles
+  │      └── POST /compile         -> Proxy authentifié vers texlive.net (mobile + PC)
   │
-  ├──► GitHub REST API (dépôts privés personnels & partagés)
-  ├──► Broker MQTT WSS (broker.emqx.io:8084) — payloads AES-256-GCM + AAD + anti-rejeu
+  ├──► Broker MQTT WSS (broker.emqx.io:8084) — payloads AES-256-GCM + AAD + ECDSA P-256 + anti-rejeu persistant
   └──► Compilateur rapide HTTPS (latex.ytotech.com / texlive.net) -> rendu PDF.js <canvas>
 ```
 

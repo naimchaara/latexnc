@@ -4,13 +4,18 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="referrer" content="no-referrer" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://translate.google.com https://translate.googleapis.com https://translate-pa.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://translate.googleapis.com https://www.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.github.com https://latex.ytotech.com https://texlive.net https://latexnc-authf4e.naim-chaara.workers.dev wss://broker.emqx.io:8084 https://translate.googleapis.com; frame-src 'self' blob: https://texlive.net https://translate.google.com; worker-src 'self' blob: https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self';" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://translate.google.com https://translate.googleapis.com https://translate-pa.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://translate.googleapis.com https://www.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.github.com https://latex.ytotech.com https://texlive.net wss://broker.emqx.io:8084 https://translate.googleapis.com; frame-src 'self' blob: https://texlive.net https://translate.google.com; worker-src 'self' blob: https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self';" />
 <title>LaTeXNC Web — Espace de collaboration privé</title>
+<link rel="stylesheet" href="/tokens.css" />
 <style>
-  /* __LATEXNC_TOKENS_CSS__ */
-
-  /* LaTeXNC Web Brand Accent Override (#2B7DE9 Blue) */
-  :root, [data-theme="dark"] {
+  /* LaTeXNC Web Brand Accent Override (#2B7DE9 Blue — Dark, Light & System Light) */
+  :root, html[data-theme="dark"] {
+    --brand-green: #2B7DE9;
+    --brand-green-hover: #216BD0;
+    --brand-green-active: #1A5BB8;
+    --brand-green-tint-dark: rgba(43, 125, 233, 0.16);
+    --brand-green-border-dark: rgba(43, 125, 233, 0.45);
+    --divider-hover: #2B7DE9;
     --ol-green: #2B7DE9;
     --ol-green-hover: #216BD0;
     --ol-green-active: #1A5BB8;
@@ -24,7 +29,13 @@
     --tree-drop-border: #2B7DE9;
     --ed-synctex-jump: rgba(43, 125, 233, 0.24);
   }
-  [data-theme="light"] {
+  html[data-theme="light"] {
+    --brand-green: #2B7DE9;
+    --brand-green-hover: #216BD0;
+    --brand-green-active: #1A5BB8;
+    --brand-green-tint-light: rgba(43, 125, 233, 0.11);
+    --divider-hover: #2B7DE9;
+    --accent: #2B7DE9;
     --ol-green: #2B7DE9;
     --ol-green-hover: #216BD0;
     --ol-green-active: #1A5BB8;
@@ -38,6 +49,34 @@
     --tree-drop-border: #2B7DE9;
     --ed-synctex-jump: rgba(43, 125, 233, 0.20);
   }
+  @media (prefers-color-scheme: light) {
+    html:not([data-theme="dark"]):not([data-theme="light"]) {
+      --brand-green: #2B7DE9;
+      --brand-green-hover: #216BD0;
+      --brand-green-active: #1A5BB8;
+      --brand-green-tint-light: rgba(43, 125, 233, 0.11);
+      --divider-hover: #2B7DE9;
+      --accent: #2B7DE9;
+      --ol-green: #2B7DE9;
+      --ol-green-hover: #216BD0;
+      --ol-green-active: #1A5BB8;
+      --ol-green-soft: rgba(43, 125, 233, 0.11);
+      --ol-green-border: rgba(43, 125, 233, 0.38);
+      --ol-green-text: #1E63C6;
+      --shadow-focus: 0 0 0 2px rgba(43, 125, 233, 0.28);
+      --tree-selected-bg: rgba(43, 125, 233, 0.13);
+      --tree-selected-text: #1A5BB8;
+      --tree-drop-bg: rgba(43, 125, 233, 0.10);
+      --tree-drop-border: #2B7DE9;
+      --ed-synctex-jump: rgba(43, 125, 233, 0.20);
+    }
+  }
+  .brand-mark {
+    display: inline-flex; align-items: center; gap: 6px;
+    flex-shrink: 0; color: var(--text-1); user-select: none;
+    padding: 0 2px;
+  }
+  .brand-mark svg { display: block; }
   input[type="checkbox"] { accent-color: #2B7DE9; }
 
   * { box-sizing: border-box; }
@@ -909,8 +948,15 @@
     <button class="btn" id="btn-land-theme" title="Changer de thème (Clair / Sombre)">☀ Thème</button>
   </div>
   <div class="landing-card">
-    <div style="display:flex;align-items:center;gap:12px;">
-      <span class="logo" style="width:44px;height:44px;font-size:18px;">NC</span>
+    <div style="display:flex;align-items:center;gap:14px;">
+      <span class="brand-mark notranslate" translate="no" aria-label="LaTeXNC">
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <path d="M5 7v22h11" stroke="currentColor" stroke-width="2.1" stroke-linecap="square"/>
+          <path d="M12 24V11l9.5 13V11" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M31 14.2a6.4 6.4 0 1 0 0 7.6" stroke="var(--ol-green)" stroke-width="2.1" stroke-linecap="round"/>
+          <line x1="9" y1="7" x2="17" y2="7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/>
+        </svg>
+      </span>
       <div>
         <h1 style="margin:0;font-size:20px;">LaTeXNC Web — Éditeur LaTeX collaboratif</h1>
         <div style="color:var(--text-2);font-size:13px;">Hub <strong id="land-org">...</strong> · Espace privé personnel &amp; collaboration en équipe</div>
@@ -955,8 +1001,14 @@
 <!-- 2. MAIN WEB APPLICATION (AFTER GITHUB LOGIN) -->
 <div id="app-view">
   <div class="topbar">
-    <span class="logo">NC</span>
-    <strong>LaTeXNC</strong>
+    <span class="brand-mark notranslate" translate="no" aria-label="LaTeXNC" title="LaTeXNC">
+      <svg width="30" height="24" viewBox="0 0 36 28" fill="none" aria-hidden="true">
+        <path d="M3.5 4v20h9.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="square"/>
+        <path d="M10.5 20.5V8l9 12.5V8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M32 10.6a6.2 6.2 0 1 0 0 7.2" stroke="var(--ol-green)" stroke-width="2.1" stroke-linecap="round"/>
+        <line x1="7.5" y1="4" x2="15" y2="4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/>
+      </svg>
+    </span>
     <div class="tabs">
       <button class="tab active" data-tab="projects"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Mes projets</button>
       <button class="tab" data-tab="editor" id="tab-btn-editor" style="display:none !important;">Éditeur</button>
@@ -1166,12 +1218,8 @@
           <div class="ed-set-row">
             <span>Couleurs du code</span>
             <select id="ed-theme-sel" title="Thème de l'éditeur de code (indépendant du thème global)">
-              <option value="light">Overleaf Blanc</option>
-              <option value="dark">Overleaf Sombre</option>
-              <option value="monokai">Monokai</option>
-              <option value="solarized">Solarized</option>
-              <option value="nord">Nord</option>
-              <option value="dracula">Dracula</option>
+              <option value="light">Clair</option>
+              <option value="dark">Sombre</option>
             </select>
           </div>
           <div class="ed-set-row">
@@ -1454,26 +1502,24 @@
 (() => {
   'use strict';
 
-  // Auto-detect organization from placeholder or *.github.io hostname
+  // Same-origin configuration (Worker Static Assets serves the app & /auth/* + /api/* on one origin)
   const INJECTED_ORG = '__LATEXNC_ORG__';
   const INJECTED_HUB = '__LATEXNC_HUB__';
   const INJECTED_CLIENT_ID = '__LATEXNC_CLIENT_ID__';
-  const INJECTED_OAUTH_PROXY = '__LATEXNC_OAUTH_PROXY__';
-  const OAUTH_CLIENT_ID = INJECTED_CLIENT_ID.startsWith('__LATEXNC_') ? '' : INJECTED_CLIENT_ID;
-  const OAUTH_PROXY = INJECTED_OAUTH_PROXY.startsWith('__LATEXNC_') ? '' : INJECTED_OAUTH_PROXY;
+  let oauthClientId = INJECTED_CLIENT_ID.startsWith('__LATEXNC_') ? '' : INJECTED_CLIENT_ID;
+  const SAME_ORIGIN_API = true;
 
   function detectOrg() {
     if (INJECTED_ORG && !INJECTED_ORG.startsWith('__LATEXNC_')) return INJECTED_ORG;
     const saved = localStorage.getItem('latexnc_org');
     if (saved) return saved;
     const m = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
-    return m ? m[1] : '';
+    return m ? m[1] : 'naim-latexnc';
   }
 
   function detectHubRepo() {
     if (INJECTED_HUB && !INJECTED_HUB.startsWith('__LATEXNC_')) return INJECTED_HUB;
-    const seg = location.pathname.split('/').filter(Boolean)[0];
-    return seg || 'latexnc-hub';
+    return 'latexnc-hub';
   }
 
   // Purge any legacy token from localStorage (all sessions now use HttpOnly Worker cookies)
@@ -1548,9 +1594,9 @@
   async function gh(path, { method = 'GET', body, okStatuses = [] } = {}) {
     const isAbsGh = /^https:\/\/api\.github\.com(\/.*)$/i.exec(path);
     const relPath = isAbsGh ? isAbsGh[1] : path;
-    const useProxy = Boolean(state.useWorkerSession && typeof OAUTH_PROXY !== 'undefined' && OAUTH_PROXY && relPath.startsWith('/'));
+    const useProxy = Boolean(state.useWorkerSession && SAME_ORIGIN_API && relPath.startsWith('/'));
     const url = useProxy
-      ? `${OAUTH_PROXY.replace(/\/+$/, '')}/api/gh${relPath}`
+      ? `/api/gh${relPath}`
       : (/^https?:\/\//i.test(path) ? path : `https://api.github.com${path}`);
     const headers = {
       Accept: 'application/vnd.github+json',
@@ -1565,7 +1611,7 @@
     const res = await fetch(url, {
       method,
       headers,
-      credentials: useProxy ? 'include' : 'same-origin',
+      credentials: 'same-origin',
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     const text = await res.text();
@@ -1578,15 +1624,14 @@
   }
 
   async function workerApi(path, { method = 'GET', body } = {}) {
-    if (!OAUTH_PROXY) throw new Error('Passerelle Worker non configurée.');
     const headers = { Accept: 'application/json' };
     if (state.csrfToken && !['GET', 'HEAD'].includes(method.toUpperCase())) {
       headers['X-LaTeXNC-CSRF'] = state.csrfToken;
     }
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const res = await fetch(`${OAUTH_PROXY.replace(/\/+$/, '')}${path}`, {
+    const res = await fetch(path, {
       method,
-      credentials: 'include',
+      credentials: 'same-origin',
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
@@ -1755,13 +1800,12 @@
     const clean = String(token || '').trim();
     if (!clean) throw new Error('Collez votre clé d’accès GitHub (commence par ghp_...).');
     if (!state.org) throw new Error('Indiquez le nom du hub GitHub.');
-    if (!OAUTH_PROXY) throw new Error('Passerelle de sécurité (Worker) requise pour la connexion.');
     if ($('banned-box')) $('banned-box').style.display = 'none';
 
-    // Seal manual PAT inside the Worker's HttpOnly AES-256-GCM cookie (zero localStorage, zero Worker bypass!)
-    const res = await fetch(`${OAUTH_PROXY.replace(/\/+$/, '')}/auth/pat`, {
+    // Seal manual PAT inside the Worker's same-origin HttpOnly AES-256-GCM cookie (zero localStorage!)
+    const res = await fetch('/auth/pat', {
       method: 'POST',
-      credentials: 'include',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: clean }),
     });
@@ -1783,9 +1827,8 @@
   $('btn-logout').onclick = () => {
     rtBroadcast({ type: 'leave' });
     disconnectRealtime();
-    if (OAUTH_PROXY) {
-      fetch(`${OAUTH_PROXY.replace(/\/+$/, '')}/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => {});
-    }
+    const outHdrs = state.csrfToken ? { 'X-LaTeXNC-CSRF': state.csrfToken } : {};
+    fetch('/auth/logout', { method: 'POST', credentials: 'same-origin', headers: outHdrs }).catch(() => {});
     localStorage.removeItem('latexnc_token');
     state.token = ''; state.useWorkerSession = false; state.csrfToken = ''; state.user = null; state.activeRepo = null;
     clearTimeout(state.pdfPollTimer);
@@ -1817,7 +1860,7 @@
     try {
       // Fetch repos & pending invitations via dedicated Worker endpoint (strict /api/gh/* whitelist blocks /user/*)
       let all = [], invs = [];
-      if (state.useWorkerSession && OAUTH_PROXY) {
+      if (state.useWorkerSession) {
         const pr = await workerApi('/api/projects');
         all = (pr.json && pr.json.repos) || [];
         invs = (pr.json && pr.json.invitations) || [];
@@ -1836,7 +1879,7 @@
       });
       if (toAccept.length) {
         Promise.all(toAccept.map((inv) => (
-          state.useWorkerSession && OAUTH_PROXY
+          state.useWorkerSession
             ? workerApi(`/api/projects/invitations/${inv.id}`, { method: 'PATCH' }).catch(() => {})
             : gh(`/user/repository_invitations/${inv.id}`, { method: 'PATCH', okStatuses: [204, 404] }).catch(() => {})
         ))).then(() => loadRepos()).catch(() => {});
@@ -2015,7 +2058,6 @@
       <div class="proj-title-link" title="${esc(label)}">
         <span class="notranslate" translate="no" style="overflow:hidden;text-overflow:ellipsis;">${esc(label)}</span>
         ${r.isOwner && r.collabCount === 0 ? `<span class="pill pill-priv" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Privé</span>` : ''}
-        ${r.isOwner && r.collabCount > 0 ? `<span class="pill pill-owner" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Partagé · ${r.collabCount}</span>` : ''}
         ${!r.isOwner ? `<span class="pill ${r.canWrite ? 'pill-write' : 'pill-read'}" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>${r.canWrite ? 'Partagé · Édition' : 'Partagé · Lecture'}</span>` : ''}
       </div>
       <div class="proj-owner-cell notranslate" translate="no">${esc(ownerTxt)}</div>
@@ -2052,7 +2094,7 @@
     return row;
   }
 
-  let projFilterMode = 'all'; // 'all' | 'private' | 'owned_shared' | 'shared_with_me'
+  let projFilterMode = 'all'; // 'all' | 'yours' | 'shared_with_you'
 
   function renderProjectsList() {
     const box = $('projects-list');
@@ -2068,17 +2110,15 @@
     }
 
     const cntAll = baseList.length;
-    const cntPriv = baseList.filter((r) => r.isOwner && r.collabCount === 0).length;
-    const cntOwnedSh = baseList.filter((r) => r.isOwner && r.collabCount > 0).length;
-    const cntWithMe = baseList.filter((r) => !r.isOwner).length;
+    const cntYours = baseList.filter((r) => r.isOwner).length;
+    const cntWithYou = baseList.filter((r) => !r.isOwner).length;
 
     const fbar = document.createElement('div');
     fbar.className = 'proj-filter-bar';
     const filters = [
       { id: 'all', ico: '', label: 'Tous', cnt: cntAll },
-      { id: 'private', ico: '<svg class="ui-ico" style="width:12px;height:12px;" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>', label: 'Privés', cnt: cntPriv },
-      { id: 'owned_shared', ico: '<svg class="ui-ico" style="width:12px;height:12px;" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>', label: 'Partagés par moi', cnt: cntOwnedSh },
-      { id: 'shared_with_me', ico: '<svg class="ui-ico" style="width:12px;height:12px;" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>', label: 'Partagés avec moi', cnt: cntWithMe },
+      { id: 'yours', ico: '<svg class="ui-ico" style="width:12px;height:12px;" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>', label: 'Vos projets', cnt: cntYours },
+      { id: 'shared_with_you', ico: '<svg class="ui-ico" style="width:12px;height:12px;" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>', label: 'Partagés avec vous', cnt: cntWithYou },
     ];
     for (const f of filters) {
       const b = document.createElement('button');
@@ -2090,9 +2130,8 @@
     box.appendChild(fbar);
 
     const filtered = baseList.filter((r) => {
-      if (projFilterMode === 'private') return r.isOwner && r.collabCount === 0;
-      if (projFilterMode === 'owned_shared') return r.isOwner && r.collabCount > 0;
-      if (projFilterMode === 'shared_with_me') return !r.isOwner;
+      if (projFilterMode === 'yours') return r.isOwner;
+      if (projFilterMode === 'shared_with_you') return !r.isOwner;
       return true;
     });
 
@@ -2172,7 +2211,7 @@
       toast('Renommage du projet...');
       let actualRepo = r.repo;
       const patchProject = (body) => (
-        state.useWorkerSession && OAUTH_PROXY
+        state.useWorkerSession
           ? workerApi(`/api/projects/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.repo)}`, { method: 'PATCH', body })
           : gh(repoApi(r), { method: 'PATCH', body })
       );
@@ -2227,15 +2266,12 @@
         if (!callerL || ownerL !== callerL) {
           throw new Error('Seul le propriétaire légitime du dépôt peut supprimer ce projet.');
         }
-        if (!OAUTH_PROXY) {
-          throw new Error('Service de suppression sécurisé (Worker) non configuré.');
-        }
         const delHeaders = { Accept: 'application/json' };
         if (state.csrfToken) delHeaders['X-LaTeXNC-CSRF'] = state.csrfToken;
         if (!state.useWorkerSession && state.token) delHeaders.Authorization = `Bearer ${state.token}`;
-        const wRes = await fetch(`${OAUTH_PROXY.replace(/\/+$/, '')}/api/projects/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.repo)}`, {
+        const wRes = await fetch(`/api/projects/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.repo)}`, {
           method: 'DELETE',
-          credentials: 'include',
+          credentials: 'same-origin',
           headers: delHeaders,
         });
         if (!wRes.ok) {
@@ -2266,11 +2302,11 @@
     }
     if (permFailed.length) {
       const elevState = rtRandomHex(16);
-      if (OAUTH_CLIENT_ID && OAUTH_PROXY) {
+      if (oauthClientId) {
         try { sessionStorage.setItem('latexnc_oauth_state', elevState); } catch (_) {}
       }
-      const oauthUrl = (OAUTH_CLIENT_ID && OAUTH_PROXY)
-        ? `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(OAUTH_CLIENT_ID)}&redirect_uri=${encodeURIComponent(location.origin + location.pathname)}&scope=repo%20delete_repo%20read:org%20workflow&state=${encodeURIComponent(elevState)}`
+      const oauthUrl = oauthClientId
+        ? `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(oauthClientId)}&redirect_uri=${encodeURIComponent(location.origin + '/')}&scope=repo%20delete_repo%20read:org%20workflow&state=${encodeURIComponent(elevState)}`
         : 'https://github.com/settings/tokens/new?scopes=repo,delete_repo,read:org,workflow&description=LaTeXNC+Web';
       $('del-proj-body').innerHTML = `
         <div style="font-size:13px;line-height:1.5;">
@@ -2282,7 +2318,7 @@
           </ol>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-          <a class="btn btn-ol" href="${oauthUrl}" ${OAUTH_CLIENT_ID && OAUTH_PROXY ? '' : 'target="_blank" rel="noopener"'}>🔑 Autoriser la suppression sur GitHub</a>
+          <a class="btn btn-ol" href="${oauthUrl}" ${oauthClientId ? '' : 'target="_blank" rel="noopener"'}>🔑 Autoriser la suppression sur GitHub</a>
           <button class="btn btn-danger" id="btn-dp-archive">📦 Retirer &amp; archiver maintenant</button>
         </div>
       `;
@@ -2294,7 +2330,7 @@
         for (const item of permFailed) {
           try {
             await gh(`${repoApi(item.r)}/topics`, { method: 'PUT', body: { names: [] } });
-            if (state.useWorkerSession && OAUTH_PROXY) {
+            if (state.useWorkerSession) {
               await workerApi(`/api/projects/${encodeURIComponent(item.r.owner)}/${encodeURIComponent(item.r.repo)}`, { method: 'PATCH', body: { archived: true } });
             } else {
               await gh(repoApi(item.r), { method: 'PATCH', body: { archived: true } });
@@ -2882,7 +2918,7 @@ jobs:
     btn.disabled = true; btn.textContent = 'Création…';
     try {
       toast(`Création de « ${rawName} » (${filesToPush.length} fichier(s))…`);
-      const repoRes = state.useWorkerSession && OAUTH_PROXY
+      const repoRes = state.useWorkerSession
         ? await workerApi('/api/projects', {
             method: 'POST',
             body: { name: slug, private: true, auto_init: true, description: `Projet LaTeXNC : ${rawName}` },
@@ -3118,9 +3154,9 @@ jobs:
     renderRemoteCursors();
   }
 
-  // Independent Editor Theme Switcher (Default: Overleaf Pure White #FFFFFF)
+  // Independent Editor Theme Switcher (Clair / Sombre only)
   function applyEditorTheme(themeName) {
-    const t = themeName || 'light';
+    const t = themeName === 'dark' ? 'dark' : 'light';
     const shell = $('code-shell');
     if (!shell) return;
     shell.className = `code-shell ed-theme-${t}`;
@@ -3616,7 +3652,7 @@ jobs:
   const RT_CERT_NEG_MAX = 200;
 
   async function verifyPeerCertViaWorker(certStr, certSig) {
-    if (!certStr || !certSig || !OAUTH_PROXY) return null;
+    if (!certStr || !certSig) return null;
     if (!rt.verifiedCerts) rt.verifiedCerts = new Map();
     if (!rt.negCerts) rt.negCerts = new Map();
     const now = Date.now();
@@ -3636,9 +3672,9 @@ jobs:
     try {
       const hdrs = { 'Content-Type': 'application/json' };
       if (state.csrfToken) hdrs['X-LaTeXNC-CSRF'] = state.csrfToken;
-      const r = await fetch(`${OAUTH_PROXY.replace(/\/+$/, '')}/api/rt/verify`, {
+      const r = await fetch('/api/rt/verify', {
         method: 'POST',
-        credentials: 'include',
+        credentials: 'same-origin',
         headers: hdrs,
         body: JSON.stringify({ certStr, certSig }),
       });
@@ -3814,15 +3850,15 @@ jobs:
       rt.certSig = '';
 
       // Generate NON-EXTRACTABLE ephemeral ECDSA P-256 keypair (extractable: false) & short-lived (7 min) Worker cert
-      if (OAUTH_PROXY) {
+      {
         const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
         const pubJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
         const fetchCert = async () => {
           const hdrs = { 'Content-Type': 'application/json' };
           if (state.csrfToken) hdrs['X-LaTeXNC-CSRF'] = state.csrfToken;
-          const tRes = await fetch(`${OAUTH_PROXY.replace(/\/+$/, '')}/api/rt/ticket`, {
+          const tRes = await fetch('/api/rt/ticket', {
             method: 'POST',
-            credentials: 'include',
+            credentials: 'same-origin',
             headers: hdrs,
             body: JSON.stringify({ owner, repo: repoName, pubJwk }),
           });
@@ -6625,9 +6661,10 @@ jobs:
   (() => {
     const MATH_ENVS = new Set(['equation','equation*','align','align*','alignat','alignat*','flalign','flalign*','gather','gather*','multline','multline*','eqnarray','eqnarray*','split','math','displaymath']);
     const VERB_ENVS = new Set(['verbatim','verbatim*','lstlisting','minted','comment','Verbatim']);
-    const I18N = (navigator.language || 'fr').toLowerCase().startsWith('en')
+    const getMathI18n = () => (document.documentElement.lang === 'en'
       ? { label: 'Math preview', on: 'enabled', off: 'disabled', tooLong: 'Math too long to preview', err: 'Math syntax error', loading: 'Rendering equation…' }
-      : { label: 'Aperçu math', on: 'activé', off: 'désactivé', tooLong: 'Formule trop longue pour l’aperçu', err: 'Erreur de syntaxe LaTeX', loading: 'Rendu de l’équation…' };
+      : { label: 'Aperçu math', on: 'activé', off: 'désactivé', tooLong: 'Formule trop longue pour l’aperçu', err: 'Erreur de syntaxe LaTeX', loading: 'Rendu de l’équation…' });
+    const I18N = new Proxy({}, { get: (_, k) => getMathI18n()[k] });
 
     const tip = $('math-preview-tip');
     const togBtn = $('btn-math-preview-toggle');
@@ -7030,6 +7067,7 @@ jobs:
     document.documentElement.lang = uiLang === 'en' ? 'en' : 'fr';
     document.querySelectorAll('[data-i18n]').forEach((n) => { if (d[n.dataset.i18n]) n.textContent = d[n.dataset.i18n]; });
     if (typeof renderWebOutline === 'function') renderWebOutline();
+    if (typeof renderProjectsList === 'function' && state.repos && state.repos.length) renderProjectsList();
     if (window.lncSetEn) window.lncSetEn(uiLang === 'en');
   }
   let gtLoaded = false;
@@ -7067,16 +7105,25 @@ jobs:
   applyUiLang();
   if (uiLang === 'gt' && /googtrans=/.test(document.cookie)) loadGoogleTranslate();
 
-  // Boot (supports 1-click OAuth when OAUTH_PROXY is configured, else GitHub Access Key)
+  // Boot (Same-origin Workers Static Assets + /auth/me & /auth/exchange)
   updateLandingLinks();
-  let handlingOAuthCode = false;
-  if (OAUTH_CLIENT_ID && OAUTH_PROXY) {
-    const redirectUri = location.origin + location.pathname;
-    // OAuth Anti-Login-CSRF: generate cryptographically random single-use state before redirect
+  const redirectUri = `${location.origin}/`;
+
+  function applyPublicConfig(cfg) {
+    if (!cfg || typeof cfg !== 'object') return;
+    if (cfg.org) state.org = cfg.org;
+    if (cfg.hubRepo) state.hubRepo = cfg.hubRepo;
+    if (cfg.clientId) oauthClientId = cfg.clientId;
+    updateLandingLinks();
+    setupOAuthButton(oauthClientId);
+  }
+
+  function setupOAuthButton(clientId) {
+    if (!clientId) return;
     const startOAuthWithState = (scopes) => {
       const st = rtRandomHex(16);
       try { sessionStorage.setItem('latexnc_oauth_state', st); } catch (_) {}
-      return `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(OAUTH_CLIENT_ID)}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent(scopes)}&state=${encodeURIComponent(st)}`;
+      return `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent(scopes)}&state=${encodeURIComponent(st)}`;
     };
     $('btn-oauth-login').href = '#';
     $('btn-oauth-login').onclick = (ev) => {
@@ -7085,43 +7132,56 @@ jobs:
     };
     $('oauth-oneclick-box').style.display = 'flex';
     $('key-login-box').style.display = 'none';
-    const params = new URLSearchParams(location.search);
-    const code = params.get('code');
-    const returnedState = params.get('state') || '';
-    if (code) {
-      handlingOAuthCode = true;
-      history.replaceState({}, '', redirectUri);
-      let expectedState = '';
-      try {
-        expectedState = sessionStorage.getItem('latexnc_oauth_state') || '';
-        sessionStorage.removeItem('latexnc_oauth_state');
-      } catch (_) {}
-      if (!returnedState || !expectedState || returnedState !== expectedState) {
-        toast('Connexion OAuth refusée : paramètre state invalide ou expiré (protection anti-CSRF). Veuillez réessayer.', 5500);
-      } else {
-        toast('Connexion GitHub sécurisée en cours...');
-        fetch(`${OAUTH_PROXY.replace(/\/+$/, '')}/auth/exchange`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code, redirect_uri: redirectUri }),
-        })
-          .then((r) => r.json())
-          .then((d) => {
-            if (d && d.ok && d.user) return loginWithWorkerSession(d.user, d.isSiteAdmin, d.csrfToken, d.adminIds);
-            throw new Error((d && (d.message || d.error_description || d.error)) || 'Échec connexion OAuth');
-          })
-          .catch((e) => toast(`Erreur connexion : ${e.message}`, 5000));
-      }
-    }
   }
-  if (!handlingOAuthCode && state.org && OAUTH_PROXY) {
-    fetch(`${OAUTH_PROXY.replace(/\/+$/, '')}/auth/me`, { credentials: 'include' })
+
+  function restoreSameOriginSession() {
+    return fetch('/auth/me', { credentials: 'same-origin' })
       .then((r) => r.json())
       .then((d) => {
+        if (d && d.config) applyPublicConfig(d.config);
         if (d && d.authenticated && d.user) return loginWithWorkerSession(d.user, d.isSiteAdmin, d.csrfToken, d.adminIds);
       })
       .catch(() => {});
+  }
+
+  if (oauthClientId) setupOAuthButton(oauthClientId);
+
+  let handlingOAuthCode = false;
+  const bootParams = new URLSearchParams(location.search);
+  const bootCode = bootParams.get('code');
+  const returnedState = bootParams.get('state') || '';
+  if (bootCode) {
+    handlingOAuthCode = true;
+    history.replaceState({}, '', redirectUri);
+    let expectedState = '';
+    try {
+      expectedState = sessionStorage.getItem('latexnc_oauth_state') || '';
+      sessionStorage.removeItem('latexnc_oauth_state');
+    } catch (_) {}
+    if (!returnedState || !expectedState || returnedState !== expectedState) {
+      toast('Connexion OAuth refusée : paramètre state invalide ou expiré (protection anti-CSRF). Veuillez réessayer.', 5500);
+      restoreSameOriginSession();
+    } else {
+      toast('Connexion GitHub sécurisée en cours...');
+      fetch('/auth/exchange', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: bootCode, redirect_uri: redirectUri }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d && d.ok && d.user) return loginWithWorkerSession(d.user, d.isSiteAdmin, d.csrfToken, d.adminIds);
+          throw new Error((d && (d.message || d.error_description || d.error)) || 'Échec connexion OAuth');
+        })
+        .catch((e) => {
+          toast(`Erreur connexion : ${e.message}`, 5000);
+          restoreSameOriginSession();
+        });
+    }
+  }
+  if (!handlingOAuthCode) {
+    restoreSameOriginSession();
   }
 })();
 </script>
@@ -7149,11 +7209,44 @@ jobs:
     '📄 Nouveau fichier':'📄 New file','📁 Nouveau dossier':'📁 New folder','✎ Renommer':'✎ Rename','⬇ Télécharger':'⬇ Download','↗ Déplacer vers…':'↗ Move to…','✎ Renommer le dossier':'✎ Rename folder','🗑 Supprimer le dossier':'🗑 Delete folder',
     '📄 Nouveau fichier dans ce dossier':'📄 New file in this folder','📁 Nouveau dossier dans ce dossier':'📁 New folder in this folder','⬆ Importer dans ce dossier':'⬆ Upload into this folder','⬆ Importer des fichiers':'⬆ Upload files',
     'Tout sélectionner':'Select all','Tout sélectionner (mes projets)':'Select all (my projects)','✎ Renommer':'✎ Rename','Ouvrir →':'Open →','Nouveau projet privé LaTeXNC':'New private LaTeXNC project','📂 Importer (.zip / dossier / fichiers)':'📂 Import (.zip / folder / files)','📝 Coller du code':'📝 Paste code','📄 Nouveau modèle':'📄 New template','Modèle de départ':'Starter template','✓ Créer et ouvrir':'✓ Create & open','Supprimer le(s) projet(s)':'Delete project(s)','🗑 Supprimer définitivement':'🗑 Delete permanently','✕ Vider':'✕ Clear','Aucun projet ne correspond à la recherche.':'No matching projects.',
-    '🤝 Communauté & Demandes':'🤝 Community & Requests','🛡 Modération':'🛡 Moderation','🔒 Projets privés (personnels)':'🔒 Private projects (personal)','👥 Mes projets partagés (Propriétaire)':'👥 My shared projects (Owner)','🤝 Projets partagés avec moi':'🤝 Shared with me','👥 Collaborateurs':'👥 Collaborators','+ Inviter':'+ Invite','✕ Retirer':'✕ Remove','🚫 Bannir':'🚫 Ban','✓ Débannir':'✓ Unban','Demandes de collaboration reçues':'Incoming collaboration requests','Rechercher un profil GitHub...':'Search a GitHub profile...','🛡 Modération LaTeXNC (Administrateur)':'🛡 LaTeXNC Moderation (Administrator)','Collaborateurs actuels de ce projet (modifier les droits ou retirer)':'Current collaborators on this project (change role or remove)','Ajouter un collaborateur':'Add a collaborator','🔒 Privé':'🔒 Private','Membre':'Member','Admin':'Admin'
+    '🤝 Communauté & Demandes':'🤝 Community & Requests','🛡 Modération':'🛡 Moderation','🔒 Projets privés (personnels)':'🔒 Private projects (personal)','👥 Mes projets partagés (Propriétaire)':'👥 My shared projects (Owner)','🤝 Projets partagés avec moi':'🤝 Shared with me','👥 Collaborateurs':'👥 Collaborators','+ Inviter':'+ Invite','✕ Retirer':'✕ Remove','🚫 Bannir':'🚫 Ban','✓ Débannir':'✓ Unban','Demandes de collaboration reçues':'Incoming collaboration requests','Rechercher un profil GitHub...':'Search a GitHub profile...','🛡 Modération LaTeXNC (Administrateur)':'🛡 LaTeXNC Moderation (Administrator)','Collaborateurs actuels de ce projet (modifier les droits ou retirer)':'Current collaborators on this project (change role or remove)','Ajouter un collaborateur':'Add a collaborator','🔒 Privé':'🔒 Private','Membre':'Member','Admin':'Admin',
+    'Tous':'All','Vos projets':'Your projects','Partagés avec vous':'Shared with you','Privé':'Private','Partagé · Édition':'Shared · Edit','Partagé · Lecture':'Shared · Read-only',
+    'Communauté & Demandes':'Community & Requests','Modération':'Moderation','Modération LaTeXNC (Administrateur)':'LaTeXNC Moderation (Administrator)','Collaborateurs':'Collaborators',
+    'Titre':'Title','Propriétaire':'Owner','Dernière modification':'Last modified','Dernière modification ↓':'Last modified ↓','Dernière modification ↑':'Last modified ↑',
+    'Paramètres de l’éditeur':'Editor settings','Couleurs du code':'Code colors','Zoom du code':'Code zoom','Fermeture auto des paires':'Auto-close pairs','Aperçu math au survol':'Math preview on hover',
+    'Retour à Mes projets (Accueil)':'Back to My projects (Home)','Retour à Mes projets':'Back to My projects',
+    'Paramètres de l\'éditeur (Couleurs du code, Zoom, Aperçu math)':'Editor settings (Code colors, Zoom, Math preview)',
+    'Thème de l\'éditeur de code (indépendant du thème global)':'Code editor theme (independent of global theme)',
+    'Zoom indépendant du code (ou Ctrl + Molette)':'Independent code zoom (or Ctrl + Wheel)',
+    'Zoom indépendant de la visualisation PDF (ou Ctrl + Molette)':'Independent PDF zoom (or Ctrl + Wheel)',
+    'Réduire la police du code':'Decrease code font size','Agrandir la police du code':'Increase code font size',
+    'Dézoomer le PDF':'Zoom out PDF','Zoomer le PDF':'Zoom in PDF','Dézoomer la colonne fichiers':'Zoom out file tree','Zoomer la colonne fichiers':'Zoom in file tree',
+    'Collaborateurs connectés en direct':'Live collaborators','Télécharger le fichier .zip':'Download .zip file','Télécharger les sources du projet (.zip)':'Download project sources (.zip)',
+    'Télécharger le projet (.zip)':'Download project (.zip)','Plus d’options':'More options','Sélectionner':'Select','☀ Clair':'☀ Light','🌙 Sombre':'🌙 Dark',
+    'Gras (Ctrl+B)':'Bold (Ctrl+B)','Italique (Ctrl+I)':'Italic (Ctrl+I)','Math en ligne ($...$)':'Inline math ($...$)','Équation en bloc (\\[...\\])':'Display equation (\\[...\\])',
+    'Palette de symboles LaTeX':'LaTeX symbol palette','Insérer un lien (\\href)':'Insert link (\\href)','Référence croisée (\\ref)':'Cross-reference (\\ref)','Citation (\\cite)':'Citation (\\cite)',
+    'Insérer une figure':'Insert figure','Insérer un tableau':'Insert table','Liste à puces (itemize)':'Bulleted list (itemize)','Liste numérotée (enumerate)':'Numbered list (enumerate)',
+    'Commenter / décommenter (Ctrl+/)':'Comment / uncomment (Ctrl+/)','Insérer une section / titre (TT)':'Insert section / heading (TT)',
+    'Replier / déplier l\'arborescence':'Collapse / expand file tree','Replier / déplier le plan du fichier':'Collapse / expand file outline',
+    'Vos projets privés personnels, vos projets partagés dont vous êtes propriétaire, et les projets partagés avec vous.':'Your personal private projects, shared projects you own, and projects shared with you.',
+    'Aucun projet dans cette catégorie.':'No projects in this category.',
+    'Les membres souhaitant collaborer sur vos projets apparaissent ici. Cochez les projets et droits à accorder.':'Members requesting to collaborate on your projects appear here. Select projects and permissions to grant.',
+    'Membres inscrits sur LaTeXNC — Demander à collaborer':'Registered LaTeXNC members — Request collaboration',
+    'Cliquez sur un ou plusieurs profils GitHub inscrits sur LaTeXNC pour leur envoyer une demande de collaboration.':'Click one or more registered GitHub profiles on LaTeXNC to send a collaboration request.',
+    'Message optionnel (ex: Projet MATH-H-301, groupe 4)':'Optional message (e.g. Project MATH-H-301, group 4)','Envoyer une demande':'Send request',
+    'Gérez les utilisateurs inscrits et bannissez/débannissez des comptes GitHub en cas d’abus. Vous seul disposez de ces droits.':'Manage registered users and ban/unban GitHub accounts in case of abuse. Only you have these permissions.',
+    'Filtrer les utilisateurs...':'Filter users...','Bannir un @login GitHub...':'Ban a GitHub @login...','Bannir':'Ban','Débannir':'Unban',
+    'Rechercher un profil ou saisir un @login...':'Search a profile or enter a @login...','Login GitHub sélectionné ou saisi (ex: prenom-nom)':'Selected or typed GitHub login (e.g. first-last)','Lecture & Écriture':'Read & Write',
+    'Connectez-vous avec votre compte GitHub':'Sign in with your GitHub account','Se connecter avec GitHub':'Sign in with GitHub','LaTeXNC Web — Éditeur LaTeX collaboratif':'LaTeXNC Web — Collaborative LaTeX Editor',
+    'Connexion officielle GitHub en 1 clic — vos projets privés restent 100 % privés sur votre compte.':'Official 1-click GitHub sign-in — your private projects remain 100% private on your account.',
+    'Accès suspendu':'Access suspended','Votre compte GitHub a été banni de LaTeXNC par l’administrateur.':'Your GitHub account has been banned from LaTeXNC by the administrator.',
+    'Importer (.zip / dossier / fichiers)':'Import (.zip / folder / files)','Coller du code':'Paste code','Nouveau modèle':'New template','Rapport ULB':'ULB Report',
+    'Déposez vos fichiers ou dossiers pour importer':'Drop files or folders to upload','Configuration du hub LaTeXNC':'LaTeXNC hub configuration','Organisation / propriétaire du hub':'Hub organization / owner'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],
     [/^✓ (\d+) élément\(s\) déplacé\(s\)$/, '✓ $1 item(s) moved'], [/^Version (\w+) vs Actuel$/, 'Version $1 vs Current'], [/^Erreur : (.+)$/, 'Error: $1'], [/^✓ Dossier « (.+) » créé$/, '✓ Folder « $1 » created'],
+    [/^Supprimer \((\d+)\)$/, 'Delete ($1)'], [/^Envoyer une demande \((\d+)\)$/, 'Send request ($1)'],
   ];
   const ATTRS = ['title', 'placeholder', 'aria-label'];
   const saved = new Map();
