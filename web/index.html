@@ -1182,14 +1182,16 @@
           <div class="ol-plus-menu" id="tree-plus-menu" role="menu">
             <button class="ol-plus-item" id="btn-add-file" data-i18n="newFile">Nouveau fichier</button>
             <button class="ol-plus-item" id="btn-add-folder" data-i18n="newFolder">Nouveau dossier</button>
-            <button class="ol-plus-item" id="btn-upload-files" data-i18n="upload">Importer</button>
+            <button class="ol-plus-item" id="btn-upload-files" data-i18n="uploadFiles">Importer des fichiers…</button>
+            <button class="ol-plus-item" id="btn-upload-folder" data-i18n="uploadFolder">Importer un dossier…</button>
           </div>
           <div class="ol-plus-menu" id="tree-sort-menu" role="menu" style="right:40px;min-width:190px;">
             <div style="padding:8px 16px 4px;font-size:13px;color:var(--text-2);">Trier par</div>
             <button class="ol-plus-item" id="sort-name" style="justify-content:space-between;"><span>Nom</span><span id="sort-name-arrow"></span></button>
             <button class="ol-plus-item" id="sort-type" style="justify-content:space-between;"><span>Type de fichier</span><span id="sort-type-arrow"></span></button>
           </div>
-          <input type="file" id="hidden-upload" multiple style="display:none;" />
+          <input type="file" id="hidden-upload" multiple style="position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;opacity:0;" />
+          <input type="file" id="hidden-upload-folder" webkitdirectory directory multiple style="position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;opacity:0;" />
         </div>
         <div class="tree-search-wrap" id="tree-search-wrap">
           <input type="text" id="tree-search-inp" placeholder="Rechercher un fichier..." autocomplete="off" />

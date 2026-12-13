@@ -2710,13 +2710,15 @@ jobs:
       if (canWrite) {
         items.push({ label: '📄 Nouveau fichier', fn: () => createNewFileInFolder('') });
         items.push({ label: '📁 Nouveau dossier', fn: () => createNewFolderIn('') });
-        items.push({ label: '⬆ Importer des fichiers', fn: () => { state.uploadTargetFolder = ''; $('hidden-upload').click(); } });
+        items.push({ label: '⬆ Importer des fichiers…', fn: () => triggerFilePicker($('hidden-upload'), '') });
+        items.push({ label: '📂 Importer un dossier…', fn: () => triggerFilePicker($('hidden-upload-folder'), '') });
       }
     } else if (targetItem.isDir) {
       if (canWrite) {
         items.push({ label: '📄 Nouveau fichier dans ce dossier', fn: () => createNewFileInFolder(targetItem.path) });
         items.push({ label: '📁 Nouveau dossier dans ce dossier', fn: () => createNewFolderIn(targetItem.path) });
-        items.push({ label: '⬆ Importer dans ce dossier', fn: () => { state.uploadTargetFolder = targetItem.path; $('hidden-upload').click(); } });
+        items.push({ label: '⬆ Importer des fichiers dans ce dossier…', fn: () => triggerFilePicker($('hidden-upload'), targetItem.path) });
+        items.push({ label: '📂 Importer un dossier dans ce dossier…', fn: () => triggerFilePicker($('hidden-upload-folder'), targetItem.path) });
         items.push({ sep: true });
         items.push({ label: '✎ Renommer le dossier', fn: () => renameTreeItem(targetItem) });
         items.push({ label: '↗ Déplacer vers…', fn: () => { const dst = prompt('Dossier de destination (vide = racine) :', ''); if (dst !== null) moveTreeItems([targetItem], dst); } });
@@ -2911,7 +2913,8 @@ jobs:
           if (e.target.closest('.fadd')) {
             e.stopPropagation();
             state.selectedFolder = d.path;
-            createNewFileInFolder(d.path);
+            const r = e.target.closest('.fadd').getBoundingClientRect();
+            showTreeCtxMenu(r.right, r.bottom + 2, flatItem);
             return;
           }
           if (e.target.closest('.fmore')) {
@@ -3518,25 +3521,54 @@ jobs:
     } catch (e) { toast(`Erreur : ${e.message}`, 4500); }
   }
 
-  $('btn-add-file').onclick = () => createNewFileInFolder('');
-
-  $('btn-add-folder').onclick = () => createNewFolderIn(state.selectedFolder || '');
-
-  $('btn-upload-files').onclick = () => {
-    if (state.activeRepo && state.activeRepo.canWrite) {
-      state.uploadTargetFolder = state.selectedFolder || '';
-      $('hidden-upload').click();
+  function triggerFilePicker(inputEl, targetFolder = '') {
+    if (!inputEl || !state.activeRepo || !state.activeRepo.canWrite) return;
+    state.uploadTargetFolder = targetFolder || '';
+    closePlusMenu();
+    inputEl.value = '';
+    try {
+      if (typeof inputEl.showPicker === 'function') inputEl.showPicker();
+      else inputEl.click();
+    } catch (_) {
+      inputEl.click();
     }
+  }
+
+  $('btn-add-file').onclick = () => {
+    closePlusMenu();
+    createNewFileInFolder(state.selectedFolder || '');
   };
-  $('hidden-upload').onchange = async (ev) => {
-    const list = Array.from(ev.target.files || []);
-    ev.target.value = '';
+
+  $('btn-add-folder').onclick = () => {
+    closePlusMenu();
+    createNewFolderIn(state.selectedFolder || '');
+  };
+
+  $('btn-upload-files').onclick = () => triggerFilePicker($('hidden-upload'), state.selectedFolder || '');
+  if ($('btn-upload-folder')) {
+    $('btn-upload-folder').onclick = () => triggerFilePicker($('hidden-upload-folder'), state.selectedFolder || '');
+  }
+
+  function sanitizeUploadRelPath(raw) {
+    const clean = String(raw || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+/g, '/');
+    if (!clean) return '';
+    const parts = clean.split('/').filter(Boolean);
+    if (!parts.length || parts.some((seg) => seg === '.' || seg === '..' || seg.includes('\0'))) return '';
+    const joined = parts.join('/');
+    if (/(^|\/)(\.git|\.github|__MACOSX)(\/|$)/i.test(joined)) return '';
+    if (/(^|\/)(\.DS_Store|Thumbs\.db)$/i.test(joined)) return '';
+    if (joined.toLowerCase() === '.latexnc-rt-key.json') return '';
+    if (/(^|\/)(wrangler\.(toml|jsonc?)|_headers|_redirects|deploy\.sh|\.gitlab-ci\.yml)$/i.test(joined)) return '';
+    return joined;
+  }
+
+  async function uploadSelectedFiles(list, useRelativePath = false) {
     if (!list.length || !state.activeRepo || !state.activeRepo.canWrite) return;
     const prefix = state.uploadTargetFolder ? `${state.uploadTargetFolder}/` : '';
     state.uploadTargetFolder = '';
     let importedCount = 0;
     for (const file of list) {
-      if (file.name.toLowerCase().endsWith('.zip')) {
+      if (!useRelativePath && file.name.toLowerCase().endsWith('.zip')) {
         try {
           toast(`📦 Extraction de ${file.name}…`);
           const ab = await file.arrayBuffer();
@@ -3548,28 +3580,45 @@ jobs:
               method: 'PUT',
               body: { message: `Import .zip : ${destPath}`, content: bytesToBase64(zf.bytes), sha: existing ? existing.sha : undefined },
             });
+            expandParentsOf(destPath);
             importedCount++;
           }
         } catch (e) { toast(`Erreur .zip ${file.name} : ${e.message}`, 4500); }
         continue;
       }
+      const rel = sanitizeUploadRelPath(useRelativePath ? (file.webkitRelativePath || file.name) : file.name);
+      if (!rel) continue;
       const b64 = await new Promise((res) => {
         const r = new FileReader(); r.onload = () => res(String(r.result || '').split(',')[1] || ''); r.readAsDataURL(file);
       });
-      const destPath = `${prefix}${file.name}`;
+      const destPath = `${prefix}${rel}`;
       const existing = state.files.find((x) => x.path === destPath);
       try {
         await gh(`${repoApi(state.activeRepo)}/contents/${destPath.split('/').map(encodeURIComponent).join('/')}`, {
           method: 'PUT',
           body: { message: `Import de ${destPath}`, content: b64, sha: existing ? existing.sha : undefined },
         });
+        expandParentsOf(destPath);
         importedCount++;
-      } catch (e) { toast(`Erreur ${file.name} : ${e.message}`, 4000); }
+      } catch (e) { toast(`Erreur ${rel} : ${e.message}`, 4000); }
     }
     await refreshProjectFiles(false);
     rtBroadcast({ type: 'tree_changed' });
     toast(`✓ ${importedCount} fichier(s) importé(s)${prefix ? ` dans ${prefix}` : ''}`);
+  }
+
+  $('hidden-upload').onchange = async (ev) => {
+    const list = Array.from(ev.target.files || []);
+    ev.target.value = '';
+    await uploadSelectedFiles(list, false);
   };
+  if ($('hidden-upload-folder')) {
+    $('hidden-upload-folder').onchange = async (ev) => {
+      const list = Array.from(ev.target.files || []);
+      ev.target.value = '';
+      await uploadSelectedFiles(list, true);
+    };
+  }
 
   async function deleteRepoFile(f) {
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
@@ -5734,8 +5783,8 @@ jobs:
 
   // --- UI language (FR / EN native, any language through Google Translate) ---
   const I18N = {
-    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', delete: 'Supprimer', logout: 'Déconnexion', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section', gtTitle: 'Google Traduction (toutes langues)', gtHint: 'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.' },
-    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', delete: 'Delete', logout: 'Log out', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections', gtTitle: 'Google Translate (all languages)', gtHint: 'Translates the interface only — your LaTeX code, formulas and file names stay untouched.' },
+    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section', gtTitle: 'Google Traduction (toutes langues)', gtHint: 'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.' },
+    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections', gtTitle: 'Google Translate (all languages)', gtHint: 'Translates the interface only — your LaTeX code, formulas and file names stay untouched.' },
   };
   let uiLang = 'fr';
   try { uiLang = localStorage.getItem('latexnc_ui_lang') || 'fr'; } catch (_) {}
