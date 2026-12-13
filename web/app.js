@@ -613,12 +613,20 @@
     const relTime = formatRelativeTime(r.updatedAt);
     const exactDt = r.updatedAt ? new Date(r.updatedAt).toLocaleString() : '';
 
+    const isEnBadge = typeof uiLang !== 'undefined' && uiLang === 'en';
+    const privLbl = isEnBadge ? 'Private' : 'Privé';
+    const sharedLbl = isEnBadge ? 'Shared' : 'Partagé';
+    const sharedRoleLbl = r.canWrite
+      ? (isEnBadge ? 'Shared · Edit' : 'Partagé · Édition')
+      : (isEnBadge ? 'Shared · Read' : 'Partagé · Lecture');
+
     row.innerHTML = `
       <div>${r.isOwner ? `<input type="checkbox" class="proj-chk" ${checked ? 'checked' : ''} title="Sélectionner" />` : ''}</div>
       <div class="proj-title-link" title="${esc(label)}">
         <span class="notranslate" translate="no" style="overflow:hidden;text-overflow:ellipsis;">${esc(label)}</span>
-        ${r.isOwner && r.collabCount === 0 ? `<span class="pill pill-priv" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Privé</span>` : ''}
-        ${!r.isOwner ? `<span class="pill ${r.canWrite ? 'pill-write' : 'pill-read'}" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>${r.canWrite ? 'Partagé · Édition' : 'Partagé · Lecture'}</span>` : ''}
+        ${r.isOwner && r.collabCount === 0 ? `<span class="pill pill-priv" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>${privLbl}</span>` : ''}
+        ${r.isOwner && r.collabCount > 0 ? `<span class="pill pill-write" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>${sharedLbl}</span>` : ''}
+        ${!r.isOwner ? `<span class="pill ${r.canWrite ? 'pill-write' : 'pill-read'}" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>${sharedRoleLbl}</span>` : ''}
       </div>
       <div class="proj-owner-cell notranslate" translate="no">${esc(ownerTxt)}</div>
       <div class="proj-mod-cell" title="${esc(exactDt)}">${esc(relTime)} ${byWord} <span class="notranslate" translate="no">${esc(lastWho)}</span></div>
