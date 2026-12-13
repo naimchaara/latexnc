@@ -4102,6 +4102,7 @@ jobs:
     $('save-status').textContent = 'Modification…';
     scheduleRealtimeBroadcast(true);
     scheduleAutoSave();
+    scheduleAutoCompile();
   };
   $('code-editor').addEventListener('click', () => { updateWebActiveLine(); updateEditorAutocomplete(); scheduleRealtimeBroadcast(false); });
   $('code-editor').addEventListener('keyup', (e) => {
@@ -4132,10 +4133,33 @@ jobs:
     } else if (e.key === 'Tab') {
       e.preventDefault();
       const ed = $('code-editor');
+      const v = ed.value;
       const s = ed.selectionStart, end = ed.selectionEnd;
-      ed.value = ed.value.slice(0, s) + '  ' + ed.value.slice(end);
-      ed.setSelectionRange(s + 2, s + 2);
-      ed.dispatchEvent(new Event('input'));
+      if (e.shiftKey || (s !== end && v.slice(s, end).includes('\n'))) {
+        const lineStart = v.lastIndexOf('\n', s - 1) + 1;
+        const block = v.slice(lineStart, end);
+        const lines = block.split('\n');
+        let firstDelta = 0;
+        const transformed = lines.map((ln, idx) => {
+          if (e.shiftKey) {
+            const m = ln.match(/^( {1,2}|\t)/);
+            if (!m) return ln;
+            if (idx === 0) firstDelta = -m[1].length;
+            return ln.slice(m[1].length);
+          }
+          if (idx === 0) firstDelta = 2;
+          return '  ' + ln;
+        }).join('\n');
+        ed.setRangeText(transformed, lineStart, end, 'select');
+        const newStart = Math.max(lineStart, s + firstDelta);
+        const newEnd = lineStart + transformed.length;
+        ed.setSelectionRange(newStart, newEnd);
+        ed.dispatchEvent(new Event('input', { bubbles: true }));
+      } else {
+        ed.value = v.slice(0, s) + '  ' + v.slice(end);
+        ed.setSelectionRange(s + 2, s + 2);
+        ed.dispatchEvent(new Event('input', { bubbles: true }));
+      }
     }
   });
 
@@ -4535,6 +4559,11 @@ jobs:
       state.pdfDoc = pdf;
       state.pdfNumPages = pdf.numPages;
       updateWordPageCount();
+      if ($('pdf-page-nav') && $('pdf-page-total') && $('pdf-page-inp')) {
+        $('pdf-page-total').textContent = String(pdf.numPages);
+        $('pdf-page-inp').value = '1';
+        $('pdf-page-nav').classList.toggle('show', pdf.numPages > 0);
+      }
       state.pdfPageTexts = new Map();
       const wrap = $('pdf-pages-wrap');
       wrap.innerHTML = '';
@@ -5105,13 +5134,13 @@ jobs:
               text = c.text || '';
             }
             text = rewriteForFlatTeX(text, flatEntries);
-            if (f.path === mainFile.path && missingGfx.length) {
+            if (f.path === mainFile.path && (missingGfx.length || state.compileDraftMode)) {
               text = `\\PassOptionsToPackage{draft}{graphicx}\n${text}`;
             }
             totalBytes += text.length;
             addTextField('filename[]', entry.flat);
             addTextField('filecontents[]', text);
-          } else if (canUseDataTransfer) {
+          } else if (canUseDataTransfer && !state.compileDraftMode) {
             let bytes = binBlobCache.get(f.sha);
             if (!bytes) {
               const b = await gh(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
@@ -5162,7 +5191,7 @@ jobs:
                 const c = state.fileCache.get(f.path);
                 rawTxt = (c && c.text) || '';
               }
-              if (f.path === mainFile.path && missingGfx.length) {
+              if (f.path === mainFile.path && (missingGfx.length || state.compileDraftMode)) {
                 rawTxt = `\\PassOptionsToPackage{draft}{graphicx}\n${rawTxt}`;
               }
               ytoResources.push({
@@ -5170,7 +5199,7 @@ jobs:
                 content: rawTxt,
                 ...(f.path === mainFile.path ? { main: true } : {}),
               });
-            } else {
+            } else if (!state.compileDraftMode) {
               const bytes = binBlobCache.get(f.sha);
               if (bytes) {
                 let b64 = '';
@@ -7435,6 +7464,227 @@ jobs:
   if ($('btn-preflight-close')) $('btn-preflight-close').onclick = () => $('preflight-modal').classList.remove('open');
   if ($('btn-preflight-done')) $('btn-preflight-done').onclick = () => $('preflight-modal').classList.remove('open');
 
+  // --- Editor Overflow Menu (⋯), Split Recompile Options (Auto / Draft), Collapsible Fmt Bar, PDF Page Nav, Fullscreen & Image Hover Preview ---
+  state.autoCompile = (() => { try { return localStorage.getItem('latexnc_auto_compile') === '1'; } catch (_) { return false; } })();
+  state.compileDraftMode = (() => { try { return localStorage.getItem('latexnc_draft_compile') === '1'; } catch (_) { return false; } })();
+  let autoCompileTimer = null;
+  function scheduleAutoCompile() {
+    clearTimeout(autoCompileTimer);
+    if (!state.autoCompile || !state.activeRepo) return;
+    autoCompileTimer = setTimeout(() => {
+      const btn = $('btn-quick-preview');
+      if (state.autoCompile && state.activeRepo && btn && !btn.disabled) btn.click();
+    }, 3000);
+  }
+  function syncCompileOptUi() {
+    if ($('chk-auto-compile')) $('chk-auto-compile').textContent = state.autoCompile ? '✓' : '';
+    if ($('chk-draft-compile')) $('chk-draft-compile').textContent = state.compileDraftMode ? '✓' : '';
+    if ($('btn-autocompile-toggle')) $('btn-autocompile-toggle').classList.toggle('on', state.autoCompile);
+  }
+  syncCompileOptUi();
+
+  function openAnchoredMenu(btn, menu) {
+    if (!btn || !menu) return;
+    const wasOpen = menu.classList.contains('open');
+    document.querySelectorAll('.compile-opts-menu.open, .ed-more-menu.open').forEach((m) => m.classList.remove('open'));
+    if (wasOpen) return;
+    const r = btn.getBoundingClientRect();
+    menu.classList.add('open');
+    const mw = menu.offsetWidth || 225;
+    const left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw));
+    menu.style.top = `${Math.round(r.bottom + 4)}px`;
+    menu.style.left = `${Math.round(left)}px`;
+  }
+  if ($('btn-ed-more') && $('ed-more-menu')) {
+    $('btn-ed-more').onclick = (e) => { e.stopPropagation(); openAnchoredMenu($('btn-ed-more'), $('ed-more-menu')); };
+    $('ed-more-menu').addEventListener('click', () => $('ed-more-menu').classList.remove('open'));
+  }
+  if ($('btn-ed-dl-pdf')) {
+    $('btn-ed-dl-pdf').onclick = () => {
+      if ($('btn-dl-pdf') && $('btn-dl-pdf').style.display !== 'none') $('btn-dl-pdf').click();
+      else toast('Compilez d’abord le projet pour télécharger le PDF.', 3500);
+    };
+  }
+  if ($('btn-compile-menu') && $('compile-opts-menu')) {
+    $('btn-compile-menu').onclick = (e) => { e.stopPropagation(); openAnchoredMenu($('btn-compile-menu'), $('compile-opts-menu')); };
+  }
+  const toggleAutoCompile = () => {
+    state.autoCompile = !state.autoCompile;
+    try { localStorage.setItem('latexnc_auto_compile', state.autoCompile ? '1' : '0'); } catch (_) {}
+    syncCompileOptUi();
+    toast(state.autoCompile ? '✓ Recompilation auto activée (3 s)' : 'Recompilation auto désactivée');
+  };
+  const toggleDraftCompile = () => {
+    state.compileDraftMode = !state.compileDraftMode;
+    try { localStorage.setItem('latexnc_draft_compile', state.compileDraftMode ? '1' : '0'); } catch (_) {}
+    syncCompileOptUi();
+    toast(state.compileDraftMode ? '✓ Mode rapide activé (sans images)' : 'Mode normal activé (avec images)');
+  };
+  if ($('opt-auto-compile')) $('opt-auto-compile').onclick = () => { toggleAutoCompile(); $('compile-opts-menu').classList.remove('open'); };
+  if ($('opt-draft-compile')) $('opt-draft-compile').onclick = () => { toggleDraftCompile(); $('compile-opts-menu').classList.remove('open'); };
+  if ($('btn-autocompile-toggle')) $('btn-autocompile-toggle').onclick = toggleAutoCompile;
+  document.addEventListener('click', (e) => {
+    if ($('ed-more-menu') && !e.target.closest('#ed-more-menu') && !e.target.closest('#btn-ed-more')) $('ed-more-menu').classList.remove('open');
+    if ($('compile-opts-menu') && !e.target.closest('#compile-opts-menu') && !e.target.closest('#btn-compile-menu')) $('compile-opts-menu').classList.remove('open');
+  });
+
+  // Collapsible Formatting Bar
+  let hideFmtBar = (() => { try { return localStorage.getItem('latexnc_hide_fmtbar') === '1'; } catch (_) { return false; } })();
+  function applyFmtBarVisibility() {
+    if ($('ed-fmt-bar')) $('ed-fmt-bar').classList.toggle('hidden-bar', hideFmtBar);
+    if ($('ed-code-col')) $('ed-code-col').classList.toggle('fmt-hidden', hideFmtBar);
+    if ($('btn-fmtbar-toggle')) $('btn-fmtbar-toggle').classList.toggle('on', !hideFmtBar);
+  }
+  applyFmtBarVisibility();
+  if ($('btn-fmtbar-toggle')) {
+    $('btn-fmtbar-toggle').onclick = () => {
+      hideFmtBar = !hideFmtBar;
+      try { localStorage.setItem('latexnc_hide_fmtbar', hideFmtBar ? '1' : '0'); } catch (_) {}
+      applyFmtBarVisibility();
+    };
+  }
+  if ($('btn-ed-settings-mini')) {
+    $('btn-ed-settings-mini').onclick = (e) => {
+      e.stopPropagation();
+      const pop = $('ed-settings-pop');
+      if (!pop) return;
+      const open = pop.classList.toggle('open');
+      if (open) {
+        const r = $('btn-ed-settings-mini').getBoundingClientRect();
+        pop.style.top = `${Math.round(r.bottom + 6)}px`;
+        pop.style.left = `${Math.max(8, Math.round(r.right - 268))}px`;
+      }
+    };
+  }
+
+  // Clickable PDF Page Indicator + Live Scroll Sync
+  let pdfPageScrollRaf = 0;
+  function updateCurrentPdfPageIndicator() {
+    const wrap = $('pdf-pages-wrap');
+    const inp = $('pdf-page-inp');
+    if (!wrap || !inp || document.activeElement === inp) return;
+    const cards = Array.from(wrap.querySelectorAll('.pdf-page-card'));
+    if (!cards.length) return;
+    const midY = wrap.getBoundingClientRect().top + wrap.clientHeight * 0.35;
+    let best = 1;
+    let bestDist = Infinity;
+    for (const c of cards) {
+      const r = c.getBoundingClientRect();
+      const d = Math.abs((r.top + r.bottom) * 0.5 - midY);
+      if (d < bestDist) { bestDist = d; best = c._pageNum || 1; }
+    }
+    inp.value = String(best);
+  }
+  if ($('pdf-pages-wrap')) {
+    $('pdf-pages-wrap').addEventListener('scroll', () => {
+      if (pdfPageScrollRaf) return;
+      pdfPageScrollRaf = requestAnimationFrame(() => {
+        pdfPageScrollRaf = 0;
+        updateCurrentPdfPageIndicator();
+      });
+    }, { passive: true });
+  }
+  function jumpToPdfPage(num) {
+    const wrap = $('pdf-pages-wrap');
+    if (!wrap) return;
+    const total = state.pdfNumPages || 0;
+    if (!total) return;
+    const p = Math.max(1, Math.min(total, parseInt(String(num || '1'), 10) || 1));
+    if ($('pdf-page-inp')) $('pdf-page-inp').value = String(p);
+    const card = Array.from(wrap.querySelectorAll('.pdf-page-card')).find((c) => c._pageNum === p);
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  if ($('pdf-page-inp')) {
+    $('pdf-page-inp').onkeydown = (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); jumpToPdfPage($('pdf-page-inp').value); $('pdf-page-inp').blur(); }
+      else if (e.key === 'Escape') { $('pdf-page-inp').blur(); updateCurrentPdfPageIndicator(); }
+    };
+    $('pdf-page-inp').onblur = () => jumpToPdfPage($('pdf-page-inp').value);
+  }
+
+  // PDF Fullscreen Mode
+  if ($('btn-pdf-fullscreen')) {
+    $('btn-pdf-fullscreen').onclick = async () => {
+      const col = $('ed-pdf-col');
+      if (!col) return;
+      if (document.fullscreenElement === col) {
+        try { await document.exitFullscreen(); } catch (_) {}
+        col.classList.remove('pdf-fullscreen');
+        return;
+      }
+      if (col.classList.contains('pdf-fullscreen')) {
+        col.classList.remove('pdf-fullscreen');
+        return;
+      }
+      if (col.requestFullscreen) {
+        try { await col.requestFullscreen(); return; } catch (_) {}
+      }
+      col.classList.add('pdf-fullscreen');
+    };
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('ed-pdf-col') && $('ed-pdf-col').classList.contains('pdf-fullscreen')) {
+      $('ed-pdf-col').classList.remove('pdf-fullscreen');
+    }
+  });
+
+  // Image Hover Thumbnail Preview in Code Editor (\includegraphics / \insererImage)
+  (() => {
+    const ed = $('code-editor');
+    const tip = $('img-hover-tip');
+    if (!ed || !tip) return;
+    let lastKey = '';
+    let hideTimer = null;
+    const hideTip = () => { tip.classList.remove('open'); lastKey = ''; };
+    const resolveImageFile = (rawName) => {
+      const clean = String(rawName || '').trim().replace(/^\.\//, '').toLowerCase();
+      if (!clean || !state.files) return null;
+      const exts = /\.[a-z0-9]{2,4}$/i.test(clean) ? [''] : ['', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'];
+      for (const ext of exts) {
+        const cands = [clean + ext, `pictures/${clean}${ext}`, `figures/${clean}${ext}`, `images/${clean}${ext}`];
+        const hit = state.files.find((f) => f.isImage && cands.includes(f.path.toLowerCase()));
+        if (hit) return hit;
+      }
+      return null;
+    };
+    ed.addEventListener('mousemove', async (e) => {
+      if (!state.activeRepo || !state.files || !state.files.length) return;
+      const rect = ed.getBoundingClientRect();
+      const lineH = codeFontSize * 1.55;
+      const lineIdx = Math.floor((e.clientY - rect.top + ed.scrollTop - 12) / lineH);
+      const lines = (ed.value || '').split('\n');
+      const line = lines[lineIdx] || '';
+      const m = line.match(/\\(?:includegraphics(?:\[[^\]]*\])?|insererImage(?:\[[^\]]*\])?)\{([^}]+)\}/);
+      if (!m) { hideTip(); return; }
+      const f = resolveImageFile(m[1]);
+      if (!f) { hideTip(); return; }
+      clearTimeout(hideTimer);
+      if (lastKey !== f.path) {
+        lastKey = f.path;
+        let cached = state.fileCache.get(f.path);
+        if (!cached || !cached.dataUrl) {
+          try {
+            const blob = await gh(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
+            const rawB64 = String(blob.json.content || '').replace(/\s+/g, '');
+            const ext = f.path.split('.').pop().toLowerCase().replace('jpg', 'jpeg');
+            const mime = ext === 'svg' ? 'image/svg+xml' : `image/${ext}`;
+            cached = { sha: f.sha, dataUrl: `data:${mime};base64,${rawB64}` };
+            state.fileCache.set(f.path, cached);
+          } catch (_) { return; }
+        }
+        if (lastKey !== f.path || !cached || !cached.dataUrl) return;
+        tip.innerHTML = `<img src="${cached.dataUrl}" alt="" /><div class="ih-name">${esc(f.path)}</div>`;
+      }
+      tip.classList.add('open');
+      const left = Math.max(8, Math.min(window.innerWidth - 250, e.clientX + 14));
+      const top = Math.max(8, e.clientY - 190);
+      tip.style.left = `${Math.round(left)}px`;
+      tip.style.top = `${Math.round(top)}px`;
+    });
+    ed.addEventListener('mouseleave', () => { hideTimer = setTimeout(hideTip, 120); });
+    ed.addEventListener('scroll', hideTip);
+  })();
+
   // --- Overleaf-style editing assists: auto-close pairs, \begin{x} -> \end{x}, skip-over, pair delete ---
   (() => {
     const ed = $('code-editor');
@@ -7755,7 +8005,16 @@ jobs:
     'Exporter le document en Word (.docx)':'Export document to Word (.docx)','Exporter en Word (.docx)':'Export to Word (.docx)',
     'Rechercher dans l’aperçu PDF (Ctrl+F)':'Search in PDF preview (Ctrl+F)','Rechercher dans le PDF...':'Search in PDF...',
     'Occurrence précédente':'Previous match','Occurrence suivante':'Next match','Document vide.':'Empty document.',
-    'Replier':'Fold','Déplier':'Unfold'
+    'Replier':'Fold','Déplier':'Unfold',
+    'Exporter & Vérificateur':'Export & Checker','Télécharger le PDF (.pdf)':'Download PDF (.pdf)',
+    'Options de compilation':'Compile options','Recompilation auto':'Auto compile','Recompilation auto (3 s)':'Auto compile (3 s)',
+    'Sans images (rapide)':'Skip images (draft mode)',
+    'Barre de mise en forme':'Formatting toolbar','Afficher ou masquer la barre de mise en forme':'Show or hide formatting toolbar',
+    'Recompiler automatiquement après 3 s de pause':'Automatically recompile after a 3 s pause',
+    'Aller à une page du PDF':'Jump to a PDF page','Numéro de page':'Page number','Plein écran PDF':'PDF fullscreen',
+    'Compilez d’abord le projet pour télécharger le PDF.':'Compile the project first to download the PDF.',
+    '✓ Recompilation auto activée (3 s)':'✓ Auto compile enabled (3 s)','Recompilation auto désactivée':'Auto compile disabled',
+    '✓ Mode rapide activé (sans images)':'✓ Draft mode enabled (skip images)','Mode normal activé (avec images)':'Normal mode enabled (with images)'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],

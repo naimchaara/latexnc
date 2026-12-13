@@ -1097,6 +1097,66 @@
   .pdf-search-bar .pdf-find-cnt {
     font-size: 11px; color: var(--text-3); white-space: nowrap; min-width: 36px; text-align: center;
   }
+  .compile-split {
+    display: inline-flex; align-items: stretch; position: relative; flex-shrink: 0;
+  }
+  .compile-split .compile-main {
+    border-top-right-radius: 0; border-bottom-right-radius: 0;
+  }
+  .compile-split .compile-drop {
+    border-top-left-radius: 0; border-bottom-left-radius: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.28);
+    padding: 0 7px; min-width: 24px;
+  }
+  .compile-opts-menu, .ed-more-menu {
+    display: none; position: fixed; z-index: var(--z-popover);
+    min-width: 225px; padding: 5px;
+    background: var(--bg-surface); border: 1px solid var(--border-2);
+    border-radius: var(--rad-lg); box-shadow: var(--shadow-lg);
+    flex-direction: column; gap: 2px;
+  }
+  .compile-opts-menu.open, .ed-more-menu.open { display: flex; }
+  .pop-menu-item {
+    display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+    padding: 7px 10px; border: none; border-radius: var(--rad-md);
+    background: transparent; color: var(--text-1); font-size: 12.5px; cursor: pointer;
+    transition: background var(--tr-fast);
+  }
+  .pop-menu-item:hover { background: var(--bg-surface-hover); }
+  .pop-menu-chk {
+    width: 14px; display: inline-flex; align-items: center; justify-content: center;
+    color: var(--ol-green); font-weight: 700; flex-shrink: 0;
+  }
+  .pop-menu-sep { height: 1px; background: var(--border-1); margin: 3px 6px; }
+  .pdf-page-nav {
+    display: none; align-items: center; gap: 4px; font-size: 11.5px; color: var(--text-2);
+    background: var(--bg-surface); border: 1px solid var(--border-1);
+    border-radius: var(--rad-md); padding: 0 6px; height: 26px; flex-shrink: 0;
+  }
+  .pdf-page-nav.show { display: inline-flex; }
+  .pdf-page-nav input {
+    width: 30px; height: 20px; padding: 0 2px; border: none; background: transparent;
+    color: var(--text-1); font-size: 11.5px; font-weight: 600; text-align: center;
+    outline: none;
+  }
+  .pdf-page-nav input:focus { background: var(--bg-input); border-radius: 3px; }
+  .preview-col.pdf-fullscreen {
+    position: fixed !important; inset: 0 !important; z-index: 9999 !important;
+    width: 100vw !important; height: 100vh !important; max-width: none !important;
+    background: var(--bg-1);
+  }
+  .ed-fmt-bar.hidden-bar { display: none !important; }
+  #btn-ed-settings-mini { display: none; }
+  .editor-col.fmt-hidden #btn-ed-settings-mini { display: inline-flex; }
+  .img-hover-tip {
+    display: none; position: fixed; z-index: var(--z-popover); pointer-events: none;
+    padding: 6px; background: var(--bg-surface); border: 1px solid var(--border-2);
+    border-radius: var(--rad-md); box-shadow: var(--shadow-lg);
+    flex-direction: column; align-items: center; gap: 4px; max-width: 240px;
+  }
+  .img-hover-tip.open { display: flex; }
+  .img-hover-tip img { max-width: 220px; max-height: 160px; border-radius: var(--rad-sm); object-fit: contain; background: #fff; }
+  .img-hover-tip .ih-name { font-size: 11px; color: var(--text-2); font-family: var(--font-mono); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pdf-text-layer br {
     pointer-events: none;
     user-select: none; -webkit-user-select: none;
@@ -1440,9 +1500,6 @@
           <button class="btn-hist-icon" id="btn-proj-search" title="Rechercher dans tout le projet (Ctrl+Shift+F)" aria-label="Rechercher dans tout le projet">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           </button>
-          <button class="btn-hist-icon" id="btn-preflight-check" title="Vérificateur express avant rendu (citations, références, images)" aria-label="Vérificateur avant rendu">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-          </button>
           <button class="btn-hist-icon" id="btn-history-toggle" title="Historique des versions" aria-label="Historique des versions">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
@@ -1450,15 +1507,30 @@
               <path d="M12 7v5l3.5 2"/>
             </svg>
           </button>
-          <button class="btn-hist-icon" id="btn-dl-docx" title="Exporter le document en Word (.docx)" aria-label="Exporter en Word (.docx)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13l1.5 5L12 14l2.5 4L16 13"/></svg>
+          <button class="btn-hist-icon" id="btn-ed-settings-mini" title="Paramètres de l'éditeur" aria-label="Paramètres de l'éditeur">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
-          <button class="btn-hist-icon" id="btn-dl-proj-zip" title="Télécharger les sources du projet (.zip)" aria-label="Télécharger le projet (.zip)">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
-              <path d="m3.3 7 8.7 5 8.7-5"/>
-              <path d="M12 22V12"/>
-            </svg>
+          <button class="btn-hist-icon" id="btn-ed-more" title="Exporter &amp; Vérificateur" aria-label="Plus d’options" aria-haspopup="menu" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+          </button>
+        </div>
+        <div class="ed-more-menu" id="ed-more-menu" role="menu">
+          <button class="pop-menu-item" id="btn-preflight-check">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <span>Vérificateur avant rendu</span>
+          </button>
+          <div class="pop-menu-sep"></div>
+          <button class="pop-menu-item" id="btn-dl-proj-zip">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            <span>Télécharger les sources (.zip)</span>
+          </button>
+          <button class="pop-menu-item" id="btn-dl-docx">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13l1.5 5L12 14l2.5 4L16 13"/></svg>
+            <span>Exporter en Word (.docx)</span>
+          </button>
+          <button class="pop-menu-item" id="btn-ed-dl-pdf">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>
+            <span>Télécharger le PDF (.pdf)</span>
           </button>
         </div>
         <div class="ed-fmt-bar" id="ed-fmt-bar">
@@ -1538,6 +1610,14 @@
             <span>Aperçu math au survol</span>
             <button class="btn btn-math-tog on notranslate" translate="no" id="btn-math-preview-toggle" title="Aperçu math (Math preview)">Σ</button>
           </div>
+          <div class="ed-set-row">
+            <span>Barre de mise en forme</span>
+            <button class="btn btn-math-tog on" id="btn-fmtbar-toggle" title="Afficher ou masquer la barre de mise en forme">✓</button>
+          </div>
+          <div class="ed-set-row">
+            <span>Recompilation auto (3 s)</span>
+            <button class="btn btn-math-tog" id="btn-autocompile-toggle" title="Recompiler automatiquement après 3 s de pause">↻</button>
+          </div>
         </div>
         <div class="web-sym-pop notranslate" translate="no" id="web-sym-pop">
           <div class="web-sym-grid" id="web-sym-grid"></div>
@@ -1569,7 +1649,22 @@
 
       <section class="preview-col" id="ed-pdf-col">
         <div class="prev-bar">
-          <button class="btn btn-ol" id="btn-quick-preview" title="Recompiler le PDF (compilation rapide HTTPS via latex.ytotech.com / texlive.net sans stockage permanent)">↻ Recompiler</button>
+          <div class="compile-split">
+            <button class="btn btn-ol compile-main" id="btn-quick-preview" title="Recompiler le PDF (compilation rapide HTTPS via latex.ytotech.com / texlive.net sans stockage permanent)">↻ Recompiler</button>
+            <button class="btn btn-ol compile-drop" id="btn-compile-menu" title="Options de compilation" aria-haspopup="menu" aria-expanded="false">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+          <div class="compile-opts-menu" id="compile-opts-menu" role="menu">
+            <button class="pop-menu-item" id="opt-auto-compile">
+              <span class="pop-menu-chk" id="chk-auto-compile"></span>
+              <span>Recompilation auto</span>
+            </button>
+            <button class="pop-menu-item" id="opt-draft-compile">
+              <span class="pop-menu-chk" id="chk-draft-compile"></span>
+              <span>Sans images (rapide)</span>
+            </button>
+          </div>
           <button class="btn-dl-icon" id="btn-dl-pdf" style="display:none;" title="Télécharger le PDF" aria-label="Télécharger le PDF">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 3v12"/>
@@ -1582,8 +1677,16 @@
             <span id="pdf-zoom-lbl">100%</span>
             <button id="btn-pdf-zin" title="Zoomer le PDF">+</button>
           </div>
+          <div class="pdf-page-nav" id="pdf-page-nav" title="Aller à une page du PDF">
+            <input type="text" id="pdf-page-inp" inputmode="numeric" value="1" aria-label="Numéro de page" />
+            <span>/</span>
+            <span id="pdf-page-total">0</span>
+          </div>
           <button class="btn-hist-icon" id="btn-pdf-find" title="Rechercher dans l’aperçu PDF (Ctrl+F)" aria-label="Rechercher dans le PDF">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
+          <button class="btn-hist-icon" id="btn-pdf-fullscreen" title="Plein écran PDF" aria-label="Plein écran PDF">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
           </button>
           <div class="spacer"></div>
           <span id="pdf-status" style="font-size:11.5px;color:var(--text-2);"></span>
@@ -1730,6 +1833,7 @@
 </div>
 
 <div class="math-preview-tip notranslate" translate="no" id="math-preview-tip" role="tooltip" aria-live="polite"></div>
+<div class="img-hover-tip notranslate" translate="no" id="img-hover-tip" role="tooltip" aria-live="polite"></div>
 <div class="ctx-menu" id="tree-ctx-menu" role="menu"></div>
 
 <!-- DELETE CONFIRM MODAL -->
