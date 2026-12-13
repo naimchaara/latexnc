@@ -356,7 +356,7 @@
 
   /* Studio Workspace (Overleaf 2025 3-Pane Editor with Horizontal Resizable Splitters) */
   .studio { flex: 1; min-height: 0; display: flex; overflow: hidden; }
-  body.resizing { cursor: ew-resize !important; user-select: none !important; }
+  body.resizing, body.resizing * { cursor: ew-resize !important; user-select: none !important; }
   body.resizing iframe { pointer-events: none !important; }
   .pane-splitter {
     width: var(--dim-divider-w); flex-shrink: 0; cursor: ew-resize; position: relative;
