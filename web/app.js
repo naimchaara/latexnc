@@ -2006,12 +2006,10 @@ jobs:
           const h = Math.round((card._baseH || 842) * curScale);
           card.style.width = `${w}px`;
           card.style.height = `${h}px`;
+          card.style.setProperty('--total-scale-factor', String(curScale));
           if (card._canvas) {
             card._canvas.style.width = `${w}px`;
             card._canvas.style.height = `${h}px`;
-          }
-          if (card._textLayer) {
-            card._textLayer.style.transform = `scale(${curScale})`;
           }
         });
         wrap.scrollTop = Math.round(prevTop * ratio);
@@ -4194,64 +4192,80 @@ jobs:
         ctx.scale(dpr, dpr);
         await page.render({ canvasContext: ctx, viewport: vp }).promise;
 
-        const textLayer = document.createElement('div');
-        textLayer.className = 'pdf-text-layer notranslate';
-        textLayer.setAttribute('translate', 'no');
-        textLayer.style.width = `${baseVp.width}px`;
-        textLayer.style.height = `${baseVp.height}px`;
-        textLayer.style.transform = `scale(${fitScale})`;
-        card._textLayer = textLayer;
-
-        try {
-          const tc = await page.getTextContent();
-          const pageH = baseVp.height;
-          const tItems = [];
-          const mCanvas = document.createElement('canvas');
-          const mCtx = mCanvas.getContext('2d');
-          const frag = document.createDocumentFragment();
-          for (const it of (tc.items || [])) {
-            if (typeof it.str !== 'string') continue;
-            if (!it.str && !it.hasEOL) continue;
-            const rawTx = it.transform || [1, 0, 0, 1, 0, 0];
-            if (it.str.trim()) {
-              const x = rawTx[4];
-              const y = pageH - rawTx[5];
-              const h = Math.max(8, Math.hypot(rawTx[2], rawTx[3]) || it.height || 10);
-              const w = Math.max(4, it.width || (it.str.length * h * 0.5));
-              tItems.push({ str: it.str, x, y, w, h });
-            }
-            const vtx = (pdfjsLib.Util && pdfjsLib.Util.transform)
-              ? pdfjsLib.Util.transform(baseVp.transform, rawTx)
-              : [rawTx[0], -rawTx[1], rawTx[2], -rawTx[3], rawTx[4], pageH - rawTx[5]];
-            const fontSize = Math.max(4, Math.hypot(vtx[2], vtx[3]) || Math.hypot(vtx[0], vtx[1]) || it.height || 10);
-            const angle = Math.atan2(vtx[1], vtx[0]);
-            const span = document.createElement('span');
-            span.textContent = it.str + (it.hasEOL ? '\n' : '');
-            span.style.left = `${vtx[4]}px`;
-            span.style.top = `${vtx[5] - fontSize * 0.85}px`;
-            span.style.fontSize = `${fontSize}px`;
-            let scaleX = 1;
-            if (mCtx && it.width > 0 && it.str.length > 0) {
-              mCtx.font = `${fontSize}px sans-serif`;
-              const measured = mCtx.measureText(it.str).width;
-              if (measured > 0) scaleX = Math.max(0.5, Math.min(2.5, it.width / measured));
-            }
-            const transforms = [];
-            if (Math.abs(angle) > 0.001) transforms.push(`rotate(${angle}rad)`);
-            if (Math.abs(scaleX - 1) > 0.01) transforms.push(`scaleX(${scaleX.toFixed(4)})`);
-            if (transforms.length) span.style.transform = transforms.join(' ');
-            frag.appendChild(span);
-          }
-          textLayer.appendChild(frag);
-          state.pdfPageTexts.set(p, tItems);
-        } catch (_) {}
+        card.style.setProperty('--total-scale-factor', String(fitScale));
+        const textLayerDiv = document.createElement('div');
+        textLayerDiv.className = 'pdf-text-layer notranslate';
+        textLayerDiv.setAttribute('translate', 'no');
+        card._textLayer = textLayerDiv;
 
         const badge = document.createElement('div');
         badge.className = 'pdf-page-badge';
         badge.textContent = `${p} / ${pdf.numPages}`;
         card.appendChild(canvas);
-        card.appendChild(textLayer);
+        card.appendChild(textLayerDiv);
         card.appendChild(badge);
+
+        try {
+          const tc = await page.getTextContent();
+          const pageH = baseVp.height;
+          const tItems = [];
+          for (const it of (tc.items || [])) {
+            if (!it.str || !it.str.trim()) continue;
+            const rawTx = it.transform || [1, 0, 0, 1, 0, 0];
+            const x = rawTx[4];
+            const y = pageH - rawTx[5];
+            const h = Math.max(8, Math.hypot(rawTx[2], rawTx[3]) || it.height || 10);
+            const w = Math.max(4, it.width || (it.str.length * h * 0.5));
+            tItems.push({ str: it.str, x, y, w, h });
+          }
+          state.pdfPageTexts.set(p, tItems);
+
+          if (typeof pdfjsLib.TextLayer === 'function') {
+            const tl = new pdfjsLib.TextLayer({
+              textContentSource: tc,
+              container: textLayerDiv,
+              viewport: vp,
+            });
+            await tl.render();
+          }
+          const endOfContent = document.createElement('div');
+          endOfContent.className = 'endOfContent';
+          textLayerDiv.appendChild(endOfContent);
+
+          let startSpan = null;
+          const placeEndOfContent = (targetSpan) => {
+            if (!targetSpan || !startSpan || targetSpan === endOfContent) return;
+            const rel = startSpan.compareDocumentPosition(targetSpan);
+            if (rel & Node.DOCUMENT_POSITION_PRECEDING) {
+              targetSpan.before(endOfContent);
+            } else {
+              targetSpan.after(endOfContent);
+            }
+          };
+          textLayerDiv.addEventListener('mousedown', (ev) => {
+            if (ev.target && ev.target.tagName === 'SPAN') {
+              startSpan = ev.target;
+              startSpan.after(endOfContent);
+            } else {
+              startSpan = null;
+            }
+            textLayerDiv.classList.add('selecting');
+            const onUp = () => {
+              textLayerDiv.classList.remove('selecting');
+              startSpan = null;
+              textLayerDiv.appendChild(endOfContent);
+              window.removeEventListener('mouseup', onUp);
+            };
+            window.addEventListener('mouseup', onUp);
+          });
+          textLayerDiv.addEventListener('mousemove', (ev) => {
+            if (!textLayerDiv.classList.contains('selecting')) return;
+            if (ev.target && ev.target.tagName === 'SPAN') {
+              if (!startSpan) startSpan = ev.target;
+              placeEndOfContent(ev.target);
+            }
+          });
+        } catch (_) {}
 
         const triggerJump = (clientX, clientY) => {
           const rect = canvas.getBoundingClientRect();

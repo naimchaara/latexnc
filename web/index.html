@@ -937,34 +937,66 @@
   .pdf-pages-wrap {
     flex: 1; display: none; flex-direction: column; align-items: center;
     gap: 16px; padding: 18px 16px; overflow: auto; background: var(--pdf-canvas-bg);
+    user-select: none; -webkit-user-select: none;
   }
   .pdf-pages-wrap.busy { cursor: wait; }
   .pdf-page-card {
     position: relative; background: var(--pdf-page-bg);
     box-shadow: var(--shadow-pdf-page); border-radius: var(--rad-xs);
     overflow: hidden; flex-shrink: 0;
+    --scale-round-x: 1px;
+    --scale-round-y: 1px;
+    --total-scale-factor: 1;
+    user-select: none; -webkit-user-select: none;
   }
   .pdf-page-card canvas { display: block; }
   .pdf-text-layer {
-    position: absolute; left: 0; top: 0;
-    transform-origin: 0 0;
+    position: absolute; inset: 0;
+    overflow: clip;
+    opacity: 1;
     line-height: 1;
-    overflow: hidden;
+    text-size-adjust: none;
+    forced-color-adjust: none;
+    transform-origin: 0 0;
+    z-index: 2;
     user-select: text; -webkit-user-select: text;
     cursor: text;
+    --font-height: 10px;
+    --scale-x: 1;
+    --rotate: 0deg;
   }
-  .pdf-text-layer span {
+  .pdf-text-layer :is(span, br) {
+    color: transparent;
     position: absolute;
     white-space: pre;
-    color: transparent;
+    cursor: text;
     transform-origin: 0% 0%;
-    font-family: sans-serif;
   }
-  .pdf-text-layer span::selection, .pdf-text-layer::selection {
+  .pdf-text-layer span {
+    z-index: 1;
+    font-size: calc(var(--total-scale-factor, 1) * var(--font-height));
+    transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1));
+  }
+  .pdf-text-layer ::selection {
     background: rgba(43, 125, 233, 0.32);
     color: transparent;
   }
+  .pdf-text-layer br::selection {
+    background: transparent;
+  }
+  .pdf-text-layer .endOfContent {
+    display: block;
+    position: absolute;
+    inset: 100% 0 0;
+    z-index: 0;
+    cursor: default;
+    user-select: none; -webkit-user-select: none;
+  }
+  .pdf-text-layer.selecting .endOfContent {
+    top: 0;
+  }
   .pdf-page-badge {
+    z-index: 3;
     position: absolute; right: 8px; bottom: 8px;
     background: var(--pdf-page-badge-bg); color: var(--text-on-brand);
     font-size: var(--text-xs); font-weight: var(--fw-semibold);
