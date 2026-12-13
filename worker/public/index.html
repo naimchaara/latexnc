@@ -945,6 +945,25 @@
     overflow: hidden; flex-shrink: 0;
   }
   .pdf-page-card canvas { display: block; }
+  .pdf-text-layer {
+    position: absolute; left: 0; top: 0;
+    transform-origin: 0 0;
+    line-height: 1;
+    overflow: hidden;
+    user-select: text; -webkit-user-select: text;
+    cursor: text;
+  }
+  .pdf-text-layer span {
+    position: absolute;
+    white-space: pre;
+    color: transparent;
+    transform-origin: 0% 0%;
+    font-family: sans-serif;
+  }
+  .pdf-text-layer span::selection, .pdf-text-layer::selection {
+    background: rgba(43, 125, 233, 0.32);
+    color: transparent;
+  }
   .pdf-page-badge {
     position: absolute; right: 8px; bottom: 8px;
     background: var(--pdf-page-badge-bg); color: var(--text-on-brand);

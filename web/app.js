@@ -1216,6 +1216,21 @@ jobs:
 
   function getTemplateContent(kind, title) {
     const author = (state.user && (state.user.name || state.user.login)) || 'Auteur';
+    if (kind === 'ulb_bib') {
+      return [
+        '@article{Matos2004,',
+        '  author  = {Matos, R. S. and Laursen, T. A. and Vargas, J. V. C. and Bejan, A.},',
+        '  title   = {Three-dimensional Optimization of Staggered Finned Circular and Elliptic Tubes in Forced Convection},',
+        '  journal = {International Journal of Thermal Sciences},',
+        '  year    = {2004},',
+        '  volume  = {43},',
+        '  number  = {5},',
+        '  pages   = {477--487},',
+        '  doi     = {10.1016/j.ijthermalsci.2003.10.003}',
+        '}',
+        '',
+      ].join('\n');
+    }
     if (kind === 'ulb') {
       return [
         '\\documentclass[12pt,a4paper]{ULBreport}',
@@ -1263,6 +1278,12 @@ jobs:
         '    logo={Pictures/logo-polytech.jpg},',
         '    manyAuthor',
         '}',
+        '',
+        '\\section{Introduction}',
+        'Exemple de citation bibliographique~\\cite{Matos2004}.',
+        '',
+        '\\bibliographystyle{plain}',
+        '\\bibliography{references}',
         '',
         '\\end{document}',
         '',
@@ -1589,6 +1610,7 @@ jobs:
       const tpl = $('np-template-sel').value || 'ulb';
       if (tpl === 'ulb') {
         filesToPush.push({ path: 'main.tex', b64: utf8ToB64(getTemplateContent('ulb', rawName)) });
+        filesToPush.push({ path: 'references.bib', b64: utf8ToB64(getTemplateContent('ulb_bib', rawName)) });
         const ulbAssets = [
           { src: './templates/ulb/ULBreport.cls', dst: 'ULBreport.cls' },
           { src: './templates/ulb/Pictures/logo-polytech.jpg', dst: 'Pictures/logo-polytech.jpg' },
@@ -1987,6 +2009,9 @@ jobs:
           if (card._canvas) {
             card._canvas.style.width = `${w}px`;
             card._canvas.style.height = `${h}px`;
+          }
+          if (card._textLayer) {
+            card._textLayer.style.transform = `scale(${curScale})`;
           }
         });
         wrap.scrollTop = Math.round(prevTop * ratio);
@@ -4169,19 +4194,55 @@ jobs:
         ctx.scale(dpr, dpr);
         await page.render({ canvasContext: ctx, viewport: vp }).promise;
 
+        const textLayer = document.createElement('div');
+        textLayer.className = 'pdf-text-layer notranslate';
+        textLayer.setAttribute('translate', 'no');
+        textLayer.style.width = `${baseVp.width}px`;
+        textLayer.style.height = `${baseVp.height}px`;
+        textLayer.style.transform = `scale(${fitScale})`;
+        card._textLayer = textLayer;
+
         try {
           const tc = await page.getTextContent();
           const pageH = baseVp.height;
           const tItems = [];
+          const mCanvas = document.createElement('canvas');
+          const mCtx = mCanvas.getContext('2d');
+          const frag = document.createDocumentFragment();
           for (const it of (tc.items || [])) {
-            if (!it.str || !it.str.trim()) continue;
-            const tx = it.transform || [1, 0, 0, 1, 0, 0];
-            const x = tx[4];
-            const y = pageH - tx[5];
-            const h = Math.max(8, Math.hypot(tx[2], tx[3]) || it.height || 10);
-            const w = Math.max(4, it.width || (it.str.length * h * 0.5));
-            tItems.push({ str: it.str, x, y, w, h });
+            if (typeof it.str !== 'string') continue;
+            if (!it.str && !it.hasEOL) continue;
+            const rawTx = it.transform || [1, 0, 0, 1, 0, 0];
+            if (it.str.trim()) {
+              const x = rawTx[4];
+              const y = pageH - rawTx[5];
+              const h = Math.max(8, Math.hypot(rawTx[2], rawTx[3]) || it.height || 10);
+              const w = Math.max(4, it.width || (it.str.length * h * 0.5));
+              tItems.push({ str: it.str, x, y, w, h });
+            }
+            const vtx = (pdfjsLib.Util && pdfjsLib.Util.transform)
+              ? pdfjsLib.Util.transform(baseVp.transform, rawTx)
+              : [rawTx[0], -rawTx[1], rawTx[2], -rawTx[3], rawTx[4], pageH - rawTx[5]];
+            const fontSize = Math.max(4, Math.hypot(vtx[2], vtx[3]) || Math.hypot(vtx[0], vtx[1]) || it.height || 10);
+            const angle = Math.atan2(vtx[1], vtx[0]);
+            const span = document.createElement('span');
+            span.textContent = it.str + (it.hasEOL ? '\n' : '');
+            span.style.left = `${vtx[4]}px`;
+            span.style.top = `${vtx[5] - fontSize * 0.85}px`;
+            span.style.fontSize = `${fontSize}px`;
+            let scaleX = 1;
+            if (mCtx && it.width > 0 && it.str.length > 0) {
+              mCtx.font = `${fontSize}px sans-serif`;
+              const measured = mCtx.measureText(it.str).width;
+              if (measured > 0) scaleX = Math.max(0.5, Math.min(2.5, it.width / measured));
+            }
+            const transforms = [];
+            if (Math.abs(angle) > 0.001) transforms.push(`rotate(${angle}rad)`);
+            if (Math.abs(scaleX - 1) > 0.01) transforms.push(`scaleX(${scaleX.toFixed(4)})`);
+            if (transforms.length) span.style.transform = transforms.join(' ');
+            frag.appendChild(span);
           }
+          textLayer.appendChild(frag);
           state.pdfPageTexts.set(p, tItems);
         } catch (_) {}
 
@@ -4189,6 +4250,7 @@ jobs:
         badge.className = 'pdf-page-badge';
         badge.textContent = `${p} / ${pdf.numPages}`;
         card.appendChild(canvas);
+        card.appendChild(textLayer);
         card.appendChild(badge);
 
         const triggerJump = (clientX, clientY) => {
