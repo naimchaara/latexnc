@@ -72,7 +72,6 @@ function runLatexmk(cwd, mainRelPath) {
       '-no-shell-escape',
       '-interaction=nonstopmode',
       '-file-line-error',
-      '-halt-on-error',
       '--',
       mainRelPath,
     ];
@@ -155,11 +154,14 @@ const server = http.createServer(async (req, res) => {
 
       const result = await runLatexmk(workDir, mainRel);
       const stem = mainRel.replace(/\.tex$/i, '');
-      const pdfPath = path.resolve(workDir, `${stem}.pdf`);
-      const logPath = path.resolve(workDir, `${stem}.log`);
+      const baseStem = path.basename(stem);
+      const pdfCandidates = [path.resolve(workDir, `${stem}.pdf`), path.resolve(workDir, `${baseStem}.pdf`)];
+      const logCandidates = [path.resolve(workDir, `${stem}.log`), path.resolve(workDir, `${baseStem}.log`)];
 
       let pdfBuf = null;
-      try { pdfBuf = await fs.readFile(pdfPath); } catch (_) {}
+      for (const p of pdfCandidates) {
+        try { pdfBuf = await fs.readFile(p); if (pdfBuf && pdfBuf.length > 500) break; } catch (_) {}
+      }
 
       if (pdfBuf && pdfBuf.length > 500 && pdfBuf[0] === 0x25 && pdfBuf[1] === 0x50) {
         res.writeHead(200, {
@@ -172,10 +174,12 @@ const server = http.createServer(async (req, res) => {
       }
 
       let logTxt = result.logs;
-      try {
-        const fileLog = await fs.readFile(logPath, 'utf8');
-        if (fileLog) logTxt = fileLog.slice(-40000);
-      } catch (_) {}
+      for (const lp of logCandidates) {
+        try {
+          const fileLog = await fs.readFile(lp, 'utf8');
+          if (fileLog) { logTxt = fileLog.slice(-40000); break; }
+        } catch (_) {}
+      }
       return sendJson(res, 422, { error: 'COMPILE_FAILED', logs: logTxt || 'No output PDF generated.' });
     } finally {
       releaseCompileSlot();
