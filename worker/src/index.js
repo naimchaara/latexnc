@@ -1394,6 +1394,40 @@ export async function handleRequest(request, env) {
     return new Response(up.body, { status: up.status, headers: hdrs });
   }
 
+  // 5a) POST /api/compile -> Authenticated + CSRF-protected proxy to dedicated fast private TeX Live compiler
+  if (url.pathname === '/api/compile' && request.method === 'POST') {
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
+    const auth = await getAuthContext(request, env);
+    if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
+    const csrf = verifyCsrf(request, auth, env);
+    if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
+    const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
+    if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
+    if (!checkRateLimit(`compile:${auth.user.id}`, 30, 60_000)) {
+      return jsonResp({ error: 'RATE_LIMITED' }, 429, request, env);
+    }
+    const base = String((env && env.COMPILER_URL) || '').trim().replace(/\/+$/, '');
+    const apiKey = String((env && env.COMPILER_API_KEY) || '').trim();
+    if (!base || !/^https:\/\//i.test(base) || apiKey.length < 16) {
+      return jsonResp({ error: 'PRIVATE_COMPILER_NOT_CONFIGURED' }, 503, request, env);
+    }
+    try {
+      const up = await fetch(`${base}/builds/sync`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: request.body,
+      });
+      const hdrs = new Headers(getSecurityHeaders(request, env));
+      hdrs.set('Content-Type', up.headers.get('Content-Type') || 'application/json');
+      return new Response(up.body, { status: up.status, headers: hdrs });
+    } catch (_) {
+      return jsonResp({ error: 'PRIVATE_COMPILER_UNREACHABLE' }, 502, request, env);
+    }
+  }
+
   // 5b) GET /api/doi?doi=... -> Authenticated same-origin BibTeX lookup via doi.org (no CSP relaxation needed)
   if (url.pathname === '/api/doi' && request.method === 'GET') {
     if (!hasRevocationKv(env)) return kvMissingResp(request, env);

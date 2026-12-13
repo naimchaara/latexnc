@@ -1679,6 +1679,75 @@ await test('v5-doi-proxy-validation: GET /api/doi enforces auth, strict DOI form
   }
 });
 
+await test('v5-private-compile-proxy: POST /api/compile enforces auth, CSRF, 503 when unconfigured, and forwards Bearer key to private compiler', async () => {
+  installMockGitHub();
+  const prevFetch = globalThis.fetch;
+  let capturedAuth = '';
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u === 'https://compiler.example.test/builds/sync') {
+      capturedAuth = (init && init.headers && init.headers.Authorization) || '';
+      return new Response('%PDF-1.7\n' + '0'.repeat(600), {
+        status: 200,
+        headers: { 'Content-Type': 'application/pdf' },
+      });
+    }
+    return prevFetch(url, init);
+  };
+  try {
+    const testIp = '198.51.100.78';
+    // 1) Unauthenticated -> 401
+    const rUnauth = await handleRequest(new Request(`${WORKER_ORIGIN}/api/compile`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ compiler: 'pdflatex', resources: [] }),
+    }), MOCK_ENV);
+    assert.equal(rUnauth.status, 401);
+
+    // 2) Authenticated cookie without CSRF -> 403
+    const login = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/pat`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'tok_owner' }),
+    }), MOCK_ENV);
+    assert.equal(login.status, 200);
+    const cookie = extractCookiesFromResp(login);
+    const csrf = (await login.json()).csrfToken;
+    const rNoCsrf = await handleRequest(new Request(`${WORKER_ORIGIN}/api/compile`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Cookie: cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ compiler: 'pdflatex', resources: [] }),
+    }), MOCK_ENV);
+    assert.equal(rNoCsrf.status, 403);
+
+    // 3) Unconfigured COMPILER_URL -> 503 PRIVATE_COMPILER_NOT_CONFIGURED
+    const rUnconf = await handleRequest(new Request(`${WORKER_ORIGIN}/api/compile`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Cookie: cookie, 'X-LaTeXNC-CSRF': csrf, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ compiler: 'pdflatex', resources: [] }),
+    }), MOCK_ENV);
+    assert.equal(rUnconf.status, 503);
+    assert.equal((await rUnconf.json()).error, 'PRIVATE_COMPILER_NOT_CONFIGURED');
+
+    // 4) Configured COMPILER_URL + COMPILER_API_KEY -> forwards Bearer key and returns PDF
+    const envWithComp = {
+      ...MOCK_ENV,
+      COMPILER_URL: 'https://compiler.example.test/',
+      COMPILER_API_KEY: 'super_secret_compiler_key_123456',
+    };
+    const rOk = await handleRequest(new Request(`${WORKER_ORIGIN}/api/compile`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Cookie: cookie, 'X-LaTeXNC-CSRF': csrf, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ compiler: 'pdflatex', resources: [{ path: 'main.tex', content: 'hi', main: true }] }),
+    }), envWithComp);
+    assert.equal(rOk.status, 200);
+    assert.equal(rOk.headers.get('Content-Type'), 'application/pdf');
+    assert.equal(capturedAuth, 'Bearer super_secret_compiler_key_123456');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 await test('Non-regression: all core UI elements remain intact in web/index.html', () => {
   for (const id of [
     'panel-projects', 'panel-editor', 'panel-requests', 'panel-admin',

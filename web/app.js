@@ -5184,83 +5184,110 @@ jobs:
         return;
       }
 
-      // 1) Tier 1 — Ultra-fast CORS LaTeX-on-HTTP (latex.ytotech.com) -> 2-4s PDF.js compile on BOTH Mobile & Desktop!
+      // 0 & 1) Fast JSON compilers: Tier 0 (Dedicated private /api/compile) -> Tier 1 (latex.ytotech.com)
       let fetchedPdfOk = false;
-      if (totalBytes <= 14 * 1024 * 1024 && allProjectFiles.length <= 60) {
-        try {
-          const ytoResources = [];
-          for (const entry of flatEntries) {
-            const f = entry.file;
-            if (f.isText) {
-              let rawTxt = '';
-              if (f.path === state.activeFile && !f.isImage) rawTxt = getEditorFullText();
-              else {
-                const c = state.fileCache.get(f.path);
-                rawTxt = (c && c.text) || '';
+      if (totalBytes <= 20 * 1024 * 1024 && allProjectFiles.length <= 75) {
+        const ytoResources = [];
+        for (const entry of flatEntries) {
+          const f = entry.file;
+          if (f.isText) {
+            let rawTxt = '';
+            if (f.path === state.activeFile && !f.isImage) rawTxt = getEditorFullText();
+            else {
+              const c = state.fileCache.get(f.path);
+              rawTxt = (c && c.text) || '';
+            }
+            if (f.path === mainFile.path && (missingGfx.length || state.compileDraftMode)) {
+              rawTxt = `\\PassOptionsToPackage{draft}{graphicx}\n${rawTxt}`;
+            }
+            ytoResources.push({
+              path: f.path,
+              content: rawTxt,
+              ...(f.path === mainFile.path ? { main: true } : {}),
+            });
+          } else if (!state.compileDraftMode) {
+            const bytes = binBlobCache.get(f.sha);
+            if (bytes) {
+              let b64 = '';
+              const chunk = 0x8000;
+              for (let i = 0; i < bytes.length; i += chunk) {
+                b64 += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
               }
-              if (f.path === mainFile.path && (missingGfx.length || state.compileDraftMode)) {
-                rawTxt = `\\PassOptionsToPackage{draft}{graphicx}\n${rawTxt}`;
-              }
-              ytoResources.push({
-                path: f.path,
-                content: rawTxt,
-                ...(f.path === mainFile.path ? { main: true } : {}),
-              });
-            } else if (!state.compileDraftMode) {
-              const bytes = binBlobCache.get(f.sha);
-              if (bytes) {
-                let b64 = '';
-                const chunk = 0x8000;
-                for (let i = 0; i < bytes.length; i += chunk) {
-                  b64 += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-                }
-                ytoResources.push({ path: f.path, file: btoa(b64) });
-              }
+              ytoResources.push({ path: f.path, file: btoa(b64) });
             }
           }
-          const yAc = new AbortController();
-          const yTimer = setTimeout(() => yAc.abort(), 18000);
-          let yResp;
-          try {
-            yResp = await fetch('https://latex.ytotech.com/builds/sync', {
+        }
+        const jsonPayload = JSON.stringify({ compiler: 'pdflatex', resources: ytoResources });
+        const compileEndpoints = [];
+        if (state.useWorkerSession) {
+          compileEndpoints.push({
+            url: '/api/compile',
+            timeoutMs: 40000,
+            init: {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(state.csrfToken ? { 'X-LaTeXNC-CSRF': state.csrfToken } : {}),
+              },
+              body: jsonPayload,
+            },
+          });
+        }
+        if (totalBytes <= 14 * 1024 * 1024 && allProjectFiles.length <= 60) {
+          compileEndpoints.push({
+            url: 'https://latex.ytotech.com/builds/sync',
+            timeoutMs: 18000,
+            init: {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ compiler: 'pdflatex', resources: ytoResources }),
-              signal: yAc.signal,
-            });
-          } finally {
-            clearTimeout(yTimer);
-          }
-          const yCt = (yResp.headers.get('content-type') || '').toLowerCase();
-          if (yResp.ok && yCt.includes('pdf')) {
-            const buf = await yResp.arrayBuffer();
-            const bytes = new Uint8Array(buf);
-            if (bytes.length > 500 && bytes[0] === 0x25 && bytes[1] === 0x50) { // %PDF
-              state.pdfBytes = bytes;
-              if (state.pdfBlobUrl) URL.revokeObjectURL(state.pdfBlobUrl);
-              state.pdfBlobUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-              $('btn-dl-pdf').style.display = 'inline-flex';
-              const usedPdfJs = await renderPdfWithPdfJs(bytes);
-              if (usedPdfJs) {
-                fetchedPdfOk = true;
-                const secs = ((performance.now() - t0) / 1000).toFixed(1);
-                $('pdf-status').textContent = missingGfx.length
-                  ? `Aperçu brouillon (${secs}s)`
-                  : `✓ Compilé en ${secs}s`;
+              body: jsonPayload,
+            },
+          });
+        }
+
+        for (const ep of compileEndpoints) {
+          if (fetchedPdfOk) break;
+          try {
+            const ac = new AbortController();
+            const timer = setTimeout(() => ac.abort(), ep.timeoutMs);
+            let yResp;
+            try {
+              yResp = await fetch(ep.url, { ...ep.init, signal: ac.signal });
+            } finally {
+              clearTimeout(timer);
+            }
+            const yCt = (yResp.headers.get('content-type') || '').toLowerCase();
+            if (yResp.ok && yCt.includes('pdf')) {
+              const buf = await yResp.arrayBuffer();
+              const bytes = new Uint8Array(buf);
+              if (bytes.length > 500 && bytes[0] === 0x25 && bytes[1] === 0x50) { // %PDF
+                state.pdfBytes = bytes;
+                if (state.pdfBlobUrl) URL.revokeObjectURL(state.pdfBlobUrl);
+                state.pdfBlobUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+                $('btn-dl-pdf').style.display = 'inline-flex';
+                const usedPdfJs = await renderPdfWithPdfJs(bytes);
+                if (usedPdfJs) {
+                  fetchedPdfOk = true;
+                  const secs = ((performance.now() - t0) / 1000).toFixed(1);
+                  $('pdf-status').textContent = (missingGfx.length || state.compileDraftMode)
+                    ? `Aperçu brouillon (${secs}s)`
+                    : `✓ Compilé en ${secs}s`;
+                }
+              }
+            } else if (yResp.status !== 502 && yResp.status !== 503 && yCt.includes('json')) {
+              const errJson = await yResp.json().catch(() => null);
+              const logs = errJson && (errJson.logs || errJson.error || '');
+              if (logs && /! |Emergency stop|LaTeX Error|Undefined control sequence/i.test(String(logs))) {
+                const errs = parseLatexLogErrors(String(logs), mainFile.path);
+                $('pdf-status').textContent = `❌ ${errs.length} erreur(s) LaTeX`;
+                showPdfErrorView(errs, String(logs), { allowForce: false });
+                return;
               }
             }
-          } else if (yCt.includes('json')) {
-            const errJson = await yResp.json().catch(() => null);
-            const logs = errJson && (errJson.logs || errJson.error || '');
-            if (logs && /! |Emergency stop|LaTeX Error|Undefined control sequence/i.test(String(logs))) {
-              const errs = parseLatexLogErrors(String(logs), mainFile.path);
-              $('pdf-status').textContent = `❌ ${errs.length} erreur(s) LaTeX`;
-              showPdfErrorView(errs, String(logs), { allowForce: false });
-              return;
-            }
+          } catch (_) {
+            // Try next compiler tier
           }
-        } catch (_) {
-          // Network/timeout fallback handled below
         }
       }
 
