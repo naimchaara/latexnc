@@ -5239,24 +5239,7 @@ jobs:
             },
           });
         }
-        // 2) Pressa (fast YtoTech equivalent via authenticated same-origin Worker proxy)
-        if (state.useWorkerSession && totalBytes <= 11 * 1024 * 1024 && allProjectFiles.length <= 60) {
-          compileEndpoints.push({
-            id: 'pressa',
-            url: '/api/compile/pressa',
-            timeoutMs: 15000,
-            init: {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: {
-                'Content-Type': 'application/json',
-                ...(state.csrfToken ? { 'X-LaTeXNC-CSRF': state.csrfToken } : {}),
-              },
-              body: jsonPayload,
-            },
-          });
-        }
-        // 3) Dedicated private compiler (Render Frankfurt, direct-pdflatex + warm cache, zero quota/ban)
+        // 2) Dedicated private compiler (Render Frankfurt, direct-pdflatex + warm cache, zero quota/ban)
         if (state.useWorkerSession) {
           compileEndpoints.push({
             id: 'private',
