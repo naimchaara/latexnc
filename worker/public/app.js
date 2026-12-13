@@ -5164,15 +5164,20 @@ jobs:
         let triggeredBySave = false;
         if (state.dirty) { await saveAndPushFile(true); triggeredBySave = true; }
         if (!triggeredBySave) {
-          const disp = await gh(`${repoApi(state.activeRepo)}/actions/workflows/compile.yml/dispatches`, {
-            method: 'POST', okStatuses: [204, 404, 422], body: { ref: 'main' },
+          let disp = await gh(`${repoApi(state.activeRepo)}/actions/workflows/compile.yml/dispatches`, {
+            method: 'POST', okStatuses: [204, 403, 404, 422], body: { ref: 'main' },
           });
           if (disp.status === 404 || disp.status === 422) {
             await ensureCompileWorkflow().catch(() => {});
             await new Promise((r) => setTimeout(r, 1500));
-            await gh(`${repoApi(state.activeRepo)}/actions/workflows/compile.yml/dispatches`, {
-              method: 'POST', okStatuses: [204, 404, 422], body: { ref: 'main' },
-            }).catch(() => {});
+            disp = await gh(`${repoApi(state.activeRepo)}/actions/workflows/compile.yml/dispatches`, {
+              method: 'POST', okStatuses: [204, 403, 404, 422], body: { ref: 'main' },
+            });
+          }
+          if (disp.status !== 204) {
+            $('pdf-status').textContent = '⚠ Compilateur indisponible';
+            toast('Aucun compilateur disponible pour le moment (vérifiez Render ou réessayez dans quelques secondes).', 5500);
+            return;
           }
         }
         setTimeout(() => waitAndLoadGitHubPdf(ghT0), 2500);
