@@ -1458,17 +1458,12 @@ jobs:
         const desc = String(repo.description || '');
         const m = desc.match(/^Projet LaTeXNC\s*:\s*(.+)$/i);
         const dispName = m ? m[1].trim() : (repo.name || 'Projet');
-        const isWrite = inv.permissions === 'write' || inv.permissions === 'admin';
-        const roleLbl = isWrite
-          ? (isEn ? 'Read & Write' : 'Lecture & Écriture')
-          : (isEn ? 'Read-only' : 'Lecture seule');
         return `
           <label class="row-item" style="padding:7px 10px;cursor:pointer;">
             <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
               <input type="checkbox" class="inv-accept-chk" data-inv-id="${inv.id}" checked />
               <strong class="notranslate" translate="no" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(dispName)}</strong>
             </span>
-            <span class="pill ${isWrite ? 'pill-write' : 'pill-read'}" style="padding:1px 7px;font-size:10.5px;flex-shrink:0;">${esc(roleLbl)}</span>
           </label>
         `;
       }).join('');
@@ -1567,57 +1562,11 @@ jobs:
     }
   }
 
-  function renderNpOwnerSelect() {
-    const sel = $('np-owner-sel');
-    if (!sel) return;
-    const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
-    const myLogin = (state.user && state.user.login) || '';
-    let saved = '';
-    try { saved = localStorage.getItem('latexnc_default_owner') || ''; } catch (_) {}
-    sel.innerHTML = '';
-    const optMe = document.createElement('option');
-    optMe.value = '';
-    optMe.textContent = isEn ? `Personal account (@${myLogin})` : `Compte personnel (@${myLogin})`;
-    sel.appendChild(optMe);
-    for (const o of (state.adminOrgs || [])) {
-      const opt = document.createElement('option');
-      opt.value = o.login;
-      opt.textContent = isEn ? `Organization: ${o.login} (dedicated space + read-only)` : `Organisation : ${o.login} (espace dédié + lecture seule)`;
-      sel.appendChild(opt);
-    }
-    if (saved && Array.from(sel.options).some((o) => o.value.toLowerCase() === saved.toLowerCase())) {
-      const match = Array.from(sel.options).find((o) => o.value.toLowerCase() === saved.toLowerCase());
-      if (match) sel.value = match.value;
-    }
-  }
-
-  if ($('np-owner-sel')) {
-    $('np-owner-sel').onchange = () => {
-      try { localStorage.setItem('latexnc_default_owner', $('np-owner-sel').value || ''); } catch (_) {}
-    };
-  }
-  if ($('btn-np-orgs-refresh')) {
-    $('btn-np-orgs-refresh').onclick = async () => {
-      const b = $('btn-np-orgs-refresh');
-      b.disabled = true;
-      try {
-        if (state.useWorkerSession) {
-          const r = await workerApi('/api/projects/orgs');
-          state.adminOrgs = (r.json && r.json.adminOrgs) || [];
-        }
-        renderNpOwnerSelect();
-        toast(`✓ ${(state.adminOrgs || []).length} organisation(s) trouvée(s)`);
-      } catch (e) { toast(`Erreur : ${e.message}`, 4000); }
-      finally { b.disabled = false; }
-    };
-  }
-
   $('btn-new-shared-proj').onclick = () => {
     npImportedFiles = [];
     updateNpImportSummary();
     $('np-name').value = '';
     $('np-paste-code').value = '';
-    renderNpOwnerSelect();
     $('new-proj-modal').classList.add('open');
     setTimeout(() => $('np-name').focus(), 50);
   };
@@ -1666,18 +1615,17 @@ jobs:
     btn.disabled = true; btn.textContent = 'Création…';
     try {
       toast(`Création de « ${rawName} » (${filesToPush.length} fichier(s))…`);
-      const chosenOrg = ($('np-owner-sel') && $('np-owner-sel').value || '').trim();
       const repoRes = state.useWorkerSession
         ? await workerApi('/api/projects', {
             method: 'POST',
-            body: { name: slug, org: chosenOrg || undefined, private: true, auto_init: true, description: `Projet LaTeXNC : ${rawName}` },
+            body: { name: slug, private: true, auto_init: true, description: `Projet LaTeXNC : ${rawName}` },
           })
-        : await gh(chosenOrg ? `/orgs/${encodeURIComponent(chosenOrg)}/repos` : '/user/repos', {
+        : await gh('/user/repos', {
             method: 'POST',
             body: { name: slug, private: true, auto_init: true, description: `Projet LaTeXNC : ${rawName}` },
           });
       const createdSlug = (repoRes.json && repoRes.json.name) || slug;
-      const createdOwner = (repoRes.json && repoRes.json.owner && repoRes.json.owner.login) || chosenOrg || state.user.login;
+      const createdOwner = (repoRes.json && repoRes.json.owner && repoRes.json.owner.login) || state.user.login;
       const createdRef = { owner: createdOwner, repo: createdSlug };
       await gh(`${repoApi(createdRef)}/topics`, {
         method: 'PUT',
@@ -5379,7 +5327,6 @@ jobs:
         const row = document.createElement('div');
         row.className = 'row-item';
         row.style.padding = '7px 10px';
-        const isOrgRepo = cpActiveRepo && cpActiveRepo.ownerType === 'Organization';
         row.innerHTML = `
           <div style="display:flex;align-items:center;gap:8px;">
             <img class="avatar" src="${esc(a.avatar)}" alt="" />
@@ -5387,24 +5334,9 @@ jobs:
             ${a.pending ? '<span class="pill pill-read">En attente</span>' : '<span class="pill pill-write">Actif</span>'}
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
-            <select class="perm-sel" style="height:28px;padding:0 6px;font-size:12px;">
-              <option value="pull" ${a.perm === 'pull' ? 'selected' : ''} ${isOrgRepo ? '' : 'disabled'}>👁 Lecture seule${isOrgRepo ? '' : ' (Org)'}</option>
-              <option value="push" ${a.perm === 'push' ? 'selected' : ''}>✏️ Lecture &amp; Écriture</option>
-            </select>
             <button class="btn btn-danger" style="height:28px;padding:0 8px;">✕ Retirer</button>
           </div>
         `;
-        row.querySelector('.perm-sel').onchange = async (e) => {
-          const perm = e.target.value;
-          try {
-            if (a.invId) {
-              await gh(`${repoApi(cpActiveRepo)}/invitations/${a.invId}`, { method: 'PATCH', body: { permissions: perm === 'push' ? 'write' : 'read' } });
-            } else {
-              await gh(`${repoApi(cpActiveRepo)}/collaborators/${encodeURIComponent(a.login)}`, { method: 'PUT', body: { permission: perm } });
-            }
-            toast(`✓ Droits mis à jour pour @${a.login}`);
-          } catch (err) { toast(`Erreur : ${err.message}`, 4500); loadProjectCollabsList(); }
-        };
         row.querySelector('.btn-danger').onclick = async () => {
           if (!confirm(`Retirer @${a.login} de « ${cpActiveRepo.displayName || cpActiveRepo.repo} » ?`)) return;
           try {
@@ -5425,25 +5357,6 @@ jobs:
     $('cp-proj-name').textContent = r.displayName || r.repo;
     $('cp-add-login').value = '';
     $('cp-dir-search').value = '';
-    const isOrgRepo = r.ownerType === 'Organization';
-    const permSel = $('cp-add-perm');
-    const roHint = $('cp-ro-hint');
-    if (permSel) {
-      const pullOpt = permSel.querySelector('option[value="pull"]');
-      if (pullOpt) pullOpt.disabled = !isOrgRepo;
-      if (!isOrgRepo) permSel.value = 'push';
-    }
-    if (roHint) {
-      const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
-      if (!isOrgRepo) {
-        roHint.textContent = isEn
-          ? 'GitHub note: Read-only access requires a project stored in a GitHub Organization (selectable in "+ New project").'
-          : 'Note GitHub : le rôle « Lecture seule » nécessite un projet hébergé dans une Organisation GitHub (choisissable dans « + Nouveau projet »).';
-        roHint.style.display = 'block';
-      } else {
-        roHint.style.display = 'none';
-      }
-    }
     $('collab-proj-modal').classList.add('open');
     await Promise.all([loadDirectoryAndBans(), loadProjectCollabsList()]);
     renderCpDirGrid();
@@ -5454,11 +5367,10 @@ jobs:
   $('btn-cp-add').onclick = async () => {
     if (!cpActiveRepo) return;
     const login = $('cp-add-login').value.trim().replace(/^@/, '');
-    const perm = $('cp-add-perm').value;
     if (!login) { toast('Sélectionnez un profil ou saisissez un login GitHub.'); return; }
     if (state.bannedLogins.has(login.toLowerCase())) { toast(`@${login} est banni de LaTeXNC.`, 4000); return; }
     try {
-      await gh(`${repoApi(cpActiveRepo)}/collaborators/${encodeURIComponent(login)}`, { method: 'PUT', body: { permission: perm } });
+      await gh(`${repoApi(cpActiveRepo)}/collaborators/${encodeURIComponent(login)}`, { method: 'PUT', body: { permission: 'push' } });
       $('cp-add-login').value = '';
       toast(`✓ Invitation envoyée à @${login}`);
       await loadProjectCollabsList();
@@ -5467,7 +5379,7 @@ jobs:
 
   // --- Community Directory (Step 1: Invite Members Directly to Selected Projects) ---
   const selectedDirUsers = new Set();
-  const selectedInviteProjects = new Map(); // fullName -> permission ('push'|'pull')
+  const selectedInviteProjects = new Set(); // fullName
 
   function updateInviteSendBtn() {
     const manual = ($('dir-manual-login') ? $('dir-manual-login').value : '').trim().replace(/^@/, '');
@@ -5489,31 +5401,22 @@ jobs:
       return;
     }
     for (const r of myOwned) {
-      const isOrg = r.ownerType === 'Organization';
       const checked = selectedInviteProjects.has(r.fullName);
-      const curPerm = selectedInviteProjects.get(r.fullName) || 'push';
-      const row = document.createElement('div');
+      const row = document.createElement('label');
       row.className = 'row-item';
-      row.style.padding = '6px 10px';
+      row.style.padding = '7px 10px';
+      row.style.cursor = 'pointer';
       row.innerHTML = `
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;min-width:0;">
+        <span style="display:flex;align-items:center;gap:8px;min-width:0;">
           <input type="checkbox" class="inv-proj-chk" ${checked ? 'checked' : ''} />
           <strong class="notranslate" translate="no" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.displayName || r.repo)}</strong>
-        </label>
-        <select class="inv-proj-perm" style="height:26px;padding:0 6px;font-size:12px;">
-          <option value="push" ${curPerm === 'push' ? 'selected' : ''}>✏️ ${isEn ? 'Read & Write' : 'Lecture & Écriture'}</option>
-          <option value="pull" ${curPerm === 'pull' ? 'selected' : ''} ${isOrg ? '' : 'disabled'}>👁 ${isEn ? 'Read-only' : 'Lecture seule'}${isOrg ? '' : ' (Org)'}</option>
-        </select>
+        </span>
       `;
       const chk = row.querySelector('.inv-proj-chk');
-      const sel = row.querySelector('.inv-proj-perm');
       chk.onchange = () => {
-        if (chk.checked) selectedInviteProjects.set(r.fullName, sel.value);
+        if (chk.checked) selectedInviteProjects.add(r.fullName);
         else selectedInviteProjects.delete(r.fullName);
         updateInviteSendBtn();
-      };
-      sel.onchange = () => {
-        if (chk.checked) selectedInviteProjects.set(r.fullName, sel.value);
       };
       box.appendChild(row);
     }
@@ -5573,13 +5476,13 @@ jobs:
           toast(`@${target} est banni de LaTeXNC.`, 3500);
           continue;
         }
-        for (const [fullName, perm] of selectedInviteProjects.entries()) {
+        for (const fullName of selectedInviteProjects) {
           const rObj = (state.repos || []).find((x) => x.fullName === fullName && x.isOwner);
           if (!rObj) continue;
           try {
             await gh(`${repoApi(rObj)}/collaborators/${encodeURIComponent(target)}`, {
               method: 'PUT',
-              body: { permission: rObj.ownerType === 'Organization' ? perm : 'push' },
+              body: { permission: 'push' },
             });
             sent++;
           } catch (e) {
@@ -6300,7 +6203,7 @@ jobs:
     'Déposez vos fichiers ou dossiers pour importer':'Drop files or folders to upload','Configuration du hub LaTeXNC':'LaTeXNC hub configuration','Organisation / propriétaire du hub':'Hub organization / owner',
     'Plan':'Outline','Inviter':'Invite','Espace de travail personnel':'Personal workspace','Espace de travail partagé':'Shared workspace',
     'Rechercher un fichier...':'Search files...','Rechercher dans les fichiers':'Search files','Changer de projet':'Switch project',
-    'Emplacement GitHub':'GitHub storage location','+ Créer un espace dédié gratuit sur GitHub':'+ Create a free dedicated space on GitHub',
+    'Collaborateurs actuels de ce projet':'Current project collaborators',
     'Communauté & Invitations':'Community & Invitations','Invitations reçues':'Incoming invitations',
     'Décochez les projets que vous ne souhaitez pas rejoindre, puis validez votre choix en 1 clic.':'Uncheck any projects you do not wish to join, then confirm your choice in 1 click.',
     'Inviter des membres sur vos projets':'Invite members to your projects',
