@@ -1039,15 +1039,15 @@
     --scale-round-x: 1px;
     --scale-round-y: 1px;
     --total-scale-factor: 1;
-    user-select: none; -webkit-user-select: none;
+    user-select: auto; -webkit-user-select: auto;
   }
-  .pdf-page-card canvas { display: block; }
+  .pdf-page-card canvas { display: block; user-select: none; -webkit-user-select: none; }
   .pdf-text-layer {
-    position: absolute; inset: 0;
+    position: absolute; inset: 0; width: 100% !important; height: 100% !important;
     overflow: clip;
     opacity: 1;
     line-height: 1;
-    text-size-adjust: none;
+    text-size-adjust: none; -webkit-text-size-adjust: none;
     forced-color-adjust: none;
     transform-origin: 0 0;
     z-index: 2;

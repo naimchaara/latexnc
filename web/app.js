@@ -2400,16 +2400,16 @@ jobs:
   $('btn-code-zout').onclick = () => applyCodeZoom(codeZoomTargetPx / 1.096);
   $('btn-code-zin').onclick = () => applyCodeZoom(codeZoomTargetPx * 1.096);
   $('ed-sidebar').addEventListener('wheel', (e) => {
-    if (e.ctrlKey) { e.preventDefault(); applySideZoom(sideZoom * calcWheelZoomFactor(e)); }
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); applySideZoom(sideZoom * calcWheelZoomFactor(e)); }
   }, { passive: false });
   $('code-shell').addEventListener('wheel', (e) => {
-    if (e.ctrlKey) {
+    if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
       applyCodeZoom(codeZoomTargetPx * calcWheelZoomFactor(e));
     }
   }, { passive: false });
   $('ed-pdf-col').addEventListener('wheel', (e) => {
-    if (e.ctrlKey) {
+    if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
       applyPdfZoom(pdfZoomTarget * calcWheelZoomFactor(e));
     }
@@ -5222,7 +5222,7 @@ jobs:
         if (state.useWorkerSession) {
           compileEndpoints.push({
             url: '/api/compile',
-            timeoutMs: 40000,
+            timeoutMs: 75000,
             init: {
               method: 'POST',
               credentials: 'same-origin',
@@ -5314,7 +5314,58 @@ jobs:
         return;
       }
 
-      // 3) Desktop fallback: instant form submit into iframe + silent background PDF.js/SyncTeX upgrade
+      // 3) Tier 3 fallback via Worker /compile -> render directly in PDF.js (NEVER opens native Firefox/Safari PDF sidebar!)
+      if (state.useWorkerSession) {
+        try {
+          const fd = new FormData(form);
+          const cResp = await fetch('/compile', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: state.csrfToken ? { 'X-LaTeXNC-CSRF': state.csrfToken } : {},
+            body: fd,
+          });
+          const buf = await cResp.arrayBuffer();
+          const bytes = new Uint8Array(buf);
+          if (cResp.ok && bytes.length > 500 && bytes[0] === 0x25 && bytes[1] === 0x50) { // %PDF
+            state.pdfBytes = bytes;
+            if (state.pdfBlobUrl) URL.revokeObjectURL(state.pdfBlobUrl);
+            state.pdfBlobUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+            $('btn-dl-pdf').style.display = 'inline-flex';
+            const usedPdfJs = await renderPdfWithPdfJs(bytes);
+            if (usedPdfJs) {
+              const secs = ((performance.now() - t0) / 1000).toFixed(1);
+              $('pdf-status').textContent = (missingGfx.length || state.compileDraftMode)
+                ? `Aperçu brouillon (${secs}s)`
+                : `✓ Compilé en ${secs}s`;
+              if (state.dirty) {
+                saveAndPushFile(true).then(() => {
+                  if (state.activeRepo && state.activeRepo.canWrite) {
+                    ensureCompileWorkflow().catch(() => {});
+                    waitAndLoadGitHubPdf(Date.now(), true);
+                  }
+                }).catch(() => {});
+              }
+              return;
+            }
+          } else {
+            const logTxt = new TextDecoder('utf-8').decode(bytes);
+            if (logTxt && /! |Fatal error|Emergency stop|LaTeX Error/i.test(logTxt)) {
+              const errs = parseLatexLogErrors(logTxt, mainFile.path);
+              $('pdf-status').textContent = `❌ ${errs.length} erreur(s) LaTeX`;
+              showPdfErrorView(errs, logTxt, { allowForce: false });
+              return;
+            }
+          }
+        } catch (_) {}
+      }
+
+      // Final fallback if /compile unavailable: GitHub Actions TeX Live
+      if (state.activeRepo.canWrite) {
+        await compileViaGitHubActions('Compilation TeX Live complète (PDF.js)…');
+        return;
+      }
+
+      // Read-only / non-worker fallback: iframe
       const fr = $('pdf-frame');
       fr.onload = () => {
         const secs = ((performance.now() - t0) / 1000).toFixed(1);
@@ -7647,13 +7698,17 @@ jobs:
     $('pdf-page-inp').onblur = () => jumpToPdfPage($('pdf-page-inp').value);
   }
 
-  // PDF Fullscreen Mode
+  // PDF Fullscreen Mode (Cross-browser: Chrome, Firefox, macOS Safari)
   if ($('btn-pdf-fullscreen')) {
     $('btn-pdf-fullscreen').onclick = async () => {
       const col = $('ed-pdf-col');
       if (!col) return;
-      if (document.fullscreenElement === col) {
-        try { await document.exitFullscreen(); } catch (_) {}
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fsEl === col) {
+        try {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } catch (_) {}
         col.classList.remove('pdf-fullscreen');
         return;
       }
@@ -7663,6 +7718,8 @@ jobs:
       }
       if (col.requestFullscreen) {
         try { await col.requestFullscreen(); return; } catch (_) {}
+      } else if (col.webkitRequestFullscreen) {
+        try { col.webkitRequestFullscreen(); return; } catch (_) {}
       }
       col.classList.add('pdf-fullscreen');
     };
