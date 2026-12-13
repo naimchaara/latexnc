@@ -3776,7 +3776,7 @@ jobs:
     scheduleRealtimeBroadcast(true);
     scheduleAutoSave();
   };
-  $('code-editor').addEventListener('click', () => { updateWebActiveLine(); hideEditorAutocomplete(); scheduleRealtimeBroadcast(false); });
+  $('code-editor').addEventListener('click', () => { updateWebActiveLine(); updateEditorAutocomplete(); scheduleRealtimeBroadcast(false); });
   $('code-editor').addEventListener('keyup', (e) => {
     if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key)) updateEditorAutocomplete();
     updateWebActiveLine();
@@ -6151,26 +6151,33 @@ jobs:
     });
   }
 
-  // --- Smart \cite{...} & \ref{...} Autocomplete ---
+  // --- Smart \cite{...} / \parencite{...} & \ref{...} Autocomplete ---
   let acState = null; // { mode, startIdx, endIdx, items, activeIdx }
+  let bibPrefetchPromise = null;
   async function prefetchBibFilesForAutocomplete() {
     if (!state.activeRepo || !state.files) return;
-    const bibs = state.files.filter((f) => !f.isImage && /\.(bib|tex)$/i.test(f.path)).slice(0, 12);
-    for (const f of bibs) {
-      if (state.fileCache.has(f.path)) continue;
+    const bibs = state.files.filter((f) => !f.isImage && /\.bib$/i.test(f.path));
+    const texs = state.files.filter((f) => !f.isImage && /\.tex$/i.test(f.path)).slice(0, 12);
+    const targets = [...bibs, ...texs];
+    let loadedAny = false;
+    await Promise.all(targets.map(async (f) => {
+      if (state.fileCache.has(f.path)) return;
       try {
         const blob = await gh(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
         const rawB64 = String(blob.json.content || '').replace(/\s+/g, '');
         state.fileCache.set(f.path, { sha: f.sha, text: b64ToUtf8(rawB64) });
+        loadedAny = true;
       } catch (_) {}
-    }
+    }));
+    if (loadedAny) updateEditorAutocomplete();
   }
   function collectBibEntries() {
     const out = [];
     const seen = new Set();
-    const parseBib = (txt) => {
-      if (!txt) return;
-      const re = /@\w+\s*\{\s*([^,\s]+)\s*,([\s\S]*?)(?=\n@|\s*$)/g;
+    const parseBib = (raw) => {
+      if (!raw) return;
+      const txt = String(raw).replace(/\r\n/g, '\n');
+      const re = /@[a-zA-Z]+\s*\{\s*([^,\s{}]+)\s*,([\s\S]*?)(?=\n\s*@|$)/g;
       let m;
       while ((m = re.exec(txt))) {
         const key = m[1].trim();
@@ -6180,7 +6187,7 @@ jobs:
         const authM = body.match(/author\s*=\s*[{"]([^}"]+)/i);
         const yearM = body.match(/year\s*=\s*[{"]?(\d{4})/i);
         const titleM = body.match(/title\s*=\s*[{"]([^}"]+)/i);
-        const author = authM ? authM[1].split(/\s+and\s+/i)[0].split(',')[0].trim() : '';
+        const author = authM ? authM[1].split(/\s+and\s+/i)[0].split(',')[0].replace(/[{}]/g, '').trim() : '';
         const year = yearM ? yearM[1] : '';
         const title = titleM ? titleM[1].replace(/[{}]/g, '').trim() : '';
         const meta = [author, year, title].filter(Boolean).join(' · ');
@@ -6226,13 +6233,13 @@ jobs:
     if (!acState || !acState.items[idx]) return;
     const ed = $('code-editor');
     const item = acState.items[idx];
-    const before = ed.value.slice(0, acState.startIdx);
     const after = ed.value.slice(acState.endIdx);
-    const needClose = !after.startsWith('}') && !after.startsWith(',');
+    const hasClose = after.startsWith('}');
+    const needClose = !hasClose && !after.startsWith(',');
     const insert = item.key + (needClose ? '}' : '');
     ed.focus();
     ed.setRangeText(insert, acState.startIdx, acState.endIdx, 'end');
-    const pos = acState.startIdx + insert.length;
+    const pos = acState.startIdx + insert.length + (hasClose ? 1 : 0);
     ed.setSelectionRange(pos, pos);
     hideEditorAutocomplete();
     ed.dispatchEvent(new Event('input', { bubbles: true }));
@@ -6255,8 +6262,10 @@ jobs:
     const lineIdx = lines.length - 1;
     const col = lines[lineIdx].length;
     const lineH = codeFontSize * 1.55;
-    const topPx = Math.max(8, Math.min($('code-stage').clientHeight - 230, 12 + (lineIdx + 1) * lineH - ed.scrollTop));
-    const leftPx = Math.max(8, Math.min($('code-stage').clientWidth - 260, 14 + col * (codeFontSize * 0.6) - ed.scrollLeft));
+    const stageH = $('code-stage') ? $('code-stage').clientHeight : 400;
+    const stageW = $('code-stage') ? $('code-stage').clientWidth : 500;
+    const topPx = Math.max(8, Math.min(stageH - 220, 12 + (lineIdx + 1) * lineH - ed.scrollTop));
+    const leftPx = Math.max(8, Math.min(stageW - 260, 14 + col * (codeFontSize * 0.6) - ed.scrollLeft));
     pop.style.top = `${Math.round(topPx)}px`;
     pop.style.left = `${Math.round(leftPx)}px`;
     pop.classList.add('open');
@@ -6265,18 +6274,26 @@ jobs:
     const ed = $('code-editor');
     if (!ed || ed.readOnly || ed.selectionStart !== ed.selectionEnd) { hideEditorAutocomplete(); return; }
     const pos = ed.selectionStart || 0;
-    const ctx = ed.value.slice(Math.max(0, pos - 90), pos);
-    const m = ctx.match(/\\(cite[a-z]*|ref|eqref|pageref|autoref|cref)\{([^}\n]*)$/);
+    const ctx = ed.value.slice(Math.max(0, pos - 120), pos);
+    const m = ctx.match(/\\([a-zA-Z]*cite[a-zA-Z]*\*?|(?:eq|page|auto|c|C|v|name)?ref\*?)(?:\[[^\]]*\])*\{([^}\n]*)$/);
     if (!m) { hideEditorAutocomplete(); return; }
-    const cmd = m[1];
+    const cmd = m[1].toLowerCase();
     const inside = m[2];
     const lastComma = inside.lastIndexOf(',');
     const query = (lastComma >= 0 ? inside.slice(lastComma + 1) : inside).trim().toLowerCase();
     const startIdx = pos - (lastComma >= 0 ? inside.length - lastComma - 1 : inside.length);
-    const source = cmd.startsWith('cite') ? collectBibEntries() : collectLatexLabels();
+    const isCite = cmd.includes('cite');
+    const source = isCite ? collectBibEntries() : collectLatexLabels();
+    if (!source.length) {
+      if (isCite && !bibPrefetchPromise) {
+        bibPrefetchPromise = prefetchBibFilesForAutocomplete().finally(() => { bibPrefetchPromise = null; });
+      }
+      hideEditorAutocomplete();
+      return;
+    }
     const filtered = source
       .filter((it) => !query || it.key.toLowerCase().includes(query) || (it.meta || '').toLowerCase().includes(query))
-      .slice(0, 8);
+      .slice(0, 15);
     if (!filtered.length) { hideEditorAutocomplete(); return; }
     acState = { mode: cmd, startIdx, endIdx: pos, items: filtered, activeIdx: 0 };
     renderAutocompletePopup();
