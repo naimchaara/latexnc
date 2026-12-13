@@ -1,0 +1,18 @@
+# Dependencies & build caches
+node_modules/
+worker/node_modules/
+worker/.wrangler/
+.wrangler/
+
+# Local secrets & environment files (NEVER commit)
+.env
+.env.*
+.dev.vars
+worker/.dev.vars
+*.log
+collab_auth.json
+collab_config.json
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

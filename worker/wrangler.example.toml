@@ -1,0 +1,32 @@
+# Example Wrangler configuration for LaTeXNC V5 (Cloudflare Workers Static Assets)
+# Copy to worker/wrangler.toml and fill in your own KV namespace ID & public vars.
+# Requires Wrangler >= 4.20.0 (for run_worker_first route arrays).
+
+name = "latexnc-hub"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[build]
+command = "node scripts/sync-assets.mjs"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/auth/*", "/compile"]
+
+[vars]
+ALLOWED_ORIGINS = "https://<your-worker-subdomain>.workers.dev"
+HUB_ORG = "<your-github-org>"
+HUB_REPO = "<your-hub-repo>"
+
+# 1) Run: npx wrangler kv namespace create REVOKED_SESSIONS
+# 2) Paste the returned ID below:
+[[kv_namespaces]]
+binding = "REVOKED_SESSIONS"
+id = "<PASTE_KV_NAMESPACE_ID_HERE>"
+
+# Mandatory Cloudflare SECRETS (set via `npx wrangler secret put <NAME>`, NEVER commit):
+# - SESSION_SECRET        (>= 32 random chars)
+# - GITHUB_CLIENT_ID      (GitHub OAuth App Client ID)
+# - GITHUB_CLIENT_SECRET  (GitHub OAuth App Client Secret)
+# - ADMIN_GITHUB_ID       (numeric GitHub User ID)
