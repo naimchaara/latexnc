@@ -5251,6 +5251,21 @@ jobs:
             },
           });
         }
+        if (state.useWorkerSession && totalBytes <= 11 * 1024 * 1024 && allProjectFiles.length <= 60) {
+          compileEndpoints.push({
+            url: '/api/compile/pressa',
+            timeoutMs: 22000,
+            init: {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(state.csrfToken ? { 'X-LaTeXNC-CSRF': state.csrfToken } : {}),
+              },
+              body: jsonPayload,
+            },
+          });
+        }
 
         for (const ep of compileEndpoints) {
           if (fetchedPdfOk) break;

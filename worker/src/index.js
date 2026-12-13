@@ -1437,6 +1437,81 @@ export async function handleRequest(request, env) {
     return jsonResp({ error: 'PRIVATE_COMPILER_UNREACHABLE' }, 502, request, env);
   }
 
+  // 5a-bis) POST /api/compile/pressa -> Authenticated + CSRF-protected fallback proxy to Pressa API (https://api.pressa.dev)
+  // Hardcoded upstream (no SSRF), no CSP relaxation needed, optional PRESSA_API_KEY secret for binary assets.
+  if (url.pathname === '/api/compile/pressa' && request.method === 'POST') {
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
+    const auth = await getAuthContext(request, env);
+    if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
+    const csrf = verifyCsrf(request, auth, env);
+    if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
+    const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
+    if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
+    if (!checkRateLimit(`compile:${auth.user.id}`, 30, 60_000)) {
+      return jsonResp({ error: 'RATE_LIMITED' }, 429, request, env);
+    }
+    let body;
+    try {
+      const txt = await request.text();
+      if (txt.length > 12 * 1024 * 1024) return jsonResp({ error: 'PAYLOAD_TOO_LARGE' }, 413, request, env);
+      body = JSON.parse(txt);
+    } catch (_) {
+      return jsonResp({ error: 'INVALID_JSON' }, 400, request, env);
+    }
+    const resources = Array.isArray(body && body.resources) ? body.resources : [];
+    if (!resources.length || resources.length > 60) {
+      return jsonResp({ error: 'INVALID_RESOURCES_COUNT' }, 400, request, env);
+    }
+    const mainRes = resources.find((r) => r && r.main && typeof r.content === 'string')
+      || resources.find((r) => r && typeof r.content === 'string' && /\.tex$/i.test(String(r.path || '')));
+    if (!mainRes || typeof mainRes.content !== 'string') {
+      return jsonResp({ error: 'MISSING_MAIN_TEX' }, 400, request, env);
+    }
+    const pressaKey = String((env && env.PRESSA_API_KEY) || '').trim();
+    const assets = {};
+    let hasAssets = false;
+    for (const r of resources) {
+      if (!r || r === mainRes) continue;
+      const p = String(r.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
+      if (!p || p.includes('..') || p.startsWith('-')) continue;
+      if (typeof r.file === 'string' && r.file.length > 0) {
+        assets[p] = r.file;
+        hasAssets = true;
+      }
+    }
+    // Anonymous Pressa tier only supports text-only compilation; require PRESSA_API_KEY when binary assets exist
+    if (hasAssets && !pressaKey) {
+      return jsonResp({ error: 'PRESSA_ASSETS_REQUIRE_KEY' }, 503, request, env);
+    }
+    const pressaPayload = {
+      latex: mainRes.content,
+      compiler: 'pdflatex',
+      ...(hasAssets ? { assets } : {}),
+    };
+    const upHeaders = { 'Content-Type': 'application/json' };
+    if (pressaKey) upHeaders.Authorization = `Bearer ${pressaKey}`;
+    try {
+      const up = await fetch('https://api.pressa.dev/api/v1/compile', {
+        method: 'POST',
+        headers: upHeaders,
+        body: JSON.stringify(pressaPayload),
+      });
+      const ct = (up.headers.get('Content-Type') || '').toLowerCase();
+      if (up.ok && ct.includes('pdf')) {
+        const pdfBuf = new Uint8Array(await up.arrayBuffer());
+        if (pdfBuf.length > 500 && pdfBuf[0] === 0x25 && pdfBuf[1] === 0x50) {
+          const hdrs = new Headers(getSecurityHeaders(request, env));
+          hdrs.set('Content-Type', 'application/pdf');
+          hdrs.set('Cache-Control', 'no-store');
+          return new Response(pdfBuf, { status: 200, headers: hdrs });
+        }
+      }
+      return jsonResp({ error: 'PRESSA_COMPILE_FAILED', upstreamStatus: up.status }, up.status >= 500 ? 502 : 422, request, env);
+    } catch (_) {
+      return jsonResp({ error: 'PRESSA_UNREACHABLE' }, 502, request, env);
+    }
+  }
+
   // 5b) GET /api/doi?doi=... -> Authenticated same-origin BibTeX lookup via doi.org (no CSP relaxation needed)
   if (url.pathname === '/api/doi' && request.method === 'GET') {
     if (!hasRevocationKv(env)) return kvMissingResp(request, env);
