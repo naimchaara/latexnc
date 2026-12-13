@@ -776,21 +776,40 @@ class CollabManager {
     const stripAnsi = (s) => String(s || '').replace(/\x1B\[[0-9;]*[A-Za-z]/g, '');
     const PINNED_WRANGLER = 'wrangler@4.173.1';
 
+    const findStandaloneNode = () => {
+      const binName = process.platform === 'win32' ? 'node.exe' : 'node';
+      const dirs = String(process.env.PATH || '').split(path.delimiter).filter(Boolean);
+      if (process.platform === 'win32') {
+        if (process.env.LOCALAPPDATA) dirs.push(path.join(process.env.LOCALAPPDATA, 'Programs', 'nodejs'));
+        if (process.env.ProgramFiles) dirs.push(path.join(process.env.ProgramFiles, 'nodejs'));
+      }
+      for (const d of dirs) {
+        try {
+          const candidate = path.join(d, binName);
+          if (fs.existsSync(candidate)) return candidate;
+        } catch (_) {}
+      }
+      return process.execPath;
+    };
+
     return new Promise((resolve, reject) => {
       let cmd;
       let args;
+      const cleanEnv = { ...process.env };
+      delete cleanEnv.ELECTRON_RUN_AS_NODE;
       const spawnOpts = {
         cwd: workerDir,
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+        env: cleanEnv,
       };
+      const nodeBin = findStandaloneNode();
       const localWranglerCli = path.join(workerDir, 'node_modules', 'wrangler', 'wrangler-dist', 'cli.js');
       if (fs.existsSync(localWranglerCli)) {
-        cmd = process.execPath;
+        cmd = nodeBin;
         args = ['--no-warnings', localWranglerCli, 'deploy'];
       } else if (process.platform === 'win32') {
-        const siblingNpx = path.join(path.dirname(process.execPath), 'npx.cmd');
+        const siblingNpx = path.join(path.dirname(nodeBin), 'npx.cmd');
         const npxBin = fs.existsSync(siblingNpx) ? siblingNpx : 'npx.cmd';
         cmd = process.env.ComSpec || 'cmd.exe';
         args = ['/d', '/s', '/c', `"${npxBin}" -y ${PINNED_WRANGLER} deploy`];
