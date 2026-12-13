@@ -11,6 +11,24 @@ const API_KEY = String(process.env.COMPILER_API_KEY || '').trim();
 const MAX_BODY_BYTES = 24 * 1024 * 1024; // 24 MB JSON max
 const MAX_FILES = 80;
 const COMPILE_TIMEOUT_MS = 45_000;
+const MAX_QUEUE_LEN = 12;
+
+// Serial queue so a 512 MB free container never OOM-crashes on concurrent compiles
+let activeCompiles = 0;
+const compileWaiters = [];
+function acquireCompileSlot() {
+  if (activeCompiles < 1) {
+    activeCompiles++;
+    return Promise.resolve(true);
+  }
+  if (compileWaiters.length >= MAX_QUEUE_LEN) return Promise.resolve(false);
+  return new Promise((resolve) => compileWaiters.push(() => { activeCompiles++; resolve(true); }));
+}
+function releaseCompileSlot() {
+  activeCompiles = Math.max(0, activeCompiles - 1);
+  const next = compileWaiters.shift();
+  if (next) next();
+}
 
 function timingSafeStrEq(a, b) {
   const ba = Buffer.from(String(a || ''), 'utf8');
@@ -109,6 +127,10 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 400, { error: 'INVALID_RESOURCES_COUNT' });
     }
 
+    const gotSlot = await acquireCompileSlot();
+    if (!gotSlot) {
+      return sendJson(res, 503, { error: 'COMPILER_BUSY' });
+    }
     const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lnc-'));
     try {
       let mainRel = '';
@@ -155,6 +177,7 @@ const server = http.createServer(async (req, res) => {
       } catch (_) {}
       return sendJson(res, 422, { error: 'COMPILE_FAILED', logs: logTxt || 'No output PDF generated.' });
     } finally {
+      releaseCompileSlot();
       await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
     }
   }

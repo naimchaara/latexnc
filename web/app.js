@@ -5303,19 +5303,10 @@ jobs:
         return;
       }
 
-      // 2) Fallback when YtoTech is unreachable or project > 14 MB:
-      //    If on mobile OR project has binary images (texlive.net CGI corrupts PNG headers via ASCII CRLF conversion),
-      //    use full GitHub Actions TeX Live -> PDF.js <canvas> instead of texlive.net form!
-      const isMobilePdfBrowser = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
-        || (navigator.maxTouchPoints > 1 && window.innerWidth <= 1024);
-      const hasBinaryAssets = !state.compileDraftMode && allProjectFiles.some((f) => !f.isText);
-      if ((isMobilePdfBrowser || hasBinaryAssets) && state.activeRepo.canWrite) {
-        await compileViaGitHubActions('Compilation TeX Live complète (PDF.js)…');
-        return;
-      }
-
-      // 3) Tier 3 fallback via Worker /compile -> render directly in PDF.js (NEVER opens native Firefox/Safari PDF sidebar!)
-      if (state.useWorkerSession) {
+      // 2) Tier 2 fallback: Worker /compile (texlive.net -> rendered in PDF.js, no native browser sidebar!)
+      //    Note: skip texlive.net only when raw .png files are present (texlive.net CGI corrupts PNG headers via CRLF).
+      const hasPngAssets = !state.compileDraftMode && allProjectFiles.some((f) => /\.png$/i.test(f.path));
+      if (state.useWorkerSession && !hasPngAssets) {
         try {
           const fd = new FormData(form);
           const cResp = await fetch('/compile', {
@@ -5359,7 +5350,7 @@ jobs:
         } catch (_) {}
       }
 
-      // Final fallback if /compile unavailable: GitHub Actions TeX Live
+      // 3) Last resort fallback: GitHub Actions TeX Live (14 GB RAM, full TeX Live + PNGs)
       if (state.activeRepo.canWrite) {
         await compileViaGitHubActions('Compilation TeX Live complète (PDF.js)…');
         return;
