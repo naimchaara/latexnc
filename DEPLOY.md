@@ -94,7 +94,7 @@ npx wrangler deploy
 
 ### (Optionnel) Mettre à jour `pdfjs-dist` vers la dernière `6.x` (ex. `6.5.438`) et vérifier l'intégrité SHA-512 du tarball npm
 ```powershell
-$npm = 'C:\Users\naimc\AppData\Local\Programs\nodejs\npm.cmd'
+$npm = Join-Path (Split-Path (Get-Command node).Source) 'npm.cmd'
 & $npm view pdfjs-dist version
 & $npm view pdfjs-dist@6.5.438 dist.integrity
 # Vérifier le tarball téléchargé :

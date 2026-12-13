@@ -2354,12 +2354,25 @@ jobs:
     const keyBytes = crypto.getRandomValues(new Uint8Array(32));
     const room = rtRandomHex(16);
     const payload = { v: 2, ver: 1, room, keyB64: bytesToBase64(keyBytes), createdAt: new Date().toISOString() };
-    await gh(keyPath, {
+    const putRes = await gh(keyPath, {
       method: 'PUT',
       okStatuses: [409, 422],
       body: { message: 'Init encrypted realtime session key', content: utf8ToB64(JSON.stringify(payload)) },
     });
-    return { room, keyBytes, ver: 1 };
+    if (putRes && (putRes.status === 409 || putRes.status === 422)) {
+      const retry = await gh(keyPath, { okStatuses: [404] });
+      if (retry && retry.status === 200 && retry.json && retry.json.content) {
+        const p2 = JSON.parse(b64ToUtf8(retry.json.content));
+        if (p2 && p2.room && p2.keyB64) {
+          return { room: p2.room, keyBytes: b64ToBytes(p2.keyB64), ver: p2.ver || 1, sha: retry.json.sha };
+        }
+      }
+      return null;
+    }
+    if (putRes && putRes.status >= 200 && putRes.status < 300) {
+      return { room, keyBytes, ver: 1 };
+    }
+    return null;
   }
 
   async function connectRealtimeForRepo(repoObj) {

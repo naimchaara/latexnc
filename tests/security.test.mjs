@@ -1495,6 +1495,30 @@ await test('v5-force-push: non-owner PATCH git/refs/heads/main with force:true i
   globalThis.fetch = origFetch;
 });
 
+await test('v5-rt-key-race-and-plugin-hardening: 409/422 race re-reads winning key, pinned wrangler, no hardcoded user path, exact app_open_url host', () => {
+  const collabSrc = fs.readFileSync(path.join(ROOT, 'server', 'collab.cjs'), 'utf8');
+  const mcpSrc = fs.readFileSync(path.join(ROOT, 'server', 'mcp_server.cjs'), 'utf8');
+  const deployDoc = fs.readFileSync(path.join(ROOT, 'DEPLOY.md'), 'utf8');
+
+  // 1) loadOrCreateRepoRealtimeKey must re-read keyPath on 409/422 instead of keeping local key
+  const fnIdx = webJs.indexOf('async function loadOrCreateRepoRealtimeKey(');
+  assert.ok(fnIdx !== -1, 'loadOrCreateRepoRealtimeKey must exist in web/app.js');
+  const fnSlice = webJs.slice(fnIdx, fnIdx + 1600);
+  assert.ok(fnSlice.includes('putRes.status === 409 || putRes.status === 422'), 'Must explicitly handle 409/422 race on PUT');
+  assert.ok(fnSlice.includes('const retry = await gh(keyPath'), 'Must re-read winning key from repo after 409/422');
+  assert.ok(fnSlice.includes('return null;'), 'Must fail closed (null) if retry cannot load key');
+
+  // 2) deployWorker must NOT use unpinned wrangler@latest or hardcoded C:\Users\naimc\ path
+  assert.ok(!collabSrc.includes('wrangler@latest'), 'deployWorker must pin exact Wrangler version, never @latest');
+  assert.ok(!/C:\\\\?Users\\\\?naimc/i.test(collabSrc), 'server/collab.cjs must not hardcode a machine-specific user path');
+  assert.ok(!/C:\\Users\\naimc/i.test(deployDoc), 'DEPLOY.md must not hardcode a machine-specific user path');
+  assert.ok(collabSrc.includes('300000'), 'deployWorker timeout should be >= 300s for initial ~200-file asset upload');
+
+  // 3) app_open_url must NOT allow wildcard *.workers.dev or *.github.io
+  assert.ok(!mcpSrc.includes('\\.workers\\.dev'), 'app_open_url must not use wildcard *.workers.dev regex');
+  assert.ok(mcpSrc.includes('allowedHosts.has(parsedUrl.hostname.toLowerCase())'), 'app_open_url must validate against exact allowedHosts');
+});
+
 await test('Non-regression: all core UI elements remain intact in web/index.html', () => {
   for (const id of [
     'panel-projects', 'panel-editor', 'panel-requests', 'panel-admin',

@@ -907,8 +907,19 @@ async function handleToolCall(name, args = {}) {
 
       case 'app_open_url': {
         const u = String(args.url || '').trim();
-        if (!/^https:\/\/(?:github\.com|[a-z0-9-]+\.github\.io|[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev|[a-z0-9-]+\.workers\.dev)(?:\/|\?|#|$)/i.test(u)) {
-          return toolErr('URL non autorisée (seuls github.com, *.github.io et *.workers.dev sont permis).');
+        let parsedUrl;
+        try { parsedUrl = new URL(u); } catch (_) {
+          return toolErr('URL invalide.');
+        }
+        const cfg = collab.getConfig();
+        const allowedHosts = new Set(['github.com']);
+        if (cfg.org) allowedHosts.add(`${cfg.org.toLowerCase()}.github.io`);
+        try {
+          const wHost = new URL(cfg.oauthProxyUrl || 'https://latexnc-authf4e.naim-chaara.workers.dev').hostname.toLowerCase();
+          if (wHost) allowedHosts.add(wHost);
+        } catch (_) {}
+        if (parsedUrl.protocol !== 'https:' || !allowedHosts.has(parsedUrl.hostname.toLowerCase())) {
+          return toolErr('URL non autorisée (seuls github.com, votre portail GitHub Pages et votre Worker configuré sont permis).');
         }
         if (process.platform === 'win32') {
           spawn('rundll32.exe', ['url.dll,FileProtocolHandler', u], { detached: true, stdio: 'ignore', windowsHide: true }).unref();

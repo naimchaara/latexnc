@@ -773,21 +773,23 @@ class CollabManager {
     }
 
     const stripAnsi = (s) => String(s || '').replace(/\x1B\[[0-9;]*[A-Za-z]/g, '');
+    const PINNED_WRANGLER = 'wrangler@4.173.1';
 
     return new Promise((resolve, reject) => {
       let cmd;
       let args;
       if (process.platform === 'win32') {
         const localWrangler = path.join(workerDir, 'node_modules', '.bin', 'wrangler.cmd');
-        const defaultNpx = 'C:\\Users\\naimc\\AppData\\Local\\Programs\\nodejs\\npx.cmd';
-        const npxBin = fs.existsSync(defaultNpx) ? defaultNpx : 'npx.cmd';
+        const siblingNpx = path.join(path.dirname(process.execPath), 'npx.cmd');
+        const npxBin = fs.existsSync(siblingNpx) ? siblingNpx : 'npx.cmd';
         cmd = process.env.ComSpec || 'cmd.exe';
         args = fs.existsSync(localWrangler)
           ? ['/d', '/s', '/c', '"node_modules\\.bin\\wrangler.cmd" deploy']
-          : ['/d', '/s', '/c', `"${npxBin}" -y wrangler@latest deploy`];
+          : ['/d', '/s', '/c', `"${npxBin}" -y ${PINNED_WRANGLER} deploy`];
       } else {
-        cmd = 'npx';
-        args = ['-y', 'wrangler@latest', 'deploy'];
+        const localWrangler = path.join(workerDir, 'node_modules', '.bin', 'wrangler');
+        cmd = fs.existsSync(localWrangler) ? localWrangler : 'npx';
+        args = fs.existsSync(localWrangler) ? ['deploy'] : ['-y', PINNED_WRANGLER, 'deploy'];
       }
 
       const child = spawn(cmd, args, {
@@ -801,7 +803,7 @@ class CollabManager {
       const timer = setTimeout(() => {
         timedOut = true;
         try { child.kill(); } catch (_) {}
-      }, 120000);
+      }, 300000);
 
       child.stdout.on('data', (d) => { combined += d.toString('utf8'); });
       child.stderr.on('data', (d) => { combined += d.toString('utf8'); });
@@ -813,7 +815,7 @@ class CollabManager {
         clearTimeout(timer);
         const cleanOut = stripAnsi(combined).trim();
         if (timedOut) {
-          reject(new Error('Déploiement Cloudflare interrompu (délai dépassé : 120 s).'));
+          reject(new Error('Déploiement Cloudflare interrompu (délai dépassé : 300 s). Relancez pour reprendre les fichiers manquants.'));
           return;
         }
         if (code !== 0) {
