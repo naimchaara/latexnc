@@ -746,10 +746,11 @@ class CollabManager {
   async deployWorker() {
     this._requireAuth();
     const candidates = [
-      path.join(this.pluginRoot, 'worker'),
       path.join(os.homedir(), '.gemini', 'antigravity', 'scratch', 'latexnc-plugin', 'worker'),
+      path.join(this.pluginRoot, 'worker'),
     ];
-    const workerDir = candidates.find((d) => fs.existsSync(path.join(d, 'wrangler.toml')));
+    const workerDir = candidates.find((d) => fs.existsSync(path.join(d, 'wrangler.toml')) && fs.existsSync(path.join(d, 'scripts', 'sync-assets.mjs')))
+      || candidates.find((d) => fs.existsSync(path.join(d, 'wrangler.toml')));
     if (!workerDir) {
       throw new Error('Dossier worker/ (wrangler.toml) introuvable. Vérifiez votre installation LaTeXNC.');
     }
