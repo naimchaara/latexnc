@@ -2084,8 +2084,8 @@ jobs:
       if (sw >= 150 && sw <= 520) side.style.width = `${sw}px`;
       const ep = parseFloat(localStorage.getItem('latexnc_web_ed_pct') || '');
       if (ep >= 15 && ep <= 85) {
-        codeCol.style.flex = `0 0 ${ep}%`;
-        pdfCol.style.flex = `1 1 ${100 - ep}%`;
+        codeCol.style.flex = `${ep} 1 0%`;
+        pdfCol.style.flex = `${100 - ep} 1 0%`;
       }
     } catch (_) {}
 
@@ -2107,8 +2107,8 @@ jobs:
       if (pdfCol.classList.contains('collapsed')) codeCol.style.flex = '1 1 100%';
       else {
         const ep = parseFloat(localStorage.getItem('latexnc_web_ed_pct') || '50') || 50;
-        codeCol.style.flex = `0 0 ${ep}%`;
-        pdfCol.style.flex = `1 1 ${100 - ep}%`;
+        codeCol.style.flex = `${ep} 1 0%`;
+        pdfCol.style.flex = `${100 - ep} 1 0%`;
       }
       updateFoldArrows();
     };
@@ -2161,8 +2161,8 @@ jobs:
         codeCol.classList.remove('collapsed');
         pdfCol.classList.remove('collapsed');
         const pct = Math.max(15, Math.min(85, (rel / avail) * 100));
-        codeCol.style.flex = `0 0 ${pct.toFixed(2)}%`;
-        pdfCol.style.flex = `1 1 ${(100 - pct).toFixed(2)}%`;
+        codeCol.style.flex = `${pct.toFixed(2)} 1 0%`;
+        pdfCol.style.flex = `${(100 - pct).toFixed(2)} 1 0%`;
         try { localStorage.setItem('latexnc_web_ed_pct', pct.toFixed(2)); } catch (_) {}
       }
       updateFoldArrows();

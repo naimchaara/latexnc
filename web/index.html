@@ -356,10 +356,10 @@
 
   /* Studio Workspace (Overleaf 2025 3-Pane Editor with Horizontal Resizable Splitters) */
   .studio { flex: 1; min-height: 0; display: flex; overflow: hidden; }
-  body.resizing { cursor: col-resize !important; user-select: none !important; }
+  body.resizing { cursor: ew-resize !important; user-select: none !important; }
   body.resizing iframe { pointer-events: none !important; }
   .pane-splitter {
-    width: var(--dim-divider-w); flex-shrink: 0; cursor: col-resize; position: relative;
+    width: var(--dim-divider-w); flex-shrink: 0; cursor: ew-resize; position: relative;
     background: transparent; z-index: var(--z-splitter);
   }
   .pane-splitter::before {
@@ -505,32 +505,32 @@
   /* Minimalist Prism-Inspired Sidebar Chrome, File Tree & Outline */
   .side-top-row {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    height: 40px; padding: 6px 10px 2px; flex-shrink: 0;
+    height: 32px; padding: 4px 10px 0; flex-shrink: 0;
   }
   .side-proj-row {
-    display: flex; align-items: center; gap: 8px;
-    padding: 4px 10px 10px; position: relative; flex-shrink: 0;
+    display: flex; align-items: center; gap: 6px;
+    padding: 4px 10px 6px; position: relative; flex-shrink: 0;
   }
   .side-proj-pill {
-    flex: 1; min-width: 0; height: 34px; padding: 0 11px;
-    border-radius: var(--rad-pill); border: 1px solid var(--border-2);
-    background: var(--bg-surface); color: var(--text-1);
+    flex: 1; min-width: 0; height: 30px; padding: 0 10px;
+    border-radius: 10px; border: 1px solid var(--border-1);
+    background: transparent; color: var(--text-1);
     display: inline-flex; align-items: center; justify-content: space-between; gap: 6px;
-    font-size: 13px; font-weight: var(--fw-medium); cursor: pointer;
+    font-size: 12.5px; font-weight: var(--fw-medium); cursor: pointer;
     transition: background var(--tr-fast), border-color var(--tr-fast);
   }
-  .side-proj-pill:hover { background: var(--bg-surface-hover); border-color: var(--ol-green-border); }
+  .side-proj-pill:hover { background: var(--bg-surface-hover); border-color: var(--border-2); }
   .side-proj-pill .proj-pill-name {
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
   }
   .side-invite-btn {
-    width: 34px; height: 34px; border-radius: 50%;
-    border: 1px solid var(--border-2); background: var(--text-1); color: var(--bg-1);
+    width: 30px; height: 30px; border-radius: 8px;
+    border: 1px solid var(--border-1); background: transparent; color: var(--text-2);
     display: inline-flex; align-items: center; justify-content: center;
     cursor: pointer; flex-shrink: 0;
-    transition: opacity var(--tr-fast), transform var(--tr-fast);
+    transition: background var(--tr-fast), border-color var(--tr-fast), color var(--tr-fast);
   }
-  .side-invite-btn:hover { opacity: 0.88; transform: scale(1.03); }
+  .side-invite-btn:hover { background: var(--ol-green-soft); border-color: var(--ol-green-border); color: var(--ol-green-text); }
   .proj-switcher-menu {
     display: none; position: absolute; top: 44px; left: 10px; right: 10px; z-index: var(--z-popover);
     max-height: 260px; overflow-y: auto; padding: 5px;
@@ -762,48 +762,47 @@
   .ed-home-btn:hover { background: var(--bg-surface-hover); color: var(--ol-green-text); }
   #btn-ed-home-collapsed { display: none; margin-left: 6px; }
   .sidebar.collapsed ~ .editor-col #btn-ed-home-collapsed { display: inline-flex; }
-  /* Overleaf 2025 Compact Multi-File Tab Strip + Single-Row Icon Formatting Bar */
+  /* Minimalist Compact Multi-File Tab Strip + Single-Row Icon Formatting Bar */
   .ed-bar {
     display: flex; align-items: center; gap: 6px;
-    height: 32px; padding: 0 10px 0 0;
+    height: 34px; padding: 0 10px 0 6px;
     background: var(--bg-2); border-bottom: 1px solid var(--border-1);
     flex-wrap: nowrap; overflow: hidden; flex-shrink: 0;
   }
   .ed-tabs-strip {
-    display: flex; align-items: stretch; flex: 1 1 auto; min-width: 0;
+    display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0;
     height: 100%; overflow-x: auto; overflow-y: hidden;
     scrollbar-width: none;
   }
   .ed-tabs-strip::-webkit-scrollbar { display: none; }
   .ed-file-tab {
-    display: inline-flex; align-items: center; gap: 6px; height: 100%;
-    padding: 0 7px 0 11px; background: transparent; border: none;
-    border-right: 1px solid var(--border-1);
-    color: var(--text-2); font-size: 12px; max-width: 210px; flex-shrink: 0;
+    display: inline-flex; align-items: center; gap: 5px; height: 26px;
+    padding: 0 7px 0 9px; background: transparent;
+    border: 1px solid transparent; border-radius: 8px;
+    color: var(--text-2); font-family: var(--font-ui); font-size: 11.5px; flex-shrink: 0;
     cursor: pointer; user-select: none;
-    transition: background var(--tr-fast), color var(--tr-fast);
+    transition: background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
   }
   .ed-file-tab:hover { background: var(--bg-surface-hover); color: var(--text-1); }
   .ed-file-tab.active {
-    background: var(--bg-toolbar); color: var(--text-1);
-    box-shadow: inset 0 -2px 0 var(--ol-green);
+    background: var(--bg-surface); border-color: var(--border-2); color: var(--text-1);
   }
   .ed-file-tab .tab-name {
-    font-family: var(--font-mono); font-size: 12px; font-weight: 500;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-family: var(--font-ui); font-size: 11.5px; font-weight: 400;
+    white-space: nowrap;
   }
-  .ed-file-tab.active .tab-name { font-weight: 600; }
+  .ed-file-tab.active .tab-name { font-weight: 500; }
   .ed-file-tab .tab-dirty {
-    color: var(--warn); font-size: 10px; font-weight: 700; flex-shrink: 0; line-height: 1;
+    color: var(--warn); font-size: 9px; font-weight: 700; flex-shrink: 0; line-height: 1;
   }
   .ed-file-tab .tab-close {
-    width: 18px; height: 18px; border: none; background: transparent;
+    width: 16px; height: 16px; border: none; background: transparent;
     color: var(--text-3); border-radius: 4px; padding: 0; flex-shrink: 0;
     display: inline-flex; align-items: center; justify-content: center;
-    font-size: 14px; line-height: 1; cursor: pointer;
-    transition: background var(--tr-fast), color var(--tr-fast);
+    font-size: 13px; line-height: 1; cursor: pointer; opacity: 0.6;
+    transition: background var(--tr-fast), color var(--tr-fast), opacity var(--tr-fast);
   }
-  .ed-file-tab .tab-close:hover { background: var(--bg-3); color: var(--text-1); }
+  .ed-file-tab .tab-close:hover { background: var(--bg-3); color: var(--text-1); opacity: 1; }
   .ed-fmt-bar {
     display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 8px;
     background: var(--bg-toolbar); border-bottom: 1px solid var(--border-1);
@@ -881,12 +880,28 @@
   }
   .code-highlight {
     pointer-events: none; z-index: 1; color: var(--ed-text); background: var(--ed-bg);
+    overflow: hidden;
   }
   .code-area {
     z-index: 2; resize: none; background: transparent;
     color: transparent; caret-color: var(--ed-text);
     -webkit-text-fill-color: transparent; outline: none;
+    overflow-y: scroll; overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-2) transparent;
   }
+  .code-area::-webkit-scrollbar { width: 10px; height: 10px; }
+  .code-area::-webkit-scrollbar-track { background: transparent; }
+  .code-area::-webkit-scrollbar-thumb {
+    background: var(--border-2); border-radius: 999px;
+    border: 2px solid transparent; background-clip: content-box;
+    min-height: 36px;
+  }
+  .code-area::-webkit-scrollbar-thumb:hover {
+    background: var(--text-3);
+    border: 2px solid transparent; background-clip: content-box;
+  }
+  .code-area::-webkit-scrollbar-corner { background: transparent; }
   .code-area:focus, .code-area:focus-visible { outline: none !important; box-shadow: none !important; border: none !important; }
   .code-area::selection { background: var(--ed-selection); color: transparent; }
   .tok-cmd { color: var(--syn-cmd); font-weight: var(--fw-medium); }
@@ -1316,7 +1331,11 @@
         <div class="ro-banner" id="ro-banner"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> <strong>Lecture seule</strong> — vous pouvez consulter les fichiers, voir l’historique et le PDF, mais pas modifier.</div>
         <div class="ed-bar">
           <button class="ed-home-btn" id="btn-ed-home-collapsed" title="Retour à Mes projets (Accueil)" aria-label="Retour à Mes projets">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <svg width="24" height="20" viewBox="0 0 36 28" fill="none" aria-hidden="true">
+              <path d="M3.5 4v20h9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/>
+              <path d="M10.5 20.5V8l9 12.5V8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M32 10.6a6.2 6.2 0 1 0 0 7.2" stroke="var(--ol-green)" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
           </button>
           <div class="ed-tabs-strip notranslate" id="ed-tabs-strip" translate="no" role="tablist"></div>
           <span id="save-status" style="font-size:11px;color:var(--text-3);white-space:nowrap;flex-shrink:0;">✓ Enregistré</span>
