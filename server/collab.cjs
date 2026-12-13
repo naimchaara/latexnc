@@ -849,10 +849,37 @@ class CollabManager {
           reject(new Error(`Échec du déploiement Cloudflare (code ${code}).${authHint}${tail}`));
           return;
         }
-        resolve({
-          deployed: true,
-          siteUrl: this.getStatus().siteUrl,
-          output: cleanOut.slice(-1500),
+        const repoRoot = path.resolve(workerDir, '..');
+        const tryGitPush = () => new Promise((resPush) => {
+          if (!fs.existsSync(path.join(repoRoot, '.git'))) {
+            resPush({ gitPushed: false, gitNote: 'no-git-repo' });
+            return;
+          }
+          const gp = spawn('git', ['push', 'origin', 'main'], {
+            cwd: repoRoot,
+            windowsHide: true,
+            stdio: ['ignore', 'pipe', 'pipe'],
+            env: cleanEnv,
+          });
+          let gpOut = '';
+          const gpTimer = setTimeout(() => { try { gp.kill(); } catch (_) {} }, 45000);
+          gp.stdout.on('data', (d) => { gpOut += d.toString('utf8'); });
+          gp.stderr.on('data', (d) => { gpOut += d.toString('utf8'); });
+          gp.on('error', (e) => { clearTimeout(gpTimer); resPush({ gitPushed: false, gitNote: e.message }); });
+          gp.on('close', (gpCode) => {
+            clearTimeout(gpTimer);
+            resPush({ gitPushed: gpCode === 0, gitNote: stripAnsi(gpOut).trim().slice(-400) });
+          });
+        });
+
+        tryGitPush().then(({ gitPushed, gitNote }) => {
+          resolve({
+            deployed: true,
+            gitPushed,
+            gitNote,
+            siteUrl: this.getStatus().siteUrl,
+            output: cleanOut.slice(-1500),
+          });
         });
       });
     });
