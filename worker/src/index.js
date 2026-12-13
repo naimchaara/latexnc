@@ -1422,6 +1422,7 @@ export async function handleRequest(request, env) {
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${apiKey}`,
+            'X-LaTeXNC-User-Id': String(auth.user.id),
           },
           body: rawBody,
         });

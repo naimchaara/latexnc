@@ -1,4 +1,4 @@
-// LaTeXNC Fast Private Compiler Server (hardened, no-shell-escape, Bearer-protected)
+// LaTeXNC Fast Private Compiler Server (hardened, no-shell-escape, Bearer-protected, warm per-user cache, serial OOM-safe queue)
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -10,24 +10,81 @@ const PORT = parseInt(process.env.PORT || '7860', 10);
 const API_KEY = String(process.env.COMPILER_API_KEY || '').trim();
 const MAX_BODY_BYTES = 24 * 1024 * 1024; // 24 MB JSON max
 const MAX_FILES = 80;
-const COMPILE_TIMEOUT_MS = 45_000;
+const COMPILE_TIMEOUT_MS = 55_000;
 const MAX_QUEUE_LEN = 12;
+const MAX_CACHE_ENTRIES = 8;
+const CACHE_TTL_MS = 30 * 60 * 1000; // 30 min
+const SHARED_TEXMFVAR = path.join(os.tmpdir(), 'lnc-texmf-var');
+const CACHE_ROOT = path.join(os.tmpdir(), 'lnc-cache');
+
+// Ensure persistent TeX font/format cache & project cache roots exist
+await fs.mkdir(SHARED_TEXMFVAR, { recursive: true }).catch(() => {});
+await fs.mkdir(CACHE_ROOT, { recursive: true }).catch(() => {});
 
 // Serial queue so a 512 MB free container never OOM-crashes on concurrent compiles
 let activeCompiles = 0;
 const compileWaiters = [];
-function acquireCompileSlot() {
+function acquireCompileSlot(res) {
   if (activeCompiles < 1) {
     activeCompiles++;
     return Promise.resolve(true);
   }
   if (compileWaiters.length >= MAX_QUEUE_LEN) return Promise.resolve(false);
-  return new Promise((resolve) => compileWaiters.push(() => { activeCompiles++; resolve(true); }));
+  return new Promise((resolve) => {
+    const entry = {
+      aborted: false,
+      grant: () => {
+        activeCompiles++;
+        resolve(true);
+      },
+    };
+    const onClose = () => {
+      if (!entry.aborted && res && !res.writableFinished) {
+        entry.aborted = true;
+        const idx = compileWaiters.indexOf(entry);
+        if (idx >= 0) compileWaiters.splice(idx, 1);
+        resolve(false);
+      }
+    };
+    if (res) res.once('close', onClose);
+    entry.cleanup = () => { if (res) res.off('close', onClose); };
+    compileWaiters.push(entry);
+  });
 }
 function releaseCompileSlot() {
   activeCompiles = Math.max(0, activeCompiles - 1);
-  const next = compileWaiters.shift();
-  if (next) next();
+  while (compileWaiters.length > 0) {
+    const next = compileWaiters.shift();
+    if (next.cleanup) next.cleanup();
+    if (!next.aborted) {
+      next.grant();
+      return;
+    }
+  }
+}
+
+// Per-user LRU build cache: keeps .aux/.nav/.toc/.bbl/.fdb_latexmk so edits run in 1 pdflatex pass instead of 3!
+const projectCache = new Map(); // cacheId -> { dir, lastUsed, fileHashes: Map<relPath, sha256> }
+
+async function evictCacheIfNeeded() {
+  const now = Date.now();
+  for (const [k, v] of projectCache.entries()) {
+    if (now - v.lastUsed > CACHE_TTL_MS) {
+      projectCache.delete(k);
+      await fs.rm(v.dir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+  while (projectCache.size > MAX_CACHE_ENTRIES) {
+    let oldestKey = null;
+    let oldestTime = Infinity;
+    for (const [k, v] of projectCache.entries()) {
+      if (v.lastUsed < oldestTime) { oldestTime = v.lastUsed; oldestKey = k; }
+    }
+    if (!oldestKey) break;
+    const evicted = projectCache.get(oldestKey);
+    projectCache.delete(oldestKey);
+    if (evicted) await fs.rm(evicted.dir, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 function timingSafeStrEq(a, b) {
@@ -74,7 +131,7 @@ function runLatexmk(cwd, mainRelPath) {
       '-pdf',
       '-interaction=nonstopmode',
       '-file-line-error',
-      '-pdflatex=pdflatex -no-shell-escape -interaction=nonstopmode -file-line-error %O %S',
+      '-pdflatex=pdflatex -no-shell-escape -synctex=0 -interaction=nonstopmode -file-line-error %O %S',
       mainRelPath,
     ];
     execFile('latexmk', args, {
@@ -84,7 +141,7 @@ function runLatexmk(cwd, mainRelPath) {
       env: {
         PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin',
         HOME: cwd,
-        TEXMFVAR: path.join(cwd, '.texmf-var'),
+        TEXMFVAR: SHARED_TEXMFVAR,
         openout_any: 'p',
         openin_any: 'p',
       },
@@ -102,10 +159,17 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://localhost:${PORT}`);
 
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
-    return sendJson(res, 200, { ok: true, service: 'latexnc-compiler', authConfigured: API_KEY.length >= 16 });
+    return sendJson(res, 200, {
+      ok: true,
+      service: 'latexnc-compiler',
+      authConfigured: API_KEY.length >= 16,
+      cachedProjects: projectCache.size,
+      queueLen: compileWaiters.length,
+    });
   }
 
   if (req.method === 'POST' && url.pathname === '/builds/sync') {
+    const tStart = Date.now();
     // Fail-closed if COMPILER_API_KEY is not configured
     if (API_KEY.length < 16) {
       return sendJson(res, 503, { error: 'COMPILER_NOT_CONFIGURED' });
@@ -129,29 +193,92 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 400, { error: 'INVALID_RESOURCES_COUNT' });
     }
 
-    const gotSlot = await acquireCompileSlot();
+    const gotSlot = await acquireCompileSlot(res);
     if (!gotSlot) {
+      if (res.writableEnded || res.destroyed) return;
       return sendJson(res, 503, { error: 'COMPILER_BUSY' });
     }
-    const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lnc-'));
+
+    // Strict per-user cache isolation using Worker-verified X-LaTeXNC-User-Id header
+    const userIdHdr = String(req.headers['x-latexnc-user-id'] || '').replace(/[^0-9A-Za-z_-]/g, '');
+    let mainRel = '';
+    const cleanResources = [];
+    for (const r of resources) {
+      const rel = sanitizeRelPath(r && r.path);
+      if (!rel) continue;
+      cleanResources.push({ rel, content: r.content, file: r.file, main: Boolean(r.main) });
+      if (r.main) mainRel = rel;
+    }
+    if (!mainRel || !/^[A-Za-z0-9_][A-Za-z0-9._/-]*\.tex$/i.test(mainRel)) {
+      const firstTex = cleanResources.map((r) => r.rel).find((p) => /^[A-Za-z0-9_][A-Za-z0-9._/-]*\.tex$/i.test(p));
+      mainRel = firstTex || 'main.tex';
+    }
+
+    const useCache = userIdHdr.length > 0;
+    let workDir = '';
+    let cacheId = '';
+    let cacheEntry = null;
+    let cacheHit = false;
+
     try {
-      let mainRel = '';
-      for (const r of resources) {
-        const rel = sanitizeRelPath(r && r.path);
-        if (!rel) continue;
-        const abs = path.resolve(workDir, rel);
-        if (!abs.startsWith(workDir + path.sep)) continue;
-        await fs.mkdir(path.dirname(abs), { recursive: true });
-        if (typeof r.content === 'string') {
-          await fs.writeFile(abs, r.content, 'utf8');
-        } else if (typeof r.file === 'string') {
-          await fs.writeFile(abs, Buffer.from(r.file, 'base64'));
+      if (useCache) {
+        const keyMaterial = `${userIdHdr}|${mainRel}|${cleanResources.map((r) => r.rel).sort().join(',')}`;
+        cacheId = crypto.createHmac('sha256', API_KEY).update(keyMaterial).digest('hex').slice(0, 24);
+        cacheEntry = projectCache.get(cacheId);
+        if (cacheEntry) {
+          cacheHit = true;
+          cacheEntry.lastUsed = Date.now();
+          workDir = cacheEntry.dir;
+          await fs.mkdir(workDir, { recursive: true });
+        } else {
+          await evictCacheIfNeeded();
+          workDir = path.join(CACHE_ROOT, cacheId);
+          await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+          await fs.mkdir(workDir, { recursive: true });
+          cacheEntry = { dir: workDir, lastUsed: Date.now(), fileHashes: new Map() };
+          projectCache.set(cacheId, cacheEntry);
         }
-        if (r.main) mainRel = rel;
+      } else {
+        workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lnc-'));
       }
-      if (!mainRel || !/^[A-Za-z0-9_][A-Za-z0-9._/-]*\.tex$/i.test(mainRel)) {
-        const firstTex = resources.map((r) => sanitizeRelPath(r && r.path)).find((p) => /^[A-Za-z0-9_][A-Za-z0-9._/-]*\.tex$/i.test(p));
-        mainRel = firstTex || 'main.tex';
+
+      const incomingPaths = new Set();
+      for (const r of cleanResources) {
+        const abs = path.resolve(workDir, r.rel);
+        if (!abs.startsWith(workDir + path.sep)) continue;
+        incomingPaths.add(r.rel);
+        let buf = null;
+        if (typeof r.content === 'string') {
+          buf = Buffer.from(r.content, 'utf8');
+        } else if (typeof r.file === 'string') {
+          buf = Buffer.from(r.file, 'base64');
+        }
+        if (!buf) continue;
+        if (cacheEntry) {
+          const h = crypto.createHash('sha256').update(buf).digest('hex');
+          if (cacheEntry.fileHashes.get(r.rel) === h) {
+            continue; // Unchanged file (e.g. heavy PNG/PDF images) -> keep mtime so latexmk skips redundant passes!
+          }
+          await fs.mkdir(path.dirname(abs), { recursive: true });
+          await fs.writeFile(abs, buf);
+          cacheEntry.fileHashes.set(r.rel, h);
+        } else {
+          await fs.mkdir(path.dirname(abs), { recursive: true });
+          await fs.writeFile(abs, buf);
+        }
+      }
+
+      // Remove source files that were deleted from the project since last cached build
+      if (cacheEntry) {
+        for (const prevRel of Array.from(cacheEntry.fileHashes.keys())) {
+          if (!incomingPaths.has(prevRel)) {
+            cacheEntry.fileHashes.delete(prevRel);
+            const abs = path.resolve(workDir, prevRel);
+            if (abs.startsWith(workDir + path.sep)) {
+              await fs.rm(abs, { force: true }).catch(() => {});
+            }
+          }
+        }
       }
 
       const result = await runLatexmk(workDir, mainRel);
@@ -165,7 +292,9 @@ const server = http.createServer(async (req, res) => {
         try { pdfBuf = await fs.readFile(p); if (pdfBuf && pdfBuf.length > 500) break; } catch (_) {}
       }
 
+      const elapsedMs = Date.now() - tStart;
       if (pdfBuf && pdfBuf.length > 500 && pdfBuf[0] === 0x25 && pdfBuf[1] === 0x50) {
+        console.log(`[compile] ok=true ms=${elapsedMs} cache=${cacheHit ? 'hit' : 'miss'} bytes=${pdfBuf.length} file=${mainRel}`);
         res.writeHead(200, {
           'Content-Type': 'application/pdf',
           'Content-Length': String(pdfBuf.length),
@@ -182,10 +311,18 @@ const server = http.createServer(async (req, res) => {
           if (fileLog) { logTxt = fileLog.slice(-40000); break; }
         } catch (_) {}
       }
+      console.warn(`[compile] ok=false ms=${elapsedMs} code=${result.code} file=${mainRel} err=${String(logTxt || '').slice(0, 180).replace(/\s+/g, ' ')}`);
+      // Evict potentially corrupt .aux/.toc cache on failed compile so next build starts clean
+      if (cacheEntry && cacheId) {
+        projectCache.delete(cacheId);
+        await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+      }
       return sendJson(res, 422, { error: 'COMPILE_FAILED', logs: logTxt || 'No output PDF generated.' });
     } finally {
       releaseCompileSlot();
-      await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+      if (!useCache && workDir) {
+        await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+      }
     }
   }
 
