@@ -959,8 +959,8 @@
     forced-color-adjust: none;
     transform-origin: 0 0;
     z-index: 2;
-    user-select: text; -webkit-user-select: text;
-    cursor: text;
+    pointer-events: none;
+    user-select: none; -webkit-user-select: none;
     --font-height: 10px;
     --scale-x: 1;
     --rotate: 0deg;
@@ -969,31 +969,24 @@
     color: transparent;
     position: absolute;
     white-space: pre;
-    cursor: text;
     transform-origin: 0% 0%;
   }
   .pdf-text-layer span {
-    z-index: 1;
+    pointer-events: auto;
+    user-select: text; -webkit-user-select: text;
+    cursor: text;
+    padding: 0.12em 0;
+    margin-top: -0.12em;
     font-size: calc(var(--total-scale-factor, 1) * var(--font-height));
     transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1));
   }
-  .pdf-text-layer ::selection {
+  .pdf-text-layer span::selection {
     background: rgba(43, 125, 233, 0.32);
     color: transparent;
   }
-  .pdf-text-layer br::selection {
-    background: transparent;
-  }
-  .pdf-text-layer .endOfContent {
-    display: block;
-    position: absolute;
-    inset: 100% 0 0;
-    z-index: 0;
-    cursor: default;
+  .pdf-text-layer br {
+    pointer-events: none;
     user-select: none; -webkit-user-select: none;
-  }
-  .pdf-text-layer.selecting .endOfContent {
-    top: 0;
   }
   .pdf-page-badge {
     z-index: 3;

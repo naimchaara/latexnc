@@ -4205,8 +4205,10 @@ jobs:
         card.appendChild(textLayerDiv);
         card.appendChild(badge);
 
-        try {
-          const tc = await page.getTextContent();
+        wrap.appendChild(card);
+
+        // Populate text index & selectable text layer asynchronously so page canvas renders with zero delay
+        page.getTextContent().then((tc) => {
           const pageH = baseVp.height;
           const tItems = [];
           for (const it of (tc.items || [])) {
@@ -4226,46 +4228,9 @@ jobs:
               container: textLayerDiv,
               viewport: vp,
             });
-            await tl.render();
+            return tl.render();
           }
-          const endOfContent = document.createElement('div');
-          endOfContent.className = 'endOfContent';
-          textLayerDiv.appendChild(endOfContent);
-
-          let startSpan = null;
-          const placeEndOfContent = (targetSpan) => {
-            if (!targetSpan || !startSpan || targetSpan === endOfContent) return;
-            const rel = startSpan.compareDocumentPosition(targetSpan);
-            if (rel & Node.DOCUMENT_POSITION_PRECEDING) {
-              targetSpan.before(endOfContent);
-            } else {
-              targetSpan.after(endOfContent);
-            }
-          };
-          textLayerDiv.addEventListener('mousedown', (ev) => {
-            if (ev.target && ev.target.tagName === 'SPAN') {
-              startSpan = ev.target;
-              startSpan.after(endOfContent);
-            } else {
-              startSpan = null;
-            }
-            textLayerDiv.classList.add('selecting');
-            const onUp = () => {
-              textLayerDiv.classList.remove('selecting');
-              startSpan = null;
-              textLayerDiv.appendChild(endOfContent);
-              window.removeEventListener('mouseup', onUp);
-            };
-            window.addEventListener('mouseup', onUp);
-          });
-          textLayerDiv.addEventListener('mousemove', (ev) => {
-            if (!textLayerDiv.classList.contains('selecting')) return;
-            if (ev.target && ev.target.tagName === 'SPAN') {
-              if (!startSpan) startSpan = ev.target;
-              placeEndOfContent(ev.target);
-            }
-          });
-        } catch (_) {}
+        }).catch(() => {});
 
         const triggerJump = (clientX, clientY) => {
           const rect = canvas.getBoundingClientRect();
@@ -4284,7 +4249,6 @@ jobs:
           }
           lastTap = now;
         };
-        wrap.appendChild(card);
       }
       return true;
     } catch (_) {
