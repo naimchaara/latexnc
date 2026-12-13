@@ -59,6 +59,8 @@
     synctexData: null,
     dragPaths: [],
     openTabs: [],
+    adminOrgs: [],
+    pendingInvitations: [],
   };
 
   const $ = (id) => document.getElementById(id);
@@ -405,32 +407,33 @@
       box.innerHTML = '<div style="color:var(--text-3);">Chargement de vos projets...</div>';
     }
     try {
-      // Fetch repos & pending invitations via dedicated Worker endpoint (strict /api/gh/* whitelist blocks /user/*)
-      let all = [], invs = [];
+      // Fetch repos, pending invitations & admin orgs via dedicated Worker endpoint
+      let all = [], invs = [], adminOrgs = [];
       if (state.useWorkerSession) {
         const pr = await workerApi('/api/projects');
         all = (pr.json && pr.json.repos) || [];
         invs = (pr.json && pr.json.invitations) || [];
+        adminOrgs = (pr.json && pr.json.adminOrgs) || [];
       } else {
         [all, invs] = await Promise.all([
           ghPaginate('/user/repos?affiliation=owner,collaborator,organization_member'),
           ghPaginate('/user/repository_invitations').catch(() => []),
         ]);
       }
+      state.adminOrgs = Array.isArray(adminOrgs) ? adminOrgs : [];
 
-      // Auto-accept pending LaTeXNC invitations in background; refresh once if any accepted
-      const toAccept = (invs || []).filter((inv) => {
-        const topics = (inv.repository && inv.repository.topics) || [];
-        const own = inv.repository && inv.repository.owner && inv.repository.owner.login;
-        return topics.includes('latexnc') || (own && own.toLowerCase() === state.org.toLowerCase());
+      // Show incoming LaTeXNC invitations explicitly so the invited user can Accept / Decline in 1 click!
+      const incomingLatexncInvs = (invs || []).filter((inv) => {
+        if (!inv || !inv.repository) return false;
+        const desc = String(inv.repository.description || '');
+        const topics = Array.isArray(inv.repository.topics) ? inv.repository.topics : [];
+        const own = inv.repository.owner && inv.repository.owner.login;
+        return /^Projet LaTeXNC\s*:/i.test(desc)
+          || topics.includes('latexnc')
+          || (own && own.toLowerCase() === state.org.toLowerCase());
       });
-      if (toAccept.length) {
-        Promise.all(toAccept.map((inv) => (
-          state.useWorkerSession
-            ? workerApi(`/api/projects/invitations/${inv.id}`, { method: 'PATCH' }).catch(() => {})
-            : gh(`/user/repository_invitations/${inv.id}`, { method: 'PATCH', okStatuses: [204, 404] }).catch(() => {})
-        ))).then(() => loadRepos()).catch(() => {});
-      }
+      state.pendingInvitations = incomingLatexncInvs;
+      renderPendingInvitations();
 
       let cachedCounts = {};
       let cachedAuthors = {};
@@ -440,6 +443,7 @@
       const orgL = state.org.toLowerCase();
       const hubL = state.hubRepo.toLowerCase();
       const myL = state.user ? state.user.login.toLowerCase() : '';
+      const adminOrgSet = new Set((state.adminOrgs || []).map((o) => String(o.login || '').toLowerCase()));
 
       state.repos = all
         .filter((r) => {
@@ -452,10 +456,11 @@
           const desc = r.description || '';
           const m = desc.match(/^Projet LaTeXNC\s*:\s*(.+)$/i);
           const oL = r.owner.login.toLowerCase();
-          const isOwner = oL === myL || (state.isSiteAdmin && oL === orgL);
+          const isOwner = oL === myL || adminOrgSet.has(oL) || (state.isSiteAdmin && oL === orgL);
           const fullName = `${r.owner.login}/${r.name}`;
           return {
             owner: r.owner.login,
+            ownerType: (r.owner && r.owner.type) || (adminOrgSet.has(oL) ? 'Organization' : 'User'),
             repo: r.name,
             fullName,
             displayName: m ? m[1].trim() : r.name,
@@ -1420,11 +1425,135 @@ jobs:
   };
   $('btn-np-clear-import').onclick = () => { npImportedFiles = []; updateNpImportSummary(); };
 
+  function renderPendingInvitations() {
+    const card = $('pending-invitations-card');
+    const listEl = $('pending-invitations-list');
+    const titleEl = $('pending-inv-title');
+    if (!card || !listEl) return;
+    const invs = state.pendingInvitations || [];
+    if (!invs.length) {
+      card.style.display = 'none';
+      listEl.innerHTML = '';
+      return;
+    }
+    const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
+    if (titleEl) {
+      titleEl.textContent = isEn
+        ? `Pending collaboration invitations (${invs.length})`
+        : `Invitations de collaboration en attente (${invs.length})`;
+    }
+    listEl.innerHTML = '';
+    for (const inv of invs) {
+      const repo = inv.repository || {};
+      const desc = String(repo.description || '');
+      const m = desc.match(/^Projet LaTeXNC\s*:\s*(.+)$/i);
+      const dispName = m ? m[1].trim() : (repo.name || 'Projet');
+      const inviter = (inv.inviter && inv.inviter.login) || (repo.owner && repo.owner.login) || 'GitHub';
+      const avatar = (inv.inviter && inv.inviter.avatar_url) || '';
+      const isWrite = inv.permissions === 'write' || inv.permissions === 'admin';
+      const roleLbl = isWrite
+        ? (isEn ? 'Read & Write' : 'Lecture & Écriture')
+        : (isEn ? 'Read-only' : 'Lecture seule');
+
+      const row = document.createElement('div');
+      row.className = 'row-item';
+      row.style.background = 'var(--bg-1)';
+      row.style.padding = '8px 12px';
+      row.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          ${avatar ? `<img class="avatar" src="${esc(avatar)}" alt="" />` : ''}
+          <div style="min-width:0;">
+            <div style="font-weight:600;font-size:13px;color:var(--text-1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(dispName)}</div>
+            <div style="font-size:11.5px;color:var(--text-2);">${isEn ? 'Invited by' : 'Invité par'} <strong class="notranslate" translate="no">@${esc(inviter)}</strong> · <span class="pill ${isWrite ? 'pill-write' : 'pill-read'}" style="padding:1px 6px;font-size:10.5px;">${esc(roleLbl)}</span></div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+          <button type="button" class="btn btn-ol" data-inv-act="accept" style="height:28px;padding:0 12px;">✓ ${isEn ? 'Accept' : 'Accepter'}</button>
+          <button type="button" class="btn btn-danger" data-inv-act="decline" style="height:28px;padding:0 10px;">✕ ${isEn ? 'Decline' : 'Refuser'}</button>
+        </div>
+      `;
+      const btnAcc = row.querySelector('[data-inv-act="accept"]');
+      const btnDec = row.querySelector('[data-inv-act="decline"]');
+      btnAcc.onclick = async () => {
+        btnAcc.disabled = true; btnDec.disabled = true;
+        try {
+          if (state.useWorkerSession) await workerApi(`/api/projects/invitations/${inv.id}`, { method: 'PATCH' });
+          else await gh(`/user/repository_invitations/${inv.id}`, { method: 'PATCH', okStatuses: [204, 404] });
+          toast(isEn ? `✓ Joined « ${dispName} »` : `✓ Invitation acceptée : « ${dispName} »`);
+          await loadRepos();
+        } catch (e) {
+          toast(`Erreur : ${e.message}`, 4500);
+          btnAcc.disabled = false; btnDec.disabled = false;
+        }
+      };
+      btnDec.onclick = async () => {
+        btnAcc.disabled = true; btnDec.disabled = true;
+        try {
+          if (state.useWorkerSession) await workerApi(`/api/projects/invitations/${inv.id}`, { method: 'DELETE' });
+          else await gh(`/user/repository_invitations/${inv.id}`, { method: 'DELETE', okStatuses: [204, 404] });
+          toast(isEn ? 'Invitation declined' : 'Invitation refusée');
+          await loadRepos();
+        } catch (e) {
+          toast(`Erreur : ${e.message}`, 4500);
+          btnAcc.disabled = false; btnDec.disabled = false;
+        }
+      };
+      listEl.appendChild(row);
+    }
+    card.style.display = 'flex';
+  }
+
+  function renderNpOwnerSelect() {
+    const sel = $('np-owner-sel');
+    if (!sel) return;
+    const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
+    const myLogin = (state.user && state.user.login) || '';
+    let saved = '';
+    try { saved = localStorage.getItem('latexnc_default_owner') || ''; } catch (_) {}
+    sel.innerHTML = '';
+    const optMe = document.createElement('option');
+    optMe.value = '';
+    optMe.textContent = isEn ? `Personal account (@${myLogin})` : `Compte personnel (@${myLogin})`;
+    sel.appendChild(optMe);
+    for (const o of (state.adminOrgs || [])) {
+      const opt = document.createElement('option');
+      opt.value = o.login;
+      opt.textContent = isEn ? `Organization: ${o.login} (dedicated space + read-only)` : `Organisation : ${o.login} (espace dédié + lecture seule)`;
+      sel.appendChild(opt);
+    }
+    if (saved && Array.from(sel.options).some((o) => o.value.toLowerCase() === saved.toLowerCase())) {
+      const match = Array.from(sel.options).find((o) => o.value.toLowerCase() === saved.toLowerCase());
+      if (match) sel.value = match.value;
+    }
+  }
+
+  if ($('np-owner-sel')) {
+    $('np-owner-sel').onchange = () => {
+      try { localStorage.setItem('latexnc_default_owner', $('np-owner-sel').value || ''); } catch (_) {}
+    };
+  }
+  if ($('btn-np-orgs-refresh')) {
+    $('btn-np-orgs-refresh').onclick = async () => {
+      const b = $('btn-np-orgs-refresh');
+      b.disabled = true;
+      try {
+        if (state.useWorkerSession) {
+          const r = await workerApi('/api/projects/orgs');
+          state.adminOrgs = (r.json && r.json.adminOrgs) || [];
+        }
+        renderNpOwnerSelect();
+        toast(`✓ ${(state.adminOrgs || []).length} organisation(s) trouvée(s)`);
+      } catch (e) { toast(`Erreur : ${e.message}`, 4000); }
+      finally { b.disabled = false; }
+    };
+  }
+
   $('btn-new-shared-proj').onclick = () => {
     npImportedFiles = [];
     updateNpImportSummary();
     $('np-name').value = '';
     $('np-paste-code').value = '';
+    renderNpOwnerSelect();
     $('new-proj-modal').classList.add('open');
     setTimeout(() => $('np-name').focus(), 50);
   };
@@ -1473,17 +1602,18 @@ jobs:
     btn.disabled = true; btn.textContent = 'Création…';
     try {
       toast(`Création de « ${rawName} » (${filesToPush.length} fichier(s))…`);
+      const chosenOrg = ($('np-owner-sel') && $('np-owner-sel').value || '').trim();
       const repoRes = state.useWorkerSession
         ? await workerApi('/api/projects', {
             method: 'POST',
-            body: { name: slug, private: true, auto_init: true, description: `Projet LaTeXNC : ${rawName}` },
+            body: { name: slug, org: chosenOrg || undefined, private: true, auto_init: true, description: `Projet LaTeXNC : ${rawName}` },
           })
-        : await gh('/user/repos', {
+        : await gh(chosenOrg ? `/orgs/${encodeURIComponent(chosenOrg)}/repos` : '/user/repos', {
             method: 'POST',
             body: { name: slug, private: true, auto_init: true, description: `Projet LaTeXNC : ${rawName}` },
           });
       const createdSlug = (repoRes.json && repoRes.json.name) || slug;
-      const createdOwner = (repoRes.json && repoRes.json.owner && repoRes.json.owner.login) || state.user.login;
+      const createdOwner = (repoRes.json && repoRes.json.owner && repoRes.json.owner.login) || chosenOrg || state.user.login;
       const createdRef = { owner: createdOwner, repo: createdSlug };
       await gh(`${repoApi(createdRef)}/topics`, {
         method: 'PUT',
@@ -1517,6 +1647,7 @@ jobs:
       $('new-proj-modal').classList.remove('open');
       const createdObj = {
         owner: createdOwner,
+        ownerType: chosenOrg ? 'Organization' : 'User',
         repo: createdSlug,
         fullName: `${createdOwner}/${createdSlug}`,
         displayName: rawName,
@@ -5184,6 +5315,7 @@ jobs:
         const row = document.createElement('div');
         row.className = 'row-item';
         row.style.padding = '7px 10px';
+        const isOrgRepo = cpActiveRepo && cpActiveRepo.ownerType === 'Organization';
         row.innerHTML = `
           <div style="display:flex;align-items:center;gap:8px;">
             <img class="avatar" src="${esc(a.avatar)}" alt="" />
@@ -5192,7 +5324,7 @@ jobs:
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
             <select class="perm-sel" style="height:28px;padding:0 6px;font-size:12px;">
-              <option value="pull" ${a.perm === 'pull' ? 'selected' : ''}>👁 Lecture seule</option>
+              <option value="pull" ${a.perm === 'pull' ? 'selected' : ''} ${isOrgRepo ? '' : 'disabled'}>👁 Lecture seule${isOrgRepo ? '' : ' (Org)'}</option>
               <option value="push" ${a.perm === 'push' ? 'selected' : ''}>✏️ Lecture &amp; Écriture</option>
             </select>
             <button class="btn btn-danger" style="height:28px;padding:0 8px;">✕ Retirer</button>
@@ -5229,6 +5361,25 @@ jobs:
     $('cp-proj-name').textContent = r.displayName || r.repo;
     $('cp-add-login').value = '';
     $('cp-dir-search').value = '';
+    const isOrgRepo = r.ownerType === 'Organization';
+    const permSel = $('cp-add-perm');
+    const roHint = $('cp-ro-hint');
+    if (permSel) {
+      const pullOpt = permSel.querySelector('option[value="pull"]');
+      if (pullOpt) pullOpt.disabled = !isOrgRepo;
+      if (!isOrgRepo) permSel.value = 'push';
+    }
+    if (roHint) {
+      const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
+      if (!isOrgRepo) {
+        roHint.textContent = isEn
+          ? 'GitHub note: Read-only access requires a project stored in a GitHub Organization (selectable in "+ New project").'
+          : 'Note GitHub : le rôle « Lecture seule » nécessite un projet hébergé dans une Organisation GitHub (choisissable dans « + Nouveau projet »).';
+        roHint.style.display = 'block';
+      } else {
+        roHint.style.display = 'none';
+      }
+    }
     $('collab-proj-modal').classList.add('open');
     await Promise.all([loadDirectoryAndBans(), loadProjectCollabsList()]);
     renderCpDirGrid();
@@ -6132,6 +6283,8 @@ jobs:
     'Déposez vos fichiers ou dossiers pour importer':'Drop files or folders to upload','Configuration du hub LaTeXNC':'LaTeXNC hub configuration','Organisation / propriétaire du hub':'Hub organization / owner',
     'Plan':'Outline','Inviter':'Invite','Espace de travail personnel':'Personal workspace','Espace de travail partagé':'Shared workspace',
     'Rechercher un fichier...':'Search files...','Rechercher dans les fichiers':'Search files','Changer de projet':'Switch project',
+    'Emplacement GitHub':'GitHub storage location','+ Créer un espace dédié gratuit sur GitHub':'+ Create a free dedicated space on GitHub',
+    'Invitations de collaboration en attente':'Pending collaboration invitations',
     'Réduire la colonne':'Collapse sidebar','Ajouter dans ce dossier':'Add to this folder','Aucun fichier correspondant':'No matching files'
   };
   const PAT = [

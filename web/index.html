@@ -1163,6 +1163,12 @@
       <div id="proj-bulk-bar" style="display:none;align-items:center;gap:8px;padding:4px 8px;font-size:12px;color:var(--text-2);">
         <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="proj-check-all" /> <span>Tout sélectionner (mes projets)</span></label>
       </div>
+      <div class="card" id="pending-invitations-card" style="display:none;border-color:var(--ol-green);background:var(--ol-green-soft);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <strong style="font-size:13.5px;color:var(--text-1);" id="pending-inv-title">Invitations de collaboration en attente</strong>
+        </div>
+        <div id="pending-invitations-list" style="display:flex;flex-direction:column;gap:8px;margin-top:4px;"></div>
+      </div>
       <div id="projects-list" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </div>
@@ -1496,6 +1502,7 @@
           </select>
           <button class="btn btn-ol" id="btn-cp-add">+ Inviter</button>
         </div>
+        <div id="cp-ro-hint" style="display:none;font-size:11.5px;color:var(--text-3);margin-top:4px;"></div>
       </div>
     </div>
     <div class="modal-foot">
@@ -1572,6 +1579,17 @@
       <div style="display:flex;flex-direction:column;gap:4px;">
         <label style="font-size:12px;font-weight:600;color:var(--text-2);">Nom du projet</label>
         <input type="text" id="np-name" placeholder="Ex: Rapport_Analyse_Numerique" />
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:4px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <label style="font-size:12px;font-weight:600;color:var(--text-2);" for="np-owner-sel">Emplacement GitHub</label>
+          <a href="https://github.com/organizations/plan" target="_blank" rel="noopener" style="font-size:11.5px;color:var(--ol-green);text-decoration:none;">+ Créer un espace dédié gratuit sur GitHub</a>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <select id="np-owner-sel" style="flex:1;"></select>
+          <button type="button" class="btn" id="btn-np-orgs-refresh" title="Actualiser mes organisations GitHub" style="height:32px;padding:0 10px;">↻</button>
+        </div>
       </div>
 
       <div id="np-panel-import" style="display:flex;flex-direction:column;gap:10px;">

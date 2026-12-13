@@ -590,6 +590,21 @@ export function isRealtimeKeyPath(rawPath) {
   return s.toLowerCase() === '.latexnc-rt-key.json';
 }
 
+function isHubRepoTarget(ownerLogin, repoName, env) {
+  const hubOrg = ((env && env.HUB_ORG) || 'naim-latexnc').toLowerCase();
+  const hubRepo = ((env && env.HUB_REPO) || 'latexnc-hub').toLowerCase();
+  return String(ownerLogin || '').toLowerCase() === hubOrg && String(repoName || '').toLowerCase() === hubRepo;
+}
+
+async function isActiveOrgAdmin(orgLogin, auth) {
+  if (!orgLogin || !auth || !auth.user || !auth.user.login) return false;
+  const res = await githubFetch(
+    `/orgs/${encodeURIComponent(orgLogin)}/memberships/${encodeURIComponent(auth.user.login)}`,
+    auth.token,
+  );
+  return Boolean(res.ok && res.json && res.json.role === 'admin' && res.json.state === 'active');
+}
+
 async function verifyRepoOwner(reqOwner, reqRepo, auth) {
   const repoRes = await githubFetch(`/repos/${encodeURIComponent(reqOwner)}/${encodeURIComponent(reqRepo)}`, auth.token);
   if (!repoRes.ok || !repoRes.json || !repoRes.json.owner) {
@@ -597,7 +612,10 @@ async function verifyRepoOwner(reqOwner, reqRepo, auth) {
   }
   const actualOwner = String(repoRes.json.owner.login || '').toLowerCase();
   const caller = String((auth.user && auth.user.login) || '').toLowerCase();
-  const isOwner = Boolean(actualOwner && caller && actualOwner === caller);
+  let isOwner = Boolean(actualOwner && caller && actualOwner === caller);
+  if (!isOwner && repoRes.json.owner.type === 'Organization') {
+    isOwner = await isActiveOrgAdmin(actualOwner, auth);
+  }
   const canWrite = isOwner || Boolean(repoRes.json.permissions && (repoRes.json.permissions.push || repoRes.json.permissions.admin));
   return { ok: isOwner, canWrite, status: 403, repo: repoRes.json };
 }
@@ -1013,15 +1031,37 @@ export async function handleRequest(request, env) {
     const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
     if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
 
-    const [reposPg, invPg] = await Promise.all([
+    const [reposPg, invPg, orgPg] = await Promise.all([
       githubPaginate('/user/repos?affiliation=owner,collaborator,organization_member', auth.token, 10),
       githubPaginate('/user/repository_invitations', auth.token, 5),
+      githubPaginate('/user/memberships/orgs?state=active', auth.token, 5),
     ]);
     if (!reposPg.ok) return jsonResp({ error: 'GITHUB_FETCH_FAILED', status: reposPg.status }, reposPg.status || 502, request, env);
-    return jsonResp({ ok: true, repos: reposPg.items, invitations: invPg.ok ? invPg.items : [] }, 200, request, env);
+    const adminOrgs = orgPg.ok
+      ? orgPg.items
+          .filter((m) => m && m.role === 'admin' && m.state === 'active' && m.organization && m.organization.login)
+          .map((m) => ({ login: m.organization.login, avatar_url: m.organization.avatar_url || '' }))
+      : [];
+    return jsonResp({ ok: true, repos: reposPg.items, invitations: invPg.ok ? invPg.items : [], adminOrgs }, 200, request, env);
   }
 
-  // 3b) POST /api/projects -> create a new private personal repo (replaces POST /api/gh/user/repos)
+  // 3a-bis) GET /api/projects/orgs -> list active GitHub organizations where caller is admin
+  if (url.pathname === '/api/projects/orgs' && request.method === 'GET') {
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
+    const auth = await getAuthContext(request, env);
+    if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
+    const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
+    if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
+    const orgPg = await githubPaginate('/user/memberships/orgs?state=active', auth.token, 5);
+    const adminOrgs = orgPg.ok
+      ? orgPg.items
+          .filter((m) => m && m.role === 'admin' && m.state === 'active' && m.organization && m.organization.login)
+          .map((m) => ({ login: m.organization.login, avatar_url: m.organization.avatar_url || '' }))
+      : [];
+    return jsonResp({ ok: true, adminOrgs }, 200, request, env);
+  }
+
+  // 3b) POST /api/projects -> create a new private repo (personal OR admin-verified org)
   if (url.pathname === '/api/projects' && request.method === 'POST') {
     if (!hasRevocationKv(env)) return kvMissingResp(request, env);
     const auth = await getAuthContext(request, env);
@@ -1035,7 +1075,22 @@ export async function handleRequest(request, env) {
     if (!body || typeof body.name !== 'string' || !/^[A-Za-z0-9_.-]{1,100}$/.test(body.name)) {
       return jsonResp({ error: 'INVALID_REPO_NAME' }, 400, request, env);
     }
-    const createRes = await githubFetch('/user/repos', auth.token, {
+    const targetOrg = typeof body.org === 'string' ? body.org.trim() : '';
+    let ghCreatePath = '/user/repos';
+    if (targetOrg && targetOrg.toLowerCase() !== auth.user.login.toLowerCase()) {
+      if (!/^[A-Za-z0-9-]{1,39}$/.test(targetOrg)) {
+        return jsonResp({ error: 'INVALID_ORG_NAME' }, 400, request, env);
+      }
+      if (isHubRepoTarget(targetOrg, body.name, env)) {
+        return jsonResp({ error: 'FORBIDDEN_HUB_REPO' }, 403, request, env);
+      }
+      const isOrgAdm = await isActiveOrgAdmin(targetOrg, auth);
+      if (!isOrgAdm) {
+        return jsonResp({ error: 'FORBIDDEN_NOT_ORG_ADMIN', message: 'Vous devez être propriétaire/admin de cette organisation GitHub.' }, 403, request, env);
+      }
+      ghCreatePath = `/orgs/${encodeURIComponent(targetOrg)}/repos`;
+    }
+    const createRes = await githubFetch(ghCreatePath, auth.token, {
       method: 'POST',
       body: {
         name: body.name,
@@ -1047,9 +1102,9 @@ export async function handleRequest(request, env) {
     return jsonResp(createRes.json || { error: 'CREATE_FAILED' }, createRes.status, request, env);
   }
 
-  // 3c) PATCH /api/projects/invitations/:id -> accept a repository invitation
+  // 3c) PATCH / DELETE /api/projects/invitations/:id -> accept or decline a repository invitation
   const invMatch = url.pathname.match(/^\/api\/projects\/invitations\/(\d+)$/);
-  if (invMatch && request.method === 'PATCH') {
+  if (invMatch && (request.method === 'PATCH' || request.method === 'DELETE')) {
     if (!hasRevocationKv(env)) return kvMissingResp(request, env);
     const auth = await getAuthContext(request, env);
     if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
@@ -1058,7 +1113,7 @@ export async function handleRequest(request, env) {
     const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
     if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
 
-    const r = await githubFetch(`/user/repository_invitations/${invMatch[1]}`, auth.token, { method: 'PATCH' });
+    const r = await githubFetch(`/user/repository_invitations/${invMatch[1]}`, auth.token, { method: request.method });
     return jsonResp({ ok: r.ok }, r.ok ? 200 : r.status, request, env);
   }
 
@@ -1073,15 +1128,17 @@ export async function handleRequest(request, env) {
     if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
     const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
     if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
-    // Immediate owner check against :owner path param before hitting GitHub
-    if (reqOwner.toLowerCase() !== auth.user.login.toLowerCase()) {
-      return jsonResp({ error: 'FORBIDDEN_NOT_OWNER' }, 403, request, env);
+    if (isHubRepoTarget(reqOwner, reqRepo, env)) {
+      return jsonResp({ error: 'FORBIDDEN_HUB_REPO' }, 403, request, env);
     }
 
     const repoRes = await githubFetch(`/repos/${encodeURIComponent(reqOwner)}/${encodeURIComponent(reqRepo)}`, auth.token);
     if (!repoRes.ok || !repoRes.json) return jsonResp({ error: 'REPO_NOT_FOUND' }, 404, request, env);
     const actualOwner = String((repoRes.json.owner && repoRes.json.owner.login) || '').toLowerCase();
-    if (actualOwner !== auth.user.login.toLowerCase()) {
+    const isPersonalOwner = actualOwner === auth.user.login.toLowerCase();
+    const isOrgOwner = !isPersonalOwner && repoRes.json.owner && repoRes.json.owner.type === 'Organization'
+      && await isActiveOrgAdmin(actualOwner, auth);
+    if (!isPersonalOwner && !isOrgOwner) {
       return jsonResp({ error: 'FORBIDDEN_NOT_OWNER' }, 403, request, env);
     }
     const body = await request.json().catch(() => null);
@@ -1124,6 +1181,11 @@ export async function handleRequest(request, env) {
       return banRejectionResp(banSt, request, env);
     }
 
+    if (isHubRepoTarget(reqOwner, reqRepo, env)) {
+      auditLog({ event: 'repo_delete_denied', reason: 'FORBIDDEN_HUB_REPO', caller: auth.user.login, reqOwner, reqRepo, ip });
+      return jsonResp({ error: 'FORBIDDEN_HUB_REPO' }, 403, request, env);
+    }
+
     const repoRes = await githubFetch(`/repos/${encodeURIComponent(reqOwner)}/${encodeURIComponent(reqRepo)}`, auth.token);
     if (!repoRes.ok || !repoRes.json) {
       auditLog({ event: 'repo_delete_denied', reason: 'REPO_NOT_FOUND', login: auth.user.login, reqOwner, reqRepo, ip });
@@ -1132,7 +1194,10 @@ export async function handleRequest(request, env) {
 
     const actualOwner = String((repoRes.json.owner && repoRes.json.owner.login) || '').toLowerCase();
     const callerLogin = String(auth.user.login || '').toLowerCase();
-    if (actualOwner !== callerLogin) {
+    const isPersonalOwner = actualOwner === callerLogin;
+    const isOrgOwner = !isPersonalOwner && repoRes.json.owner && repoRes.json.owner.type === 'Organization'
+      && await isActiveOrgAdmin(actualOwner, auth);
+    if (!isPersonalOwner && !isOrgOwner) {
       auditLog({ event: 'repo_delete_denied', reason: 'FORBIDDEN_NOT_OWNER', caller: callerLogin, actualOwner, repo: repoRes.json.full_name, ip });
       return jsonResp({ error: 'FORBIDDEN_NOT_OWNER', message: 'Seul le propriétaire légitime du dépôt peut supprimer définitivement ce projet.' }, 403, request, env);
     }

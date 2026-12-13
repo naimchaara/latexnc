@@ -202,6 +202,45 @@ function installMockGitHub() {
       const perm = targetUser === 'bob-editor' ? 'write' : targetUser === 'charlie-ro' ? 'read' : 'none';
       return new Response(JSON.stringify({ permission: perm }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
+    if (u.startsWith('https://api.github.com/user/memberships/orgs')) {
+      if (!caller) return new Response(JSON.stringify({ message: 'Bad credentials' }), { status: 401 });
+      const items = caller.login === 'alice-owner'
+        ? [{ role: 'admin', state: 'active', organization: { login: 'alice-org', avatar_url: '' } }]
+        : [{ role: 'member', state: 'active', organization: { login: 'alice-org', avatar_url: '' } }];
+      return new Response(JSON.stringify(items), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    const orgMemM = u.match(/^https:\/\/api\.github\.com\/orgs\/([^/]+)\/memberships\/([^/?]+)$/);
+    if (orgMemM && method === 'GET') {
+      const [, oName, mLogin] = orgMemM;
+      if (oName.toLowerCase() === 'alice-org' && mLogin.toLowerCase() === 'alice-owner') {
+        return new Response(JSON.stringify({ role: 'admin', state: 'active' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (oName.toLowerCase() === 'alice-org' && mLogin.toLowerCase() === 'bob-editor') {
+        return new Response(JSON.stringify({ role: 'member', state: 'active' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (u === 'https://api.github.com/orgs/alice-org/repos' && method === 'POST') {
+      const b = JSON.parse(opts.body || '{}');
+      return new Response(JSON.stringify({ name: b.name, private: b.private, owner: { login: 'alice-org', type: 'Organization' } }), { status: 201, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (u === 'https://api.github.com/repos/alice-org/org-paper' && method === 'GET') {
+      if (!caller) return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+      return new Response(JSON.stringify({
+        name: 'org-paper',
+        full_name: 'alice-org/org-paper',
+        owner: { login: 'alice-org', type: 'Organization' },
+        permissions: { admin: caller.login === 'alice-owner', push: caller.login === 'alice-owner' || caller.login === 'bob-editor', pull: true },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (u === 'https://api.github.com/repos/alice-org/org-paper' && method === 'PATCH') {
+      patchCalls.push(JSON.parse(opts.body || '{}'));
+      return new Response(JSON.stringify({ name: 'org-paper' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (u === 'https://api.github.com/repos/alice-org/org-paper' && method === 'DELETE') {
+      deleteCalls.push({ caller: caller && caller.login, u });
+      return new Response(null, { status: 204 });
+    }
     if (u === 'https://api.github.com/repos/alice-owner/thesis-tex' && method === 'GET') {
       if (!caller) return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
       return new Response(JSON.stringify({
@@ -1517,6 +1556,82 @@ await test('v5-rt-key-race-and-plugin-hardening: 409/422 race re-reads winning k
   // 3) app_open_url must NOT allow wildcard *.workers.dev or *.github.io
   assert.ok(!mcpSrc.includes('\\.workers\\.dev'), 'app_open_url must not use wildcard *.workers.dev regex');
   assert.ok(mcpSrc.includes('allowedHosts.has(parsedUrl.hostname.toLowerCase())'), 'app_open_url must validate against exact allowedHosts');
+});
+
+await test('v5-org-projects-isolation: org admin creates/edits/deletes org repo (private forced), non-admin blocked (403), hub repo always blocked (403)', async () => {
+  installMockGitHub();
+  // 1) Org admin creates private repo in alice-org (even if private:false is sent, Worker forces private:true)
+  const rCreateOk = await handleRequest(new Request(`${WORKER_ORIGIN}/api/projects`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'org-paper', org: 'alice-org', private: false }),
+  }), MOCK_ENV);
+  assert.equal(rCreateOk.status, 201);
+  const createdJson = await rCreateOk.json();
+  assert.equal(createdJson.private, true, 'Org repo creation must force private:true');
+
+  // 2) Non-admin member cannot create repo in alice-org
+  const rCreateDeny = await handleRequest(new Request(`${WORKER_ORIGIN}/api/projects`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'rogue', org: 'alice-org' }),
+  }), MOCK_ENV);
+  assert.equal(rCreateDeny.status, 403);
+  assert.equal((await rCreateDeny.json()).error, 'FORBIDDEN_NOT_ORG_ADMIN');
+
+  // 3) Non-admin cannot PATCH or DELETE alice-org/org-paper; org admin can (and PATCH still strips private/visibility)
+  const rPatchDeny = await handleRequest(new Request(`${WORKER_ORIGIN}/api/projects/alice-org/org-paper`, {
+    method: 'PATCH',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ description: 'hack' }),
+  }), MOCK_ENV);
+  assert.equal(rPatchDeny.status, 403);
+
+  const rDelDeny = await handleRequest(new Request(`${WORKER_ORIGIN}/api/projects/alice-org/org-paper`, {
+    method: 'DELETE',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab' },
+  }), MOCK_ENV);
+  assert.equal(rDelDeny.status, 403);
+
+  patchCalls = [];
+  const rPatchOk = await handleRequest(new Request(`${WORKER_ORIGIN}/api/projects/alice-org/org-paper`, {
+    method: 'PATCH',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ description: 'Projet LaTeXNC : Org Paper', private: false, visibility: 'public' }),
+  }), MOCK_ENV);
+  assert.equal(rPatchOk.status, 200);
+  assert.equal(patchCalls[0].private, undefined);
+  assert.equal(patchCalls[0].visibility, undefined);
+
+  const rDelOk = await handleRequest(new Request(`${WORKER_ORIGIN}/api/projects/alice-org/org-paper`, {
+    method: 'DELETE',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_owner' },
+  }), MOCK_ENV);
+  assert.equal(rDelOk.status, 200);
+
+  // 4) Hub repo naim-latexnc/latexnc-hub can NEVER be created/patched/deleted via /api/projects*
+  const rHubDel = await handleRequest(new Request(`${WORKER_ORIGIN}/api/projects/naim-latexnc/latexnc-hub`, {
+    method: 'DELETE',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_owner' },
+  }), MOCK_ENV);
+  assert.equal(rHubDel.status, 403);
+  assert.equal((await rHubDel.json()).error, 'FORBIDDEN_HUB_REPO');
+
+  // 5) Org admin CAN write .github/workflows/compile.yml on org repo; collaborator gets 403
+  const rWfOwn = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-org/org-paper/contents/.github/workflows/compile.yml`, {
+    method: 'PUT',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'init workflow', content: 'eA==' }),
+  }), MOCK_ENV);
+  assert.equal(rWfOwn.status, 200);
+
+  const rWfCollab = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-org/org-paper/contents/.github/workflows/compile.yml`, {
+    method: 'PUT',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'pwn', content: 'eA==' }),
+  }), MOCK_ENV);
+  assert.equal(rWfCollab.status, 403);
+  globalThis.fetch = origFetch;
 });
 
 await test('Non-regression: all core UI elements remain intact in web/index.html', () => {
