@@ -9,7 +9,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     texlive-latex-recommended \
     texlive-latex-extra \
     texlive-fonts-recommended \
-    texlive-fonts-extra \
     texlive-lang-french \
     texlive-lang-english \
     texlive-science \
@@ -19,13 +18,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     latexmk \
     && rm -rf /var/lib/apt/lists/*
 
-# Non-root user required by Hugging Face Spaces (uid 1000)
-RUN useradd -m -u 1000 compiler
 WORKDIR /app
 COPY server.mjs /app/server.mjs
-RUN chown -R compiler:compiler /app
+RUN chown -R node:node /app
 
-USER compiler
+USER node
 EXPOSE 7860
 
 CMD ["node", "/app/server.mjs"]
