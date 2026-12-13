@@ -1,4 +1,4 @@
-// LaTeXNC Fast Private Compiler Server (hardened, no-shell-escape, Bearer-protected, warm per-user cache, serial OOM-safe queue)
+// LaTeXNC Fast Private Compiler Server (direct pdflatex, zero Perl/latexmk overhead, warm per-user cache, serial OOM-safe queue)
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -17,7 +17,6 @@ const CACHE_TTL_MS = 30 * 60 * 1000; // 30 min
 const SHARED_TEXMFVAR = path.join(os.tmpdir(), 'lnc-texmf-var');
 const CACHE_ROOT = path.join(os.tmpdir(), 'lnc-cache');
 
-// Ensure persistent TeX font/format cache & project cache roots exist
 await fs.mkdir(SHARED_TEXMFVAR, { recursive: true }).catch(() => {});
 await fs.mkdir(CACHE_ROOT, { recursive: true }).catch(() => {});
 
@@ -63,7 +62,7 @@ function releaseCompileSlot() {
   }
 }
 
-// Per-user LRU build cache: keeps .aux/.nav/.toc/.bbl/.fdb_latexmk so edits run in 1 pdflatex pass instead of 3!
+// Per-user LRU build cache: keeps .aux/.nav/.toc/.bbl and unchanged images across compiles
 const projectCache = new Map(); // cacheId -> { dir, lastUsed, fileHashes: Map<relPath, sha256> }
 
 async function evictCacheIfNeeded() {
@@ -122,21 +121,11 @@ async function readBody(req) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-function runLatexmk(cwd, mainRelPath) {
-  if (!/^[A-Za-z0-9_][A-Za-z0-9._/-]*\.tex$/i.test(String(mainRelPath || ''))) {
-    return Promise.resolve({ ok: false, code: 1, logs: 'Invalid main .tex path.' });
-  }
+function execSafe(bin, args, cwd, timeoutMs = COMPILE_TIMEOUT_MS) {
   return new Promise((resolve) => {
-    const args = [
-      '-pdf',
-      '-interaction=nonstopmode',
-      '-file-line-error',
-      '-pdflatex=pdflatex -no-shell-escape -synctex=0 -interaction=nonstopmode -file-line-error %O %S',
-      mainRelPath,
-    ];
-    execFile('latexmk', args, {
+    execFile(bin, args, {
       cwd,
-      timeout: COMPILE_TIMEOUT_MS,
+      timeout: timeoutMs,
       maxBuffer: 4 * 1024 * 1024,
       env: {
         PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin',
@@ -155,6 +144,65 @@ function runLatexmk(cwd, mainRelPath) {
   });
 }
 
+// Direct pdflatex compilation (no Perl/latexmk startup overhead on 0.1 vCPU!)
+async function runFastPdflatex(cwd, mainRelPath, { hasBibFiles, bibChanged, isWarmCache }) {
+  if (!/^[A-Za-z0-9_][A-Za-z0-9._/-]*\.tex$/i.test(String(mainRelPath || ''))) {
+    return { ok: false, code: 1, logs: 'Invalid main .tex path.', passes: 0 };
+  }
+  const pdflatexArgs = [
+    '-no-shell-escape',
+    '-synctex=0',
+    '-interaction=nonstopmode',
+    '-file-line-error',
+    mainRelPath,
+  ];
+  const baseStem = path.basename(mainRelPath.replace(/\.tex$/i, ''));
+  const safeStem = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(baseStem) ? baseStem : '';
+
+  // Pass 1 (always)
+  let res = await execSafe('pdflatex', pdflatexArgs, cwd);
+  let passes = 1;
+
+  // Run biber/bibtex ONLY when project has .bib files and (first build, .bib changed, or .bbl missing)
+  let ranBib = false;
+  if (hasBibFiles && safeStem) {
+    const bblPath = path.resolve(cwd, `${safeStem}.bbl`);
+    const bcfPath = path.resolve(cwd, `${safeStem}.bcf`);
+    const auxPath = path.resolve(cwd, `${safeStem}.aux`);
+    const hasBbl = await fs.access(bblPath).then(() => true).catch(() => false);
+    if (!isWarmCache || bibChanged || !hasBbl) {
+      const hasBcf = await fs.access(bcfPath).then(() => true).catch(() => false);
+      if (hasBcf) {
+        await execSafe('biber', ['--output-safechars', safeStem], cwd, 25_000);
+        ranBib = true;
+      } else {
+        const auxTxt = await fs.readFile(auxPath, 'utf8').catch(() => '');
+        if (/\\bibdata\{/.test(auxTxt)) {
+          await execSafe('bibtex', [safeStem], cwd, 20_000);
+          ranBib = true;
+        }
+      }
+    }
+  }
+
+  // Pass 2 ONLY if bib ran OR pdflatex explicitly asked to rerun for cross-references/TOC/outlines
+  const logTxt = await fs.readFile(path.resolve(cwd, `${safeStem || 'main'}.log`), 'utf8').catch(() => res.logs || '');
+  const needsRerun = ranBib || /Rerun to get (cross-references|outlines|citations|page numbers)/i.test(logTxt);
+  if (needsRerun) {
+    res = await execSafe('pdflatex', pdflatexArgs, cwd);
+    passes++;
+    if (ranBib) {
+      const logTxt2 = await fs.readFile(path.resolve(cwd, `${safeStem || 'main'}.log`), 'utf8').catch(() => '');
+      if (/Rerun to get (cross-references|outlines|citations)/i.test(logTxt2)) {
+        res = await execSafe('pdflatex', pdflatexArgs, cwd);
+        passes++;
+      }
+    }
+  }
+
+  return { ...res, passes };
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://localhost:${PORT}`);
 
@@ -162,6 +210,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ok: true,
       service: 'latexnc-compiler',
+      engine: 'direct-pdflatex',
       authConfigured: API_KEY.length >= 16,
       cachedProjects: projectCache.size,
       queueLen: compileWaiters.length,
@@ -243,7 +292,11 @@ const server = http.createServer(async (req, res) => {
       }
 
       const incomingPaths = new Set();
+      let changedCount = 0;
+      let bibChanged = false;
+      let hasBibFiles = false;
       for (const r of cleanResources) {
+        if (/\.bib$/i.test(r.rel)) hasBibFiles = true;
         const abs = path.resolve(workDir, r.rel);
         if (!abs.startsWith(workDir + path.sep)) continue;
         incomingPaths.add(r.rel);
@@ -257,21 +310,25 @@ const server = http.createServer(async (req, res) => {
         if (cacheEntry) {
           const h = crypto.createHash('sha256').update(buf).digest('hex');
           if (cacheEntry.fileHashes.get(r.rel) === h) {
-            continue; // Unchanged file (e.g. heavy PNG/PDF images) -> keep mtime so latexmk skips redundant passes!
+            continue;
           }
+          changedCount++;
+          if (/\.bib$/i.test(r.rel)) bibChanged = true;
           await fs.mkdir(path.dirname(abs), { recursive: true });
           await fs.writeFile(abs, buf);
           cacheEntry.fileHashes.set(r.rel, h);
         } else {
+          changedCount++;
+          if (/\.bib$/i.test(r.rel)) bibChanged = true;
           await fs.mkdir(path.dirname(abs), { recursive: true });
           await fs.writeFile(abs, buf);
         }
       }
 
-      // Remove source files that were deleted from the project since last cached build
       if (cacheEntry) {
         for (const prevRel of Array.from(cacheEntry.fileHashes.keys())) {
           if (!incomingPaths.has(prevRel)) {
+            changedCount++;
             cacheEntry.fileHashes.delete(prevRel);
             const abs = path.resolve(workDir, prevRel);
             if (abs.startsWith(workDir + path.sep)) {
@@ -281,11 +338,35 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
-      const result = await runLatexmk(workDir, mainRel);
       const stem = mainRel.replace(/\.tex$/i, '');
       const baseStem = path.basename(stem);
       const pdfCandidates = [path.resolve(workDir, `${stem}.pdf`), path.resolve(workDir, `${baseStem}.pdf`)];
       const logCandidates = [path.resolve(workDir, `${stem}.log`), path.resolve(workDir, `${baseStem}.log`)];
+
+      // Fast path: 0 files changed & PDF already cached on disk -> return instantly!
+      if (cacheHit && changedCount === 0) {
+        for (const p of pdfCandidates) {
+          try {
+            const cachedPdf = await fs.readFile(p);
+            if (cachedPdf && cachedPdf.length > 500 && cachedPdf[0] === 0x25 && cachedPdf[1] === 0x50) {
+              console.log(`[compile] ok=true ms=${Date.now() - tStart} cache=instant passes=0 bytes=${cachedPdf.length} file=${mainRel}`);
+              res.writeHead(200, {
+                'Content-Type': 'application/pdf',
+                'Content-Length': String(cachedPdf.length),
+                'Cache-Control': 'no-store',
+              });
+              res.end(cachedPdf);
+              return;
+            }
+          } catch (_) {}
+        }
+      }
+
+      const result = await runFastPdflatex(workDir, mainRel, {
+        hasBibFiles,
+        bibChanged,
+        isWarmCache: cacheHit,
+      });
 
       let pdfBuf = null;
       for (const p of pdfCandidates) {
@@ -294,7 +375,7 @@ const server = http.createServer(async (req, res) => {
 
       const elapsedMs = Date.now() - tStart;
       if (pdfBuf && pdfBuf.length > 500 && pdfBuf[0] === 0x25 && pdfBuf[1] === 0x50) {
-        console.log(`[compile] ok=true ms=${elapsedMs} cache=${cacheHit ? 'hit' : 'miss'} bytes=${pdfBuf.length} file=${mainRel}`);
+        console.log(`[compile] ok=true ms=${elapsedMs} cache=${cacheHit ? 'hit' : 'miss'} passes=${result.passes} bytes=${pdfBuf.length} file=${mainRel}`);
         res.writeHead(200, {
           'Content-Type': 'application/pdf',
           'Content-Length': String(pdfBuf.length),
@@ -311,8 +392,7 @@ const server = http.createServer(async (req, res) => {
           if (fileLog) { logTxt = fileLog.slice(-40000); break; }
         } catch (_) {}
       }
-      console.warn(`[compile] ok=false ms=${elapsedMs} code=${result.code} file=${mainRel} err=${String(logTxt || '').slice(0, 180).replace(/\s+/g, ' ')}`);
-      // Evict potentially corrupt .aux/.toc cache on failed compile so next build starts clean
+      console.warn(`[compile] ok=false ms=${elapsedMs} code=${result.code} passes=${result.passes} file=${mainRel} err=${String(logTxt || '').slice(0, 180).replace(/\s+/g, ' ')}`);
       if (cacheEntry && cacheId) {
         projectCache.delete(cacheId);
         await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
@@ -330,5 +410,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`[latexnc-compiler] Listening on :${PORT}`);
+  console.log(`[latexnc-compiler] Listening on :${PORT} (direct-pdflatex)`);
 });
