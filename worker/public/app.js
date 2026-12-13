@@ -3565,6 +3565,7 @@ jobs:
       }
 
       if (f.isImage) {
+        if ($('btn-bib-doi')) $('btn-bib-doi').classList.remove('show');
         $('code-shell').style.display = 'none';
         $('img-view').style.display = 'flex';
         $('img-preview').src = cached.dataUrl;
@@ -4272,6 +4273,7 @@ jobs:
             tItems.push({ str: it.str, x, y, w, h });
           }
           state.pdfPageTexts.set(p, tItems);
+          scheduleWordPageCount();
 
           if (typeof pdfjsLib.TextLayer === 'function') {
             const tl = new pdfjsLib.TextLayer({
@@ -6098,6 +6100,17 @@ jobs:
     const words = s.trim().match(/[A-Za-zÀ-ÖØ-öø-ÿ0-9]+(?:['’-][A-Za-zÀ-ÖØ-öø-ÿ0-9]+)*/g);
     return words ? words.length : 0;
   }
+  function countPdfWords() {
+    if (!(state.pdfPageTexts instanceof Map) || !state.pdfPageTexts.size) return null;
+    let total = 0;
+    for (const items of state.pdfPageTexts.values()) {
+      if (!Array.isArray(items) || !items.length) continue;
+      const joined = items.map((it) => it.str || '').join(' ');
+      const m = joined.match(/[A-Za-zÀ-ÖØ-öø-ÿ0-9]+(?:['’-][A-Za-zÀ-ÖØ-öø-ÿ0-9]+)*/g);
+      if (m) total += m.length;
+    }
+    return total;
+  }
   function updateWordPageCount() {
     const el = $('ed-word-page-count');
     if (!el) return;
@@ -6105,10 +6118,16 @@ jobs:
     const ed = $('code-editor');
     const isTex = Boolean(state.activeFile && /\.(tex|md|txt)$/i.test(state.activeFile));
     const parts = [];
-    if (ed && isTex) {
+    const pdfWc = countPdfWords();
+    if (pdfWc !== null) {
+      const fmt = pdfWc.toLocaleString(isEn ? 'en-US' : 'fr-FR');
+      parts.push(isEn ? `${fmt} words` : `${fmt} mots`);
+      el.title = isEn ? 'Word and page count from the compiled PDF' : 'Nombre de mots et de pages du PDF compilé';
+    } else if (ed && isTex) {
       const wc = countLatexWords(ed.value || '');
       const fmt = wc.toLocaleString(isEn ? 'en-US' : 'fr-FR');
       parts.push(isEn ? `${fmt} words` : `${fmt} mots`);
+      el.title = isEn ? 'Estimated word count from LaTeX source' : 'Nombre de mots estimé depuis le code LaTeX';
     }
     if (state.pdfNumPages > 0) {
       parts.push(`${state.pdfNumPages} p.`);
