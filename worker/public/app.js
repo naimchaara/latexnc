@@ -6493,9 +6493,10 @@ jobs:
         const node = await MJ.tex2svgPromise(fullTex, { display: range.display });
         if (seq !== renderSeq) return;
         const hasErr = node.querySelector && node.querySelector('[data-mml-node="merror"]');
+        const svgEl = node.querySelector && node.querySelector('svg');
         const html = hasErr
           ? `<span class="math-err">${esc(I18N.err)}: ${esc(hasErr.textContent || '')}</span>`
-          : node.innerHTML;
+          : (svgEl ? svgEl.outerHTML : node.innerHTML);
         if (svgCache.size > 150) svgCache.delete(svgCache.keys().next().value);
         svgCache.set(cacheKey, html);
         tip.innerHTML = html;
