@@ -3349,6 +3349,7 @@ jobs:
     if (invBtn) {
       invBtn.style.display = (repo && repo.isOwner) ? 'inline-flex' : 'none';
     }
+    if (typeof syncCompileOptUi === 'function') syncCompileOptUi();
   }
 
   // --- Minimalist Nested Expandable File Tree (Natural Sort, Search, DnD, Multi-Select, ⋮ Menu, Keyboard) ---
@@ -7564,19 +7565,38 @@ jobs:
   // --- Editor Overflow Menu (⋯), Split Recompile Options (Auto / Draft), Collapsible Fmt Bar, PDF Page Nav, Fullscreen & Image Hover Preview ---
   state.autoCompile = (() => { try { return localStorage.getItem('latexnc_auto_compile') === '1'; } catch (_) { return false; } })();
   state.compileDraftMode = (() => { try { return localStorage.getItem('latexnc_draft_compile') === '1'; } catch (_) { return false; } })();
+  function isActiveRepoShared() {
+    const repo = state.activeRepo;
+    return Boolean(repo && (!repo.isOwner || (repo.collabCount || 0) > 0));
+  }
   let autoCompileTimer = null;
   function scheduleAutoCompile() {
     clearTimeout(autoCompileTimer);
-    if (!state.autoCompile || !state.activeRepo) return;
+    if (!state.autoCompile || !state.activeRepo || isActiveRepoShared()) return;
     autoCompileTimer = setTimeout(() => {
       const btn = $('btn-quick-preview');
-      if (state.autoCompile && state.activeRepo && btn && !btn.disabled) btn.click();
+      if (state.autoCompile && state.activeRepo && !isActiveRepoShared() && btn && !btn.disabled) btn.click();
     }, 3000);
   }
   function syncCompileOptUi() {
-    if ($('chk-auto-compile')) $('chk-auto-compile').textContent = state.autoCompile ? '✓' : '';
+    const shared = isActiveRepoShared();
+    const effAuto = Boolean(state.autoCompile && !shared);
+    if (shared) clearTimeout(autoCompileTimer);
+    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+    const sharedHint = isEn ? 'Disabled on shared projects' : 'Désactivée sur les projets partagés';
+    if ($('chk-auto-compile')) $('chk-auto-compile').textContent = effAuto ? '✓' : '';
+    if ($('opt-auto-compile')) {
+      $('opt-auto-compile').style.opacity = shared ? '0.48' : '';
+      $('opt-auto-compile').style.cursor = shared ? 'not-allowed' : '';
+      $('opt-auto-compile').title = shared ? sharedHint : '';
+    }
     if ($('chk-draft-compile')) $('chk-draft-compile').textContent = state.compileDraftMode ? '✓' : '';
-    if ($('btn-autocompile-toggle')) $('btn-autocompile-toggle').classList.toggle('on', state.autoCompile);
+    if ($('btn-autocompile-toggle')) {
+      $('btn-autocompile-toggle').classList.toggle('on', effAuto);
+      $('btn-autocompile-toggle').style.opacity = shared ? '0.48' : '';
+      $('btn-autocompile-toggle').style.cursor = shared ? 'not-allowed' : '';
+      $('btn-autocompile-toggle').title = shared ? sharedHint : '';
+    }
   }
   syncCompileOptUi();
 
@@ -7606,10 +7626,18 @@ jobs:
     $('btn-compile-menu').onclick = (e) => { e.stopPropagation(); openAnchoredMenu($('btn-compile-menu'), $('compile-opts-menu')); };
   }
   const toggleAutoCompile = () => {
+    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+    if (isActiveRepoShared()) {
+      syncCompileOptUi();
+      toast(isEn ? 'Auto-compile is disabled on shared projects' : 'Recompilation auto désactivée sur les projets partagés', 3200);
+      return;
+    }
     state.autoCompile = !state.autoCompile;
     try { localStorage.setItem('latexnc_auto_compile', state.autoCompile ? '1' : '0'); } catch (_) {}
     syncCompileOptUi();
-    toast(state.autoCompile ? '✓ Recompilation auto activée (3 s)' : 'Recompilation auto désactivée');
+    toast(state.autoCompile
+      ? (isEn ? '✓ Auto-compile enabled (3s)' : '✓ Recompilation auto activée (3 s)')
+      : (isEn ? 'Auto-compile disabled' : 'Recompilation auto désactivée'));
   };
   const toggleDraftCompile = () => {
     state.compileDraftMode = !state.compileDraftMode;
