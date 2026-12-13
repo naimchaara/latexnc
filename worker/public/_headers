@@ -18,5 +18,8 @@
 /tokens.css
   Cache-Control: public, max-age=3600, must-revalidate
 
-/vendor/*
+/vendor/pdfjs-6.2.108/*
   Cache-Control: public, max-age=31536000, immutable
+
+/vendor/tex-svg-full.js
+  Cache-Control: public, max-age=86400, must-revalidate

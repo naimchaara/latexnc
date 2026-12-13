@@ -56,8 +56,8 @@ Configuration vérifiée directement sur la documentation officielle Cloudflare 
    npx wrangler secret list
    ```
 
-4. **PDF.js auto-hébergé (`pdfjs-dist@6.2.108`)** :
-   - Fichiers présents dans `worker/public/vendor/pdfjs/` (`build/pdf.mjs`, `build/pdf.worker.mjs`, `wasm/`, `cmaps/`, `standard_fonts/`, `LICENSE`).
+4. **PDF.js auto-hébergé (`pdfjs-dist@6.2.108`, chemin versionné)** :
+   - Fichiers présents dans `worker/public/vendor/pdfjs-6.2.108/` (`build/pdf.mjs`, `build/pdf.worker.mjs`, `wasm/`, `cmaps/`, `standard_fonts/`, `LICENSE`), servis avec `Cache-Control: public, max-age=31536000, immutable` grâce au chemin versionné.
    - Empreintes SHA-384 réelles calculées sur disque (`openssl dgst -sha384 -binary <fichier> | openssl base64 -A`) :
      - `build/pdf.mjs` (`853 537` octets) : `sha384-ZBNQD/ZuHE95jQ9E1MY43iSjj5XjXC1IbhFeSvpE1lRdZhfz2NpO96QHyZ44LQL2`
      - `build/pdf.worker.mjs` (`2 222 991` octets) : `sha384-V9kqOvnyXqXtJnsx/KWwiP7o5dsk2/AokGBg/aL+7ikVK7I6qk08aRlyIky5kaQT`
@@ -101,6 +101,7 @@ $npm = 'C:\Users\naimc\AppData\Local\Programs\nodejs\npm.cmd'
 & $npm pack pdfjs-dist@6.5.438
 # Comparer avec : openssl dgst -sha512 -binary pdfjs-dist-6.5.438.tgz | openssl base64 -A
 ```
+Lors d'une montée de version, placez les fichiers dans un nouveau dossier versionné `worker/public/vendor/pdfjs-<version>/` et mettez à jour le chemin dans `web/app.js`, `worker/public/_headers` et `tests/security.test.mjs` afin d'invalider automatiquement le cache `immutable` (1 an) côté navigateur.
 
 ---
 

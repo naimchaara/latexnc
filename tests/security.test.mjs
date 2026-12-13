@@ -91,6 +91,7 @@ let createdBanIssues = [];
 let simulateBanApiError = false;
 let simulateMultiPageBans = false;
 let simulateRevokedPeer = false;
+let simulateRtKeyExists = false;
 
 function installMockGitHub() {
   deleteCalls = [];
@@ -99,6 +100,7 @@ function installMockGitHub() {
   simulateBanApiError = false;
   simulateMultiPageBans = false;
   simulateRevokedPeer = false;
+  simulateRtKeyExists = false;
   banCache.ids = new Set();
   banCache.legacyLogins = new Set();
   banCache.ambiguousLegacy = [];
@@ -216,6 +218,12 @@ function installMockGitHub() {
     if (u === 'https://api.github.com/repos/alice-owner/thesis-tex' && method === 'PATCH') {
       patchCalls.push(JSON.parse(opts.body || '{}'));
       return new Response(JSON.stringify({ name: 'thesis-tex' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (u === 'https://api.github.com/repos/alice-owner/thesis-tex/contents/.latexnc-rt-key.json' && method === 'GET') {
+      if (simulateRtKeyExists) {
+        return new Response(JSON.stringify({ sha: 'existing-rt-sha', content: 'e30=' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
     }
     if (u === 'https://api.github.com/repos/alice-owner/thesis-tex' && method === 'DELETE') {
       deleteCalls.push({ caller: caller && caller.login, u });
@@ -1041,15 +1049,18 @@ await test('v5-p2-pdfjs: self-hosted pdfjs-dist@6.2.108 lazy ES module + WASM/CM
   assert.ok(!hdrTxt.includes('cdn.jsdelivr.net'), 'cdn.jsdelivr.net must be completely removed from _headers CSP');
   assert.ok(!webJs.includes('isEvalSupported'), 'isEvalSupported was removed in PDF.js 6.x and must not be used');
   assert.ok(!webHtml.includes('<script type="module">'), 'PDF.js must be lazy-loaded on first PDF open (no eager 850KB boot import)');
-  assert.ok(webJs.includes("import('/vendor/pdfjs/build/pdf.mjs')"), 'Self-hosted pdf.mjs must be dynamically imported on demand');
-  assert.ok(webJs.includes("'/vendor/pdfjs/build/pdf.worker.mjs'"), 'Self-hosted pdf.worker.mjs must be used');
+  assert.ok(webJs.includes("import('/vendor/pdfjs-6.2.108/build/pdf.mjs')"), 'Self-hosted versioned pdf.mjs must be dynamically imported on demand');
+  assert.ok(webJs.includes("'/vendor/pdfjs-6.2.108/build/pdf.worker.mjs'"), 'Self-hosted versioned pdf.worker.mjs must be used');
   assert.ok(webJs.includes('enableScripting: false'), 'getDocument must set enableScripting: false');
-  assert.ok(webJs.includes("cMapUrl: '/vendor/pdfjs/cmaps/'"), 'cMapUrl must be configured');
-  assert.ok(webJs.includes("standardFontDataUrl: '/vendor/pdfjs/standard_fonts/'"), 'standardFontDataUrl must be configured');
-  assert.ok(webJs.includes("wasmUrl: '/vendor/pdfjs/wasm/'"), 'wasmUrl must be configured');
+  assert.ok(webJs.includes("cMapUrl: '/vendor/pdfjs-6.2.108/cmaps/'"), 'versioned cMapUrl must be configured');
+  assert.ok(webJs.includes("standardFontDataUrl: '/vendor/pdfjs-6.2.108/standard_fonts/'"), 'versioned standardFontDataUrl must be configured');
+  assert.ok(webJs.includes("wasmUrl: '/vendor/pdfjs-6.2.108/wasm/'"), 'versioned wasmUrl must be configured');
+  assert.ok(!webJs.includes("'/vendor/pdfjs/"), 'No unversioned /vendor/pdfjs/ path should remain in web/app.js');
+  assert.ok(hdrTxt.includes('/vendor/pdfjs-6.2.108/*') && !hdrTxt.includes('\n/vendor/*\n'), '_headers must scope immutable 1-year cache to versioned /vendor/pdfjs-6.2.108/*');
   assert.ok(webHtml.includes("'wasm-unsafe-eval'") && hdrTxt.includes("'wasm-unsafe-eval'"), 'CSP script-src must allow wasm-unsafe-eval for PDF.js WASM decoders');
 
-  const pdfjsDir = path.join(ROOT, 'worker', 'public', 'vendor', 'pdfjs');
+  const pdfjsDir = path.join(ROOT, 'worker', 'public', 'vendor', 'pdfjs-6.2.108');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'worker', 'public', 'vendor', 'pdfjs')), 'Old unversioned worker/public/vendor/pdfjs directory must be removed');
   if (fs.existsSync(pdfjsDir)) {
     const libBytes = fs.readFileSync(path.join(pdfjsDir, 'build', 'pdf.mjs'));
     const wrkBytes = fs.readFileSync(path.join(pdfjsDir, 'build', 'pdf.worker.mjs'));
@@ -1357,6 +1368,104 @@ await test('v5-git-trees-bypass: non-owner POST git/trees with .github/** or wra
     body: JSON.stringify({ tree: [{ path: '.github/workflows/compile.yml', mode: '100644', type: 'blob', sha: '0'.repeat(40) }] }),
   }), MOCK_ENV);
   assert.equal(rOwn.status, 200);
+  globalThis.fetch = origFetch;
+});
+
+await test('v5-rt-key-creation-only: editor creates .latexnc-rt-key.json (200), modify/delete blocked (403), reader blocked (403), git/trees creation-only', async () => {
+  installMockGitHub();
+  const rtUrl = `${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex/contents/.latexnc-rt-key.json`;
+  const treeUrl = `${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex/git/trees`;
+
+  // 1) Editor creates .latexnc-rt-key.json via PUT without sha -> 200
+  const rEdCreate = await handleRequest(new Request(rtUrl, {
+    method: 'PUT',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Init encrypted realtime session key', content: 'e30=' }),
+  }), MOCK_ENV);
+  assert.equal(rEdCreate.status, 200, 'Write editor must be able to create .latexnc-rt-key.json without sha');
+
+  // 2) Editor tries to modify .latexnc-rt-key.json via PUT with sha -> 403
+  const rEdMod = await handleRequest(new Request(rtUrl, {
+    method: 'PUT',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Overwrite rt key', content: 'e30=', sha: 'existing-rt-sha' }),
+  }), MOCK_ENV);
+  assert.equal(rEdMod.status, 403, 'Write editor must NOT modify .latexnc-rt-key.json with sha');
+  assert.equal((await rEdMod.json()).error, 'FORBIDDEN_PROTECTED_PATH');
+
+  // 3) Editor tries to delete .latexnc-rt-key.json via DELETE -> 403
+  const rEdDel = await handleRequest(new Request(rtUrl, {
+    method: 'DELETE',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Delete rt key', sha: 'existing-rt-sha' }),
+  }), MOCK_ENV);
+  assert.equal(rEdDel.status, 403, 'Write editor must NOT delete .latexnc-rt-key.json');
+  assert.equal((await rEdDel.json()).error, 'FORBIDDEN_PROTECTED_PATH');
+
+  // 4) Reader tries to create .latexnc-rt-key.json via PUT without sha -> 403
+  const rRoCreate = await handleRequest(new Request(rtUrl, {
+    method: 'PUT',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_ro', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Reader init rt key', content: 'e30=' }),
+  }), MOCK_ENV);
+  assert.equal(rRoCreate.status, 403, 'Read-only user must NOT create .latexnc-rt-key.json');
+  assert.equal((await rRoCreate.json()).error, 'FORBIDDEN_PROTECTED_PATH');
+
+  // 5) Owner CAN modify (PUT with sha) and delete (DELETE) .latexnc-rt-key.json -> 200
+  const rOwnMod = await handleRequest(new Request(rtUrl, {
+    method: 'PUT',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Rotate rt key', content: 'e30=', sha: 'existing-rt-sha' }),
+  }), MOCK_ENV);
+  assert.equal(rOwnMod.status, 200);
+  const rOwnDel = await handleRequest(new Request(rtUrl, {
+    method: 'DELETE',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Remove rt key', sha: 'existing-rt-sha' }),
+  }), MOCK_ENV);
+  assert.equal(rOwnDel.status, 200);
+
+  // 6) POST git/trees with .latexnc-rt-key.json: creation allowed when absent (404), overwrite/delete/reader blocked (403)
+  simulateRtKeyExists = false;
+  const rTreeEdCreate = await handleRequest(new Request(treeUrl, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tree: [{ path: '.latexnc-rt-key.json', mode: '100644', type: 'blob', sha: '1'.repeat(40) }] }),
+  }), MOCK_ENV);
+  assert.equal(rTreeEdCreate.status, 200, 'Write editor can create .latexnc-rt-key.json via git/trees when absent');
+
+  const rTreeRoCreate = await handleRequest(new Request(treeUrl, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_ro', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tree: [{ path: '.latexnc-rt-key.json', mode: '100644', type: 'blob', sha: '1'.repeat(40) }] }),
+  }), MOCK_ENV);
+  assert.equal(rTreeRoCreate.status, 403, 'Read-only user cannot create .latexnc-rt-key.json via git/trees');
+  assert.equal((await rTreeRoCreate.json()).error, 'FORBIDDEN_PROTECTED_PATH');
+
+  const rTreeEdDel = await handleRequest(new Request(treeUrl, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tree: [{ path: '.latexnc-rt-key.json', mode: '100644', type: 'blob', sha: null }] }),
+  }), MOCK_ENV);
+  assert.equal(rTreeEdDel.status, 403, 'Write editor cannot delete .latexnc-rt-key.json via git/trees (sha:null)');
+  assert.equal((await rTreeEdDel.json()).error, 'FORBIDDEN_PROTECTED_PATH');
+
+  simulateRtKeyExists = true;
+  const rTreeEdOverwrite = await handleRequest(new Request(treeUrl, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tree: [{ path: '.latexnc-rt-key.json', mode: '100644', type: 'blob', sha: '2'.repeat(40) }] }),
+  }), MOCK_ENV);
+  assert.equal(rTreeEdOverwrite.status, 403, 'Write editor cannot overwrite existing .latexnc-rt-key.json via git/trees');
+  assert.equal((await rTreeEdOverwrite.json()).error, 'FORBIDDEN_PROTECTED_PATH');
+
+  const rTreeOwnOverwrite = await handleRequest(new Request(treeUrl, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tree: [{ path: '.latexnc-rt-key.json', mode: '100644', type: 'blob', sha: '2'.repeat(40) }] }),
+  }), MOCK_ENV);
+  assert.equal(rTreeOwnOverwrite.status, 200, 'Owner can overwrite existing .latexnc-rt-key.json via git/trees');
+
   globalThis.fetch = origFetch;
 });
 

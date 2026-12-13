@@ -3754,18 +3754,18 @@ jobs:
   }
 
   async function renderPdfWithPdfJs(bytes) {
-    const pdfjsLib = window.pdfjsLib || await import('/vendor/pdfjs/build/pdf.mjs').catch(() => null);
+    const pdfjsLib = window.pdfjsLib || await import('/vendor/pdfjs-6.2.108/build/pdf.mjs').catch(() => null);
     if (!pdfjsLib) return false;
     window.pdfjsLib = pdfjsLib;
     try {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/build/pdf.worker.mjs';
+      pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs-6.2.108/build/pdf.worker.mjs';
       const pdf = await pdfjsLib.getDocument({
         data: bytes.slice(0),
         enableScripting: false,
-        cMapUrl: '/vendor/pdfjs/cmaps/',
+        cMapUrl: '/vendor/pdfjs-6.2.108/cmaps/',
         cMapPacked: true,
-        standardFontDataUrl: '/vendor/pdfjs/standard_fonts/',
-        wasmUrl: '/vendor/pdfjs/wasm/',
+        standardFontDataUrl: '/vendor/pdfjs-6.2.108/standard_fonts/',
+        wasmUrl: '/vendor/pdfjs-6.2.108/wasm/',
       }).promise;
       state.pdfDoc = pdf;
       state.pdfNumPages = pdf.numPages;

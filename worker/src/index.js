@@ -584,14 +584,22 @@ export function isProtectedRepoPath(rawPath) {
   return false;
 }
 
+export function isRealtimeKeyPath(rawPath) {
+  let s = String(rawPath || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+  try { s = decodeURIComponent(s); } catch (_) {}
+  return s.toLowerCase() === '.latexnc-rt-key.json';
+}
+
 async function verifyRepoOwner(reqOwner, reqRepo, auth) {
   const repoRes = await githubFetch(`/repos/${encodeURIComponent(reqOwner)}/${encodeURIComponent(reqRepo)}`, auth.token);
   if (!repoRes.ok || !repoRes.json || !repoRes.json.owner) {
-    return { ok: false, status: repoRes.status === 404 ? 404 : 403 };
+    return { ok: false, canWrite: false, status: repoRes.status === 404 ? 404 : 403 };
   }
   const actualOwner = String(repoRes.json.owner.login || '').toLowerCase();
   const caller = String((auth.user && auth.user.login) || '').toLowerCase();
-  return { ok: Boolean(actualOwner && caller && actualOwner === caller), status: 403, repo: repoRes.json };
+  const isOwner = Boolean(actualOwner && caller && actualOwner === caller);
+  const canWrite = isOwner || Boolean(repoRes.json.permissions && (repoRes.json.permissions.push || repoRes.json.permissions.admin));
+  return { ok: isOwner, canWrite, status: 403, repo: repoRes.json };
 }
 
 // JSON-parsed moderation guard (zero regex bypass via Unicode escapes like "ban\u006eed")
@@ -1184,8 +1192,24 @@ export async function handleRequest(request, env) {
       if (isProtectedRepoPath(filePath)) {
         const own = await verifyRepoOwner(cOwner, cRepo, auth);
         if (!own.ok) {
-          auditLog({ event: 'protected_path_denied', caller: auth.user.login, userId: auth.user.id, repo: `${cOwner}/${cRepo}`, filePath, ip });
-          return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'Seul le propriétaire du projet peut modifier .github/ ou les fichiers de déploiement.' }, 403, request, env);
+          let allowRtKeyCreate = false;
+          if (isRealtimeKeyPath(filePath) && request.method === 'PUT' && own.canWrite) {
+            let parsedBody = null;
+            try { parsedBody = JSON.parse(reqBody || ''); } catch (_) {
+              return jsonResp({ error: 'INVALID_JSON' }, 400, request, env);
+            }
+            if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) {
+              return jsonResp({ error: 'INVALID_JSON' }, 400, request, env);
+            }
+            // Creation-only: PUT without "sha" in body (GitHub rejects overwrites without sha with 422)
+            if (!Object.prototype.hasOwnProperty.call(parsedBody, 'sha')) {
+              allowRtKeyCreate = true;
+            }
+          }
+          if (!allowRtKeyCreate) {
+            auditLog({ event: 'protected_path_denied', caller: auth.user.login, userId: auth.user.id, repo: `${cOwner}/${cRepo}`, filePath, ip });
+            return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'Seul le propriétaire du projet peut modifier .github/ ou les fichiers de déploiement.' }, 403, request, env);
+          }
         }
       }
     }
@@ -1202,7 +1226,8 @@ export async function handleRequest(request, env) {
       if (!treeBody || !Array.isArray(treeBody.tree)) {
         return jsonResp({ error: 'INVALID_TREE_PAYLOAD' }, 400, request, env);
       }
-      let touchesProtected = false;
+      let touchesStrictProtected = false;
+      const rtKeyEntries = [];
       for (const entry of treeBody.tree) {
         if (!entry || typeof entry.path !== 'string' || !entry.path.trim()) {
           return jsonResp({ error: 'INVALID_TREE_PATH' }, 400, request, env);
@@ -1211,13 +1236,37 @@ export async function handleRequest(request, env) {
         if (ep.startsWith('/') || ep.includes('\\') || ep.split('/').some((seg) => seg === '.' || seg === '..')) {
           return jsonResp({ error: 'INVALID_TREE_PATH' }, 400, request, env);
         }
-        if (isProtectedRepoPath(ep)) touchesProtected = true;
+        if (isProtectedRepoPath(ep)) {
+          if (isRealtimeKeyPath(ep)) rtKeyEntries.push(entry);
+          else touchesStrictProtected = true;
+        }
       }
-      if (touchesProtected) {
+      if (touchesStrictProtected) {
         const own = await verifyRepoOwner(tOwner, tRepo, auth);
         if (!own.ok) {
           auditLog({ event: 'git_tree_protected_denied', caller: auth.user.login, userId: auth.user.id, repo: `${tOwner}/${tRepo}`, ip });
           return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'Seul le propriétaire du projet peut modifier .github/ ou les fichiers de déploiement via git/trees.' }, 403, request, env);
+        }
+      } else if (rtKeyEntries.length > 0) {
+        const own = await verifyRepoOwner(tOwner, tRepo, auth);
+        if (!own.ok) {
+          const allCreates = rtKeyEntries.every((e) => (
+            e.sha !== null
+            && ((typeof e.sha === 'string' && e.sha.trim().length > 0) || typeof e.content === 'string')
+          ));
+          let allowed = false;
+          if (own.canWrite && allCreates) {
+            const existsRes = await githubFetch(
+              `/repos/${encodeURIComponent(tOwner)}/${encodeURIComponent(tRepo)}/contents/.latexnc-rt-key.json`,
+              auth.token,
+            );
+            // Creation-only: allow only when GitHub confirms the file does not yet exist (404)
+            if (existsRes.status === 404) allowed = true;
+          }
+          if (!allowed) {
+            auditLog({ event: 'git_tree_protected_denied', caller: auth.user.login, userId: auth.user.id, repo: `${tOwner}/${tRepo}`, ip });
+            return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'Seul le propriétaire du projet peut modifier ou supprimer .latexnc-rt-key.json via git/trees.' }, 403, request, env);
+          }
         }
       }
     }
