@@ -5225,10 +5225,26 @@ jobs:
         }
         const jsonPayload = JSON.stringify({ compiler: 'pdflatex', resources: ytoResources });
         const compileEndpoints = [];
-        if (state.useWorkerSession) {
+        // Fastest-first compilation tree:
+        // 1) YtoTech (fast multi-core, per-user IP quota; auto-skipped for 10 min if 429)
+        if (totalBytes <= 14 * 1024 * 1024 && allProjectFiles.length <= 60 && Date.now() >= (state.ytotechCooldownUntil || 0)) {
           compileEndpoints.push({
-            url: '/api/compile',
-            timeoutMs: 75000,
+            id: 'ytotech',
+            url: 'https://latex.ytotech.com/builds/sync',
+            timeoutMs: 12000,
+            init: {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: jsonPayload,
+            },
+          });
+        }
+        // 2) Pressa (fast YtoTech equivalent via authenticated same-origin Worker proxy)
+        if (state.useWorkerSession && totalBytes <= 11 * 1024 * 1024 && allProjectFiles.length <= 60) {
+          compileEndpoints.push({
+            id: 'pressa',
+            url: '/api/compile/pressa',
+            timeoutMs: 15000,
             init: {
               method: 'POST',
               credentials: 'same-origin',
@@ -5240,21 +5256,12 @@ jobs:
             },
           });
         }
-        if (totalBytes <= 14 * 1024 * 1024 && allProjectFiles.length <= 60) {
+        // 3) Dedicated private compiler (Render Frankfurt, direct-pdflatex + warm cache, zero quota/ban)
+        if (state.useWorkerSession) {
           compileEndpoints.push({
-            url: 'https://latex.ytotech.com/builds/sync',
-            timeoutMs: 18000,
-            init: {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: jsonPayload,
-            },
-          });
-        }
-        if (state.useWorkerSession && totalBytes <= 11 * 1024 * 1024 && allProjectFiles.length <= 60) {
-          compileEndpoints.push({
-            url: '/api/compile/pressa',
-            timeoutMs: 22000,
+            id: 'private',
+            url: '/api/compile',
+            timeoutMs: 75000,
             init: {
               method: 'POST',
               credentials: 'same-origin',
@@ -5297,6 +5304,9 @@ jobs:
                 }
               }
             } else {
+              if (ep.id === 'ytotech' && (yResp.status === 429 || yResp.status === 403)) {
+                state.ytotechCooldownUntil = Date.now() + 10 * 60 * 1000;
+              }
               if (yResp.status !== 502 && yResp.status !== 503 && yCt.includes('json')) {
                 const errJson = await yResp.json().catch(() => null);
                 const logs = errJson && (errJson.logs || errJson.error || '');
