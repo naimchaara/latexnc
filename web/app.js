@@ -4140,6 +4140,15 @@ jobs:
     }
   }
 
+  if ($('pdf-pages-wrap')) {
+    $('pdf-pages-wrap').addEventListener('mousedown', (ev) => {
+      if (!ev.target || ev.target.tagName !== 'SPAN') {
+        const sel = window.getSelection && window.getSelection();
+        if (sel && !sel.isCollapsed) sel.removeAllRanges();
+      }
+    });
+  }
+
   async function renderPdfWithPdfJs(bytes) {
     const pdfjsLib = window.pdfjsLib || await import('/vendor/pdfjs-6.2.108/build/pdf.mjs').catch(() => null);
     if (!pdfjsLib) return false;
