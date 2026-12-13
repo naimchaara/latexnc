@@ -1898,14 +1898,14 @@ jobs:
   let codeFontSize = (() => { try { return parseFloat(localStorage.getItem('latexnc_web_code_px') || '13') || 13; } catch (_) { return 13; } })();
   state.pdfZoom = (() => { try { return parseFloat(localStorage.getItem('latexnc_web_pdf_zoom') || '1') || 1; } catch (_) { return 1; } })();
 
-  // Unified wheel zoom factor (same calm, fluid speed for BOTH Code and PDF)
+  // Unified wheel zoom factor (smooth, x1.2 speed for BOTH Code and PDF)
   function calcWheelZoomFactor(e) {
     if (!e || !e.deltaY) return 1;
     const raw = Math.abs(e.deltaY);
     // Trackpad pinch emits small deltaY (2-15); mouse wheel emits ~100
     const pct = raw <= 20
-      ? Math.min(0.055, Math.max(0.014, raw * 0.0045))
-      : Math.min(0.075, Math.max(0.04, raw * 0.0006));
+      ? Math.min(0.066, Math.max(0.017, raw * 0.0054))
+      : Math.min(0.09, Math.max(0.048, raw * 0.00072));
     return e.deltaY < 0 ? (1 + pct) : (1 / (1 + pct));
   }
 
@@ -1918,7 +1918,7 @@ jobs:
   }
 
   let codeZoomRaf = 0;
-  let codeZoomPendingPx = null;
+  let codeZoomTargetPx = codeFontSize;
   let codeZoomSaveTimer = null;
   function commitCodeZoom(px) {
     codeFontSize = Math.max(8.5, Math.min(26, +px.toFixed(2)));
@@ -1930,21 +1930,23 @@ jobs:
       renderRemoteCursors();
     }, 120);
   }
-  function applyCodeZoom(px) {
-    codeZoomPendingPx = px;
-    if (codeZoomRaf) return;
-    codeZoomRaf = requestAnimationFrame(() => {
+  function stepCodeZoom() {
+    const diff = codeZoomTargetPx - codeFontSize;
+    if (Math.abs(diff) < 0.04) {
       codeZoomRaf = 0;
-      if (codeZoomPendingPx != null) {
-        const target = codeZoomPendingPx;
-        codeZoomPendingPx = null;
-        commitCodeZoom(target);
-      }
-    });
+      commitCodeZoom(codeZoomTargetPx);
+      return;
+    }
+    commitCodeZoom(codeFontSize + diff * 0.36);
+    codeZoomRaf = requestAnimationFrame(stepCodeZoom);
+  }
+  function applyCodeZoom(px) {
+    codeZoomTargetPx = Math.max(8.5, Math.min(26, px));
+    if (!codeZoomRaf) codeZoomRaf = requestAnimationFrame(stepCodeZoom);
   }
 
   let pdfZoomRaf = 0;
-  let pdfZoomPending = null;
+  let pdfZoomTarget = state.pdfZoom;
   let pdfZoomCrispTimer = null;
   let pdfZoomSaveTimer = null;
   let pdfCrispSeq = 0;
@@ -1955,7 +1957,22 @@ jobs:
     if (!pdf || !wrap || wrap.style.display !== 'flex') return;
     const seq = ++pdfCrispSeq;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const wrapRect = wrap.getBoundingClientRect();
     const cards = Array.from(wrap.querySelectorAll('.pdf-page-card'));
+    // Update text-layer scale once after zoom settles, then re-enable it
+    cards.forEach((card) => {
+      const curScale = (card._fitBase || 1) * state.pdfZoom;
+      card.style.setProperty('--total-scale-factor', String(curScale));
+    });
+    wrap.classList.remove('zooming');
+    // Prioritize pages currently visible in the viewport first
+    cards.sort((a, b) => {
+      const ar = a.getBoundingClientRect();
+      const br = b.getBoundingClientRect();
+      const aVis = ar.bottom >= wrapRect.top - 100 && ar.top <= wrapRect.bottom + 100 ? 0 : 1;
+      const bVis = br.bottom >= wrapRect.top - 100 && br.top <= wrapRect.bottom + 100 ? 0 : 1;
+      return aVis - bVis;
+    });
     for (const card of cards) {
       if (seq !== pdfCrispSeq) return;
       const pNum = card._pageNum;
@@ -1983,7 +2000,7 @@ jobs:
   }
 
   function commitPdfZoom(z) {
-    const next = Math.max(0.5, Math.min(2.6, +z.toFixed(3)));
+    const next = Math.max(0.5, Math.min(2.6, +z.toFixed(4)));
     if (next === state.pdfZoom) return;
     const prev = state.pdfZoom || 1;
     state.pdfZoom = next;
@@ -1996,6 +2013,8 @@ jobs:
     if (wrap && wrap.style.display === 'flex') {
       const cards = wrap.querySelectorAll('.pdf-page-card');
       if (cards.length) {
+        ++pdfCrispSeq; // Cancel any in-flight crisp rerender so active zoom stays 60fps
+        wrap.classList.add('zooming');
         const ratio = next / prev;
         const prevTop = wrap.scrollTop;
         const prevLeft = wrap.scrollLeft;
@@ -2006,7 +2025,6 @@ jobs:
           const h = Math.round((card._baseH || 842) * curScale);
           card.style.width = `${w}px`;
           card.style.height = `${h}px`;
-          card.style.setProperty('--total-scale-factor', String(curScale));
           if (card._canvas) {
             card._canvas.style.width = `${w}px`;
             card._canvas.style.height = `${h}px`;
@@ -2015,7 +2033,7 @@ jobs:
         wrap.scrollTop = Math.round(prevTop * ratio);
         wrap.scrollLeft = Math.round(prevLeft * ratio);
         clearTimeout(pdfZoomCrispTimer);
-        pdfZoomCrispTimer = setTimeout(rerenderPdfCanvasesCrisp, 300);
+        pdfZoomCrispTimer = setTimeout(rerenderPdfCanvasesCrisp, 220);
       } else if (state.pdfBytes) {
         renderPdfWithPdfJs(state.pdfBytes);
       }
@@ -2026,41 +2044,41 @@ jobs:
       fr.style.height = state.pdfZoom === 1 ? '100%' : `${(100 / state.pdfZoom).toFixed(2)}%`;
     }
   }
-  function applyPdfZoom(z) {
-    pdfZoomPending = z;
-    if (pdfZoomRaf) return;
-    pdfZoomRaf = requestAnimationFrame(() => {
+  function stepPdfZoom() {
+    const diff = pdfZoomTarget - state.pdfZoom;
+    if (Math.abs(diff) < 0.002) {
       pdfZoomRaf = 0;
-      if (pdfZoomPending != null) {
-        const target = pdfZoomPending;
-        pdfZoomPending = null;
-        commitPdfZoom(target);
-      }
-    });
+      commitPdfZoom(pdfZoomTarget);
+      return;
+    }
+    commitPdfZoom(state.pdfZoom + diff * 0.36);
+    pdfZoomRaf = requestAnimationFrame(stepPdfZoom);
+  }
+  function applyPdfZoom(z) {
+    pdfZoomTarget = Math.max(0.5, Math.min(2.6, z));
+    if (!pdfZoomRaf) pdfZoomRaf = requestAnimationFrame(stepPdfZoom);
   }
   applySideZoom(sideZoom);
   commitCodeZoom(codeFontSize);
   $('pdf-zoom-lbl').textContent = `${Math.round(state.pdfZoom * 100)}%`;
 
-  $('btn-side-zout').onclick = () => applySideZoom(sideZoom / 1.08);
-  $('btn-side-zin').onclick = () => applySideZoom(sideZoom * 1.08);
-  $('btn-code-zout').onclick = () => applyCodeZoom((codeZoomPendingPx != null ? codeZoomPendingPx : codeFontSize) / 1.08);
-  $('btn-code-zin').onclick = () => applyCodeZoom((codeZoomPendingPx != null ? codeZoomPendingPx : codeFontSize) * 1.08);
+  $('btn-side-zout').onclick = () => applySideZoom(sideZoom / 1.096);
+  $('btn-side-zin').onclick = () => applySideZoom(sideZoom * 1.096);
+  $('btn-code-zout').onclick = () => applyCodeZoom(codeZoomTargetPx / 1.096);
+  $('btn-code-zin').onclick = () => applyCodeZoom(codeZoomTargetPx * 1.096);
   $('ed-sidebar').addEventListener('wheel', (e) => {
     if (e.ctrlKey) { e.preventDefault(); applySideZoom(sideZoom * calcWheelZoomFactor(e)); }
   }, { passive: false });
   $('code-shell').addEventListener('wheel', (e) => {
     if (e.ctrlKey) {
       e.preventDefault();
-      const base = codeZoomPendingPx != null ? codeZoomPendingPx : codeFontSize;
-      applyCodeZoom(base * calcWheelZoomFactor(e));
+      applyCodeZoom(codeZoomTargetPx * calcWheelZoomFactor(e));
     }
   }, { passive: false });
   $('ed-pdf-col').addEventListener('wheel', (e) => {
     if (e.ctrlKey) {
       e.preventDefault();
-      const base = pdfZoomPending != null ? pdfZoomPending : state.pdfZoom;
-      applyPdfZoom(base * calcWheelZoomFactor(e));
+      applyPdfZoom(pdfZoomTarget * calcWheelZoomFactor(e));
     }
   }, { passive: false });
 
@@ -4267,8 +4285,8 @@ jobs:
     }
   }
 
-  $('btn-pdf-zin').onclick = () => applyPdfZoom((pdfZoomPending != null ? pdfZoomPending : state.pdfZoom) * 1.08);
-  $('btn-pdf-zout').onclick = () => applyPdfZoom((pdfZoomPending != null ? pdfZoomPending : state.pdfZoom) / 1.08);
+  $('btn-pdf-zin').onclick = () => applyPdfZoom(pdfZoomTarget * 1.096);
+  $('btn-pdf-zout').onclick = () => applyPdfZoom(pdfZoomTarget / 1.096);
 
   // --- PDF Preview (GitHub Actions private PDF + Quick TeXLive.net Recompile) ---
   async function loadCompiledPdf(silent = false) {

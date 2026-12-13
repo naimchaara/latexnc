@@ -963,10 +963,12 @@
     user-select: none; -webkit-user-select: none;
   }
   .pdf-pages-wrap.busy { cursor: wait; }
+  .pdf-pages-wrap.zooming .pdf-text-layer { visibility: hidden; pointer-events: none; }
   .pdf-page-card {
     position: relative; background: var(--pdf-page-bg);
     box-shadow: var(--shadow-pdf-page); border-radius: var(--rad-xs);
     overflow: hidden; flex-shrink: 0;
+    contain: layout style;
     --scale-round-x: 1px;
     --scale-round-y: 1px;
     --total-scale-factor: 1;
