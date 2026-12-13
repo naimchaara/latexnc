@@ -5261,11 +5261,14 @@ jobs:
         return;
       }
 
-      // 2) Mobile fallback (if YtoTech unreachable or huge project): GitHub Actions -> PDF.js <canvas>
+      // 2) Fallback when YtoTech is unreachable or project > 14 MB:
+      //    If on mobile OR project has binary images (texlive.net CGI corrupts PNG headers via ASCII CRLF conversion),
+      //    use full GitHub Actions TeX Live -> PDF.js <canvas> instead of texlive.net form!
       const isMobilePdfBrowser = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
         || (navigator.maxTouchPoints > 1 && window.innerWidth <= 1024);
-      if (isMobilePdfBrowser && state.activeRepo.canWrite) {
-        await compileViaGitHubActions('Compilation TeX Live (PDF.js)…');
+      const hasBinaryAssets = !state.compileDraftMode && allProjectFiles.some((f) => !f.isText);
+      if ((isMobilePdfBrowser || hasBinaryAssets) && state.activeRepo.canWrite) {
+        await compileViaGitHubActions('Compilation TeX Live complète (PDF.js)…');
         return;
       }
 
