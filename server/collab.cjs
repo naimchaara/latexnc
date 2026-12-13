@@ -783,11 +783,12 @@ class CollabManager {
         cwd: workerDir,
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
       };
-      const localWranglerJs = path.join(workerDir, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
-      if (fs.existsSync(localWranglerJs)) {
+      const localWranglerCli = path.join(workerDir, 'node_modules', 'wrangler', 'wrangler-dist', 'cli.js');
+      if (fs.existsSync(localWranglerCli)) {
         cmd = process.execPath;
-        args = [localWranglerJs, 'deploy'];
+        args = ['--no-warnings', localWranglerCli, 'deploy'];
       } else if (process.platform === 'win32') {
         const siblingNpx = path.join(path.dirname(process.execPath), 'npx.cmd');
         const npxBin = fs.existsSync(siblingNpx) ? siblingNpx : 'npx.cmd';
@@ -822,7 +823,7 @@ class CollabManager {
           return;
         }
         if (code !== 0) {
-          const authHint = /login|not authenticated|CLOUDFLARE_API_TOKEN|Authentication error/i.test(cleanOut)
+          const authHint = /not authenticated|You must be logged in|CLOUDFLARE_API_TOKEN|Authentication error/i.test(cleanOut)
             ? ' Connectez-vous d’abord dans PowerShell avec « npx.cmd wrangler login ».'
             : '';
           const tail = cleanOut ? `\n${cleanOut.slice(-600)}` : '';
