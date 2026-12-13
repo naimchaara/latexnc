@@ -41,7 +41,7 @@ function sanitizeRelPath(raw) {
   const clean = String(raw || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+/g, '/');
   if (!clean || clean.length > 200) return '';
   const segs = clean.split('/');
-  if (segs.some((s) => !s || s === '.' || s === '..' || s.includes('\0') || /[\r\n]/.test(s))) return '';
+  if (segs.some((s) => !s || s === '.' || s === '..' || s.startsWith('-') || s.includes('\0') || /[\r\n]/.test(s))) return '';
   return segs.join('/');
 }
 
@@ -73,6 +73,7 @@ function runLatexmk(cwd, mainRelPath) {
       '-interaction=nonstopmode',
       '-file-line-error',
       '-halt-on-error',
+      '--',
       mainRelPath,
     ];
     execFile('latexmk', args, {
@@ -147,8 +148,8 @@ const server = http.createServer(async (req, res) => {
         }
         if (r.main) mainRel = rel;
       }
-      if (!mainRel) {
-        const firstTex = resources.map((r) => sanitizeRelPath(r && r.path)).find((p) => p.endsWith('.tex'));
+      if (!mainRel || !/^[A-Za-z0-9_][A-Za-z0-9._/-]*\.tex$/i.test(mainRel)) {
+        const firstTex = resources.map((r) => sanitizeRelPath(r && r.path)).find((p) => /^[A-Za-z0-9_][A-Za-z0-9._/-]*\.tex$/i.test(p));
         mainRel = firstTex || 'main.tex';
       }
 

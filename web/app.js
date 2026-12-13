@@ -7766,7 +7766,15 @@ jobs:
           } catch (_) { return; }
         }
         if (lastKey !== f.path || !cached || !cached.dataUrl) return;
-        tip.innerHTML = `<img src="${cached.dataUrl}" alt="" /><div class="ih-name">${esc(f.path)}</div>`;
+        tip.textContent = '';
+        const imgEl = document.createElement('img');
+        imgEl.src = cached.dataUrl;
+        imgEl.alt = '';
+        const nameEl = document.createElement('div');
+        nameEl.className = 'ih-name';
+        nameEl.textContent = f.path;
+        tip.appendChild(imgEl);
+        tip.appendChild(nameEl);
       }
       tip.classList.add('open');
       const left = Math.max(8, Math.min(window.innerWidth - 250, e.clientX + 14));
