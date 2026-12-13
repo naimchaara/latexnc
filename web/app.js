@@ -5281,16 +5281,18 @@ jobs:
                 }
               }
             } else {
-              console.warn(`[LaTeXNC compile] ${ep.url} -> HTTP ${yResp.status}`);
               if (yResp.status !== 502 && yResp.status !== 503 && yCt.includes('json')) {
                 const errJson = await yResp.json().catch(() => null);
                 const logs = errJson && (errJson.logs || errJson.error || '');
+                console.warn(`[LaTeXNC compile] ${ep.url} -> HTTP ${yResp.status}`, logs ? String(logs).slice(0, 300) : '');
                 if (logs && /! |Emergency stop|LaTeX Error|Undefined control sequence/i.test(String(logs))) {
                   const errs = parseLatexLogErrors(String(logs), mainFile.path);
                   $('pdf-status').textContent = `❌ ${errs.length} erreur(s) LaTeX`;
                   showPdfErrorView(errs, String(logs), { allowForce: false });
                   return;
                 }
+              } else {
+                console.warn(`[LaTeXNC compile] ${ep.url} -> HTTP ${yResp.status}`);
               }
             }
           } catch (_) {

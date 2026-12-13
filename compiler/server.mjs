@@ -66,13 +66,15 @@ async function readBody(req) {
 }
 
 function runLatexmk(cwd, mainRelPath) {
+  if (!/^[A-Za-z0-9_][A-Za-z0-9._/-]*\.tex$/i.test(String(mainRelPath || ''))) {
+    return Promise.resolve({ ok: false, code: 1, logs: 'Invalid main .tex path.' });
+  }
   return new Promise((resolve) => {
     const args = [
       '-pdf',
-      '-no-shell-escape',
       '-interaction=nonstopmode',
       '-file-line-error',
-      '--',
+      '-pdflatex=pdflatex -no-shell-escape -interaction=nonstopmode -file-line-error %O %S',
       mainRelPath,
     ];
     execFile('latexmk', args, {
