@@ -2074,9 +2074,11 @@ jobs:
     const foldSide = $('btn-fold-side');
     const foldPdf = $('btn-fold-pdf');
 
+    const chevL = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6.5 1.8 3.2 5 6.5 8.2"/></svg>';
+    const chevR = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3.5 1.8 6.8 5 3.5 8.2"/></svg>';
     const updateFoldArrows = () => {
-      foldSide.textContent = side.classList.contains('collapsed') ? '›' : '‹';
-      foldPdf.textContent = pdfCol.classList.contains('collapsed') ? '‹' : '›';
+      foldSide.innerHTML = side.classList.contains('collapsed') ? chevR : chevL;
+      foldPdf.innerHTML = pdfCol.classList.contains('collapsed') ? chevL : chevR;
     };
 
     try {
