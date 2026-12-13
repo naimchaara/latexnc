@@ -1393,36 +1393,354 @@ jobs:
     $('np-import-info').textContent = `✓ ${npImportedFiles.length} fichier(s) prêts (${texCnt} .tex)`;
   }
 
+  function escapeLatexText(str) {
+    return String(str || '')
+      .replace(/\\/g, '\\textbackslash{}')
+      .replace(/([&%$#_{}])/g, '\\$1')
+      .replace(/~/g, '\\textasciitilde{}')
+      .replace(/\^/g, '\\textasciicircum{}')
+      .replace(/\u00A0/g, '~')
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/\u2013/g, '--')
+      .replace(/\u2014/g, '---')
+      .replace(/\u2026/g, '\\ldots{}');
+  }
+
+  function ommlNodeToLatex(node) {
+    if (!node) return '';
+    if (node.nodeType === 3) return node.nodeValue || '';
+    const ln = node.localName || '';
+    const kids = Array.from(node.childNodes || []);
+    const childByName = (name) => kids.find((k) => k.localName === name);
+    const joinKids = (arr = kids) => arr.map(ommlNodeToLatex).join('');
+    if (ln === 't') return node.textContent || '';
+    if (ln === 'f') {
+      return `\\frac{${ommlNodeToLatex(childByName('num'))}}{${ommlNodeToLatex(childByName('den'))}}`;
+    }
+    if (ln === 'sSup') {
+      return `{${ommlNodeToLatex(childByName('e'))}}^{${ommlNodeToLatex(childByName('sup'))}}`;
+    }
+    if (ln === 'sSub') {
+      return `{${ommlNodeToLatex(childByName('e'))}}_{${ommlNodeToLatex(childByName('sub'))}}`;
+    }
+    if (ln === 'sSubSup') {
+      return `{${ommlNodeToLatex(childByName('e'))}}_{${ommlNodeToLatex(childByName('sub'))}}^{${ommlNodeToLatex(childByName('sup'))}}`;
+    }
+    if (ln === 'rad') {
+      const deg = ommlNodeToLatex(childByName('deg')).trim();
+      const inner = ommlNodeToLatex(childByName('e'));
+      return deg ? `\\sqrt[${deg}]{${inner}}` : `\\sqrt{${inner}}`;
+    }
+    if (ln === 'd') {
+      const dPr = childByName('dPr');
+      const beg = (dPr && Array.from(dPr.childNodes).find((k) => k.localName === 'begChr')?.getAttribute('m:val')) || '(';
+      const end = (dPr && Array.from(dPr.childNodes).find((k) => k.localName === 'endChr')?.getAttribute('m:val')) || ')';
+      const inner = kids.filter((k) => k.localName === 'e').map(ommlNodeToLatex).join(', ');
+      return `\\left${beg}${inner}\\right${end}`;
+    }
+    if (ln === 'nary') {
+      const pr = childByName('naryPr');
+      const ch = (pr && Array.from(pr.childNodes).find((k) => k.localName === 'chr')?.getAttribute('m:val')) || '∫';
+      const symMap = { '∑': '\\sum', '∏': '\\prod', '∫': '\\int', '∬': '\\iint', '∮': '\\oint' };
+      const sym = symMap[ch] || '\\int';
+      const sub = ommlNodeToLatex(childByName('sub')).trim();
+      const sup = ommlNodeToLatex(childByName('sup')).trim();
+      const e = ommlNodeToLatex(childByName('e'));
+      return `${sym}${sub ? `_{${sub}}` : ''}${sup ? `^{${sup}}` : ''} ${e}`;
+    }
+    if (ln === 'rPr' || ln === 'ctrlPr' || ln === 'fPr' || ln === 'radPr' || ln === 'dPr' || ln === 'naryPr') return '';
+    return joinKids();
+  }
+
+  async function convertDocxToLatexProject(arrayBuffer, fileName) {
+    const entries = await extractWebZip(arrayBuffer);
+    const byPath = new Map(entries.map((e) => [e.path.toLowerCase(), e]));
+    const docEntry = byPath.get('word/document.xml');
+    if (!docEntry) throw new Error('Fichier .docx invalide (word/document.xml introuvable).');
+
+    const dec = new TextDecoder('utf-8');
+    const parser = new DOMParser();
+    const docXml = parser.parseFromString(dec.decode(docEntry.bytes), 'application/xml');
+    if (docXml.querySelector('parsererror')) throw new Error('Impossible de lire le XML du fichier Word.');
+
+    // Parse relationships (images + hyperlinks)
+    const rels = new Map();
+    const relsEntry = byPath.get('word/_rels/document.xml.rels');
+    if (relsEntry) {
+      const rXml = parser.parseFromString(dec.decode(relsEntry.bytes), 'application/xml');
+      for (const el of Array.from(rXml.getElementsByTagName('*'))) {
+        if (el.localName === 'Relationship') {
+          const id = el.getAttribute('Id');
+          const target = el.getAttribute('Target') || '';
+          const type = el.getAttribute('Type') || '';
+          if (id) rels.set(id, { target, type });
+        }
+      }
+    }
+
+    // Parse numbering.xml to distinguish bullet vs numbered lists
+    const abstractFmt = new Map();
+    const numToAbstract = new Map();
+    const numEntry = byPath.get('word/numbering.xml');
+    if (numEntry) {
+      const nXml = parser.parseFromString(dec.decode(numEntry.bytes), 'application/xml');
+      for (const el of Array.from(nXml.getElementsByTagName('*'))) {
+        if (el.localName === 'abstractNum') {
+          const aid = el.getAttribute('w:abstractNumId') || el.getAttribute('abstractNumId');
+          const fmtEl = Array.from(el.getElementsByTagName('*')).find((x) => x.localName === 'numFmt');
+          const fmt = fmtEl ? (fmtEl.getAttribute('w:val') || fmtEl.getAttribute('val') || '') : '';
+          if (aid) abstractFmt.set(aid, fmt);
+        } else if (el.localName === 'num') {
+          const nid = el.getAttribute('w:numId') || el.getAttribute('numId');
+          const refEl = Array.from(el.getElementsByTagName('*')).find((x) => x.localName === 'abstractNumId');
+          const aid = refEl ? (refEl.getAttribute('w:val') || refEl.getAttribute('val') || '') : '';
+          if (nid && aid) numToAbstract.set(nid, aid);
+        }
+      }
+    }
+
+    // Collect embedded images from word/media/*
+    const outFiles = [];
+    const mediaMap = new Map(); // relTarget -> Pictures/filename
+    for (const e of entries) {
+      if (/^word\/media\/.+\.(png|jpe?g|gif|webp|pdf)$/i.test(e.path)) {
+        const base = e.path.split('/').pop().replace(/[^a-zA-Z0-9._-]/g, '_');
+        const dst = `Pictures/${base}`;
+        mediaMap.set(e.path.toLowerCase().replace(/^word\//, ''), dst);
+        outFiles.push({ path: dst, b64: bytesToBase64(e.bytes) });
+      }
+    }
+
+    const getAttr = (el, name) => el.getAttribute(`w:${name}`) || el.getAttribute(name) || '';
+    const hasProp = (pr, local) => {
+      if (!pr) return false;
+      const node = Array.from(pr.childNodes).find((c) => c.localName === local);
+      if (!node) return false;
+      const val = getAttr(node, 'val');
+      return val !== '0' && val !== 'false' && val !== 'none';
+    };
+
+    const renderRun = (rNode) => {
+      const kids = Array.from(rNode.childNodes || []);
+      const rPr = kids.find((k) => k.localName === 'rPr');
+      const parts = [];
+      for (const k of kids) {
+        const ln = k.localName;
+        if (ln === 't') parts.push(escapeLatexText(k.textContent || ''));
+        else if (ln === 'tab') parts.push('\\quad ');
+        else if (ln === 'br') parts.push('\\\\\n');
+        else if (ln === 'drawing' || ln === 'pict') {
+          const blip = Array.from(k.getElementsByTagName('*')).find((x) => x.localName === 'blip' || x.localName === 'imagedata');
+          const rid = blip ? (blip.getAttribute('r:embed') || blip.getAttribute('r:id') || blip.getAttribute('embed') || '') : '';
+          const rel = rid ? rels.get(rid) : null;
+          if (rel && rel.target) {
+            const picPath = mediaMap.get(rel.target.toLowerCase().replace(/^\.\//, ''));
+            if (picPath) {
+              parts.push(`\n\\begin{figure}[H]\n  \\centering\n  \\includegraphics[width=0.78\\textwidth]{${picPath}}\n\\end{figure}\n`);
+            }
+          }
+        }
+      }
+      let txt = parts.join('');
+      if (!txt || txt.includes('\\begin{figure}')) return txt;
+      if (!txt.trim()) return txt;
+      const lead = txt.match(/^\s*/)[0];
+      const trail = txt.match(/\s*$/)[0];
+      let core = txt.trim();
+      const vaNode = rPr && Array.from(rPr.childNodes).find((c) => c.localName === 'vertAlign');
+      const va = vaNode ? getAttr(vaNode, 'val') : '';
+      if (va === 'superscript') core = `\\textsuperscript{${core}}`;
+      else if (va === 'subscript') core = `\\textsubscript{${core}}`;
+      if (hasProp(rPr, 'u')) core = `\\underline{${core}}`;
+      if (hasProp(rPr, 'i')) core = `\\textit{${core}}`;
+      if (hasProp(rPr, 'b')) core = `\\textbf{${core}}`;
+      return lead + core + trail;
+    };
+
+    const renderInlineChildren = (parent) => {
+      const parts = [];
+      for (const k of Array.from(parent.childNodes || [])) {
+        const ln = k.localName;
+        if (ln === 'r') parts.push(renderRun(k));
+        else if (ln === 'hyperlink') {
+          const rid = k.getAttribute('r:id') || k.getAttribute('id') || '';
+          const rel = rid ? rels.get(rid) : null;
+          const inner = renderInlineChildren(k).trim();
+          if (rel && /^https?:\/\//i.test(rel.target) && inner) {
+            parts.push(`\\href{${rel.target.replace(/([%#])/g, '\\$1')}}{${inner}}`);
+          } else {
+            parts.push(inner);
+          }
+        } else if (ln === 'oMathPara') {
+          const mTxt = ommlNodeToLatex(k).trim();
+          if (mTxt) parts.push(`\n\\[\n  ${mTxt}\n\\]\n`);
+        } else if (ln === 'oMath') {
+          const mTxt = ommlNodeToLatex(k).trim();
+          if (mTxt) parts.push(`$${mTxt}$`);
+        } else if (ln === 'ins' || ln === 'smartTag' || ln === 'sdt') {
+          parts.push(renderInlineChildren(k));
+        }
+      }
+      return parts.join('');
+    };
+
+    const body = Array.from(docXml.getElementsByTagName('*')).find((x) => x.localName === 'body');
+    if (!body) throw new Error('Corps du document Word introuvable.');
+
+    const docBlocks = [];
+    let detectedTitle = '';
+    let activeListEnv = null;
+    const closeList = () => {
+      if (activeListEnv) {
+        docBlocks.push(`\\end{${activeListEnv}}`);
+        activeListEnv = null;
+      }
+    };
+
+    for (const child of Array.from(body.childNodes || [])) {
+      const ln = child.localName;
+      if (ln === 'p') {
+        const pPr = Array.from(child.childNodes).find((c) => c.localName === 'pPr');
+        const pStyleEl = pPr && Array.from(pPr.childNodes).find((c) => c.localName === 'pStyle');
+        const styleVal = (pStyleEl ? getAttr(pStyleEl, 'val') : '').toLowerCase();
+        const numPr = pPr && Array.from(pPr.childNodes).find((c) => c.localName === 'numPr');
+        const content = renderInlineChildren(child).trim();
+        if (!content) continue;
+
+        if (styleVal === 'title' || styleVal === 'titre') {
+          closeList();
+          if (!detectedTitle) detectedTitle = content;
+          else docBlocks.push(`\\section*{${content}}`);
+          continue;
+        }
+        const hMatch = styleVal.match(/^(?:heading|titre)\s*([1-4])$/);
+        if (hMatch) {
+          closeList();
+          const lvl = Number(hMatch[1]);
+          const cmd = lvl === 1 ? 'section' : lvl === 2 ? 'subsection' : lvl === 3 ? 'subsubsection' : 'paragraph';
+          docBlocks.push(`\\${cmd}{${content}}`);
+          continue;
+        }
+        if (numPr) {
+          const numIdEl = Array.from(numPr.childNodes).find((c) => c.localName === 'numId');
+          const nid = numIdEl ? getAttr(numIdEl, 'val') : '';
+          const aid = numToAbstract.get(nid);
+          const fmt = (aid ? abstractFmt.get(aid) : '') || '';
+          const env = /decimal|letter|roman/i.test(fmt) ? 'enumerate' : 'itemize';
+          if (activeListEnv && activeListEnv !== env) closeList();
+          if (!activeListEnv) {
+            activeListEnv = env;
+            docBlocks.push(`\\begin{${env}}`);
+          }
+          docBlocks.push(`  \\item ${content}`);
+          continue;
+        }
+        closeList();
+        docBlocks.push(content);
+      } else if (ln === 'tbl') {
+        closeList();
+        const trs = Array.from(child.childNodes).filter((c) => c.localName === 'tr');
+        if (!trs.length) continue;
+        const rows = trs.map((tr) =>
+          Array.from(tr.childNodes)
+            .filter((c) => c.localName === 'tc')
+            .map((tc) =>
+              Array.from(tc.childNodes)
+                .filter((p) => p.localName === 'p')
+                .map((p) => renderInlineChildren(p).trim())
+                .filter(Boolean)
+                .join(' ')
+            )
+        );
+        const cols = Math.max(1, ...rows.map((r) => r.length));
+        const align = 'l' + 'c'.repeat(Math.max(0, cols - 1));
+        const fmtRow = (r) => Array.from({ length: cols }, (_, i) => r[i] || '').join(' & ') + ' \\\\';
+        const tblLines = [
+          '\\begin{table}[H]',
+          '  \\centering',
+          `  \\begin{tabular}{${align}}`,
+          '    \\toprule',
+          `    ${fmtRow(rows[0])}`,
+          ...(rows.length > 1 ? ['    \\midrule', ...rows.slice(1).map((r) => `    ${fmtRow(r)}`)] : []),
+          '    \\bottomrule',
+          '  \\end{tabular}',
+          '\\end{table}',
+        ];
+        docBlocks.push(tblLines.join('\n'));
+      }
+    }
+    closeList();
+
+    const baseTitle = detectedTitle || escapeLatexText(fileName.replace(/\.docx$/i, ''));
+    const author = escapeLatexText((state.user && (state.user.name || state.user.login)) || '');
+    const tex = [
+      '\\documentclass[11pt,a4paper]{article}',
+      '\\usepackage[utf8]{inputenc}',
+      '\\usepackage[T1]{fontenc}',
+      '\\usepackage[french]{babel}',
+      '\\usepackage[margin=2.5cm]{geometry}',
+      '\\usepackage{amsmath,amssymb}',
+      '\\usepackage{graphicx}',
+      '\\usepackage{booktabs}',
+      '\\usepackage{float}',
+      '\\usepackage[hidelinks]{hyperref}',
+      '',
+      `\\title{${baseTitle}}`,
+      ...(author ? [`\\author{${author}}`] : []),
+      '\\date{\\today}',
+      '',
+      '\\begin{document}',
+      '\\maketitle',
+      '',
+      docBlocks.join('\n\n'),
+      '',
+      '\\end{document}',
+      '',
+    ].join('\n');
+
+    outFiles.unshift({ path: 'main.tex', b64: utf8ToB64(tex) });
+    return outFiles;
+  }
+
   async function ingestNewProjectFiles(fileOrEntries, isDataTransferItems = false) {
     const collected = [];
+    const handleSingleFile = async (file, relPath) => {
+      const low = file.name.toLowerCase();
+      if (low.endsWith('.doc')) {
+        toast('Format .doc ancien non supporté : enregistrez-le en .docx dans Word puis glissez-le ici.', 5500);
+        return;
+      }
+      if (low.endsWith('.docx')) {
+        toast(`Conversion de « ${file.name} » en LaTeX…`);
+        const ab = await file.arrayBuffer();
+        const converted = await convertDocxToLatexProject(ab, file.name);
+        converted.forEach((f) => collected.push(f));
+        if (!$('np-name').value.trim()) $('np-name').value = file.name.replace(/\.docx$/i, '');
+        toast(`✓ Word converti en LaTeX (${converted.length} fichier(s))`);
+        return;
+      }
+      if (low.endsWith('.zip')) {
+        const ab = await file.arrayBuffer();
+        const zf = await extractWebZip(ab);
+        zf.forEach((z) => collected.push({ path: z.path, b64: bytesToBase64(z.bytes) }));
+        if (!$('np-name').value.trim()) $('np-name').value = file.name.replace(/\.zip$/i, '');
+        return;
+      }
+      const ab = await file.arrayBuffer();
+      collected.push({ path: relPath.replace(/^\/+/, ''), b64: bytesToBase64(new Uint8Array(ab)) });
+      if (!$('np-name').value.trim()) $('np-name').value = relPath.split('/')[0].replace(/\.[^.]+$/, '');
+    };
+
     if (isDataTransferItems) {
       const items = await collectDroppedFiles(fileOrEntries, '');
       for (const it of items) {
-        if (it.file.name.toLowerCase().endsWith('.zip') && items.length === 1) {
-          const ab = await it.file.arrayBuffer();
-          const zf = await extractWebZip(ab);
-          zf.forEach((z) => collected.push({ path: z.path, b64: bytesToBase64(z.bytes) }));
-          if (!$('np-name').value.trim()) $('np-name').value = it.file.name.replace(/\.zip$/i, '');
-        } else {
-          const ab = await it.file.arrayBuffer();
-          collected.push({ path: it.destPath, b64: bytesToBase64(new Uint8Array(ab)) });
-          if (!$('np-name').value.trim()) $('np-name').value = it.destPath.split('/')[0].replace(/\.[^.]+$/, '');
-        }
+        await handleSingleFile(it.file, it.destPath);
       }
     } else {
       const list = Array.from(fileOrEntries || []);
       for (const file of list) {
-        if (file.name.toLowerCase().endsWith('.zip')) {
-          const ab = await file.arrayBuffer();
-          const zf = await extractWebZip(ab);
-          zf.forEach((z) => collected.push({ path: z.path, b64: bytesToBase64(z.bytes) }));
-          if (!$('np-name').value.trim()) $('np-name').value = file.name.replace(/\.zip$/i, '');
-        } else {
-          const ab = await file.arrayBuffer();
-          const rel = file.webkitRelativePath || file.name;
-          collected.push({ path: rel.replace(/^\/+/, ''), b64: bytesToBase64(new Uint8Array(ab)) });
-          if (!$('np-name').value.trim()) $('np-name').value = file.name.replace(/\.[^.]+$/, '');
-        }
+        await handleSingleFile(file, file.webkitRelativePath || file.name);
       }
     }
     npImportedFiles = npImportedFiles.concat(collected);
@@ -6905,7 +7223,10 @@ jobs:
     'Nombre de mots et de pages':'Word and page count',
     '✓ Tableau converti en LaTeX (booktabs)':'✓ Table converted to LaTeX (booktabs)',
     '✓ Citation BibTeX ajoutée !':'✓ BibTeX citation added!',
-    'Saisissez un DOI.':'Enter a DOI.'
+    'Saisissez un DOI.':'Enter a DOI.',
+    ', un fichier Word (':', a Word file (',
+    '), un dossier ou des fichiers ici':'), a folder or files here',
+    'Format .doc ancien non supporté : enregistrez-le en .docx dans Word puis glissez-le ici.':'Legacy .doc format is not supported: save as .docx in Word and drop it here.'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],
@@ -6938,6 +7259,8 @@ jobs:
     [/^⚠ Figure\(s\) manquante\(s\) : (.+) \(mode brouillon utilisé\)$/, '⚠ Missing figure(s): $1 (draft mode used)'],
     [/^⬆ Envoi de (.+)…$/, '⬆ Uploading $1…'],
     [/^✓ Image enregistrée dans (.+)$/, '✓ Image saved to $1'],
+    [/^Conversion de « (.+) » en LaTeX…$/, 'Converting "$1" to LaTeX…'],
+    [/^✓ Word converti en LaTeX \((\d+) fichier\(s\)\)$/, '✓ Word converted to LaTeX ($1 file(s))'],
     [/^Ligne (\d+) : (.+)$/, 'Line $1: $2'],
     [/^Erreur ([^:]+) : (.+)$/, 'Error ($1): $2'],
   ];
