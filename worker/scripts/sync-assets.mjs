@@ -21,6 +21,8 @@ const copies = [
   [path.join(repoRoot, 'templates', 'ulb', 'ULBreport.cls'), path.join(publicDir, 'templates', 'ulb', 'ULBreport.cls')],
   [path.join(repoRoot, 'templates', 'ulb', 'Pictures', 'logo-polytech.jpg'), path.join(publicDir, 'templates', 'ulb', 'Pictures', 'logo-polytech.jpg')],
   [path.join(repoRoot, 'templates', 'ulb', 'Pictures', 'sceauULB.jpg'), path.join(publicDir, 'templates', 'ulb', 'Pictures', 'sceauULB.jpg')],
+  [path.join(repoRoot, 'assets', 'favicon.svg'), path.join(publicDir, 'favicon.svg')],
+  [path.join(repoRoot, 'assets', 'latexnc-logo-dark.png'), path.join(publicDir, 'favicon.png')],
 ];
 
 for (const [src, dst] of copies) {
