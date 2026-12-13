@@ -58,6 +58,7 @@
     jumpClearTimer: null,
     synctexData: null,
     dragPaths: [],
+    openTabs: [],
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1514,7 +1515,9 @@ jobs:
     state.activeRepo = { ...repoObj, headSha: '', shas: {} };
     state.fileCache.clear();
     state.activeFile = null;
+    state.openTabs = [];
     state.dirty = false;
+    renderOpenTabs();
     state.selectedFolder = '';
     state.selectedPaths = new Set();
     state.focusedTreePath = '';
@@ -1567,7 +1570,11 @@ jobs:
         });
       }
       state.files.sort((a, b) => a.path.localeCompare(b.path));
+      const existingPaths = new Set(state.files.map((f) => f.path));
+      state.openTabs = state.openTabs.filter((p) => existingPaths.has(p));
+      if (state.activeFile && !existingPaths.has(state.activeFile)) state.activeFile = null;
       renderFilesList();
+      renderOpenTabs();
       if (openMain || !state.activeFile) {
         const pref = state.files.find((f) => f.path === 'main.tex') || state.files.find((f) => f.path.endsWith('.tex')) || state.files[0];
         if (pref) await openFile(pref.path);
@@ -2669,10 +2676,15 @@ jobs:
         else if (mv.isDir && state.activeFile && state.activeFile.startsWith(`${mv.path}/`)) {
           state.activeFile = `${mv.nextPath}${state.activeFile.slice(mv.path.length)}`;
         }
+        state.openTabs = state.openTabs.map((tp) => {
+          if (tp === mv.path) return mv.nextPath;
+          if (mv.isDir && tp.startsWith(`${mv.path}/`)) return `${mv.nextPath}${tp.slice(mv.path.length)}`;
+          return tp;
+        });
       }
       if (dst) state.collapsedFolders.delete(dst);
       await refreshProjectFiles(false);
-      if (state.activeFile) $('active-file-label').textContent = state.activeFile;
+      renderOpenTabs();
       toast(`✓ ${moves.length} élément(s) déplacé(s)`);
     } catch (e) { toast(`Erreur déplacement : ${e.message}`, 4500); }
   }
@@ -3184,17 +3196,138 @@ jobs:
     } catch (e) { toast(`Erreur création dossier : ${e.message}`, 4500); }
   }
 
+  const TAB_FILE_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:.75;" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+  const TAB_IMG_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:.75;" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>';
+
+  function updateDirtyUi(isDirty) {
+    state.dirty = Boolean(isDirty);
+    const strip = $('ed-tabs-strip');
+    if (!strip) return;
+    const activeDot = strip.querySelector('.ed-file-tab.active .tab-dirty');
+    if (activeDot) activeDot.style.display = state.dirty ? 'inline' : 'none';
+  }
+
+  function renderOpenTabs() {
+    const strip = $('ed-tabs-strip');
+    if (!strip) return;
+    strip.innerHTML = '';
+    const baseCounts = new Map();
+    for (const p of state.openTabs) {
+      const base = p.split('/').pop() || p;
+      baseCounts.set(base, (baseCounts.get(base) || 0) + 1);
+    }
+    const closeTitle = (typeof uiLang !== 'undefined' && uiLang === 'en') ? 'Close tab' : 'Fermer l’onglet';
+    let activeEl = null;
+    for (const tabPath of state.openTabs) {
+      const isActive = tabPath === state.activeFile;
+      const base = tabPath.split('/').pop() || tabPath;
+      const label = (baseCounts.get(base) || 0) > 1 ? tabPath : base;
+      const isImg = IMAGE_RE.test(tabPath);
+      const tab = document.createElement('div');
+      tab.className = 'ed-file-tab' + (isActive ? ' active' : '');
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', String(isActive));
+      tab.title = tabPath;
+
+      const icoWrap = document.createElement('span');
+      icoWrap.style.display = 'inline-flex';
+      icoWrap.innerHTML = isImg ? TAB_IMG_SVG : TAB_FILE_SVG;
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'tab-name';
+      nameEl.textContent = label;
+
+      const dirtyEl = document.createElement('span');
+      dirtyEl.className = 'tab-dirty';
+      dirtyEl.textContent = '●';
+      dirtyEl.style.display = (isActive && state.dirty) ? 'inline' : 'none';
+
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'tab-close';
+      closeBtn.title = closeTitle;
+      closeBtn.setAttribute('aria-label', `${closeTitle} ${base}`);
+      closeBtn.textContent = '×';
+      closeBtn.onclick = (e) => {
+        e.stopPropagation();
+        closeEditorTab(tabPath);
+      };
+
+      tab.onclick = () => {
+        if (tabPath !== state.activeFile) openFile(tabPath);
+      };
+      tab.onauxclick = (e) => {
+        if (e.button === 1) {
+          e.preventDefault();
+          closeEditorTab(tabPath);
+        }
+      };
+
+      tab.appendChild(icoWrap);
+      tab.appendChild(nameEl);
+      tab.appendChild(dirtyEl);
+      tab.appendChild(closeBtn);
+      strip.appendChild(tab);
+      if (isActive) activeEl = tab;
+    }
+    if (activeEl) {
+      try { activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {}
+    }
+  }
+
+  if ($('ed-tabs-strip')) {
+    $('ed-tabs-strip').addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        $('ed-tabs-strip').scrollLeft += e.deltaY;
+      }
+    }, { passive: true });
+  }
+
+  async function closeEditorTab(filePath) {
+    const idx = state.openTabs.indexOf(filePath);
+    if (idx === -1) return;
+    if (state.activeFile === filePath && state.dirty) {
+      clearTimeout(autoSaveTimer);
+      await saveCurrentFile(true);
+    }
+    state.openTabs.splice(idx, 1);
+    if (state.activeFile === filePath) {
+      const nextPath = state.openTabs[Math.min(idx, state.openTabs.length - 1)] || null;
+      if (nextPath) {
+        await openFile(nextPath);
+      } else {
+        state.activeFile = null;
+        state.dirty = false;
+        $('img-view').style.display = 'none';
+        $('code-shell').style.display = 'flex';
+        $('code-editor').value = '';
+        undoStack.length = 0; redoStack.length = 0;
+        updateUndoRedoBtns();
+        $('save-status').textContent = '';
+        renderWebEditor();
+        renderFilesList();
+        renderOpenTabs();
+      }
+    } else {
+      renderOpenTabs();
+    }
+  }
+
   async function openFile(filePath) {
     if (!state.activeRepo) return;
     const f = state.files.find((x) => x.path === filePath);
     if (!f) return;
+    if (state.dirty && state.activeFile && state.activeFile !== filePath) {
+      clearTimeout(autoSaveTimer);
+      await saveCurrentFile(true);
+    }
     expandParentsOf(filePath);
+    if (!state.openTabs.includes(filePath)) state.openTabs.push(filePath);
     state.activeFile = filePath;
     state.activeLineNum = 1;
     state.dirty = false;
-    $('dirty-indicator').style.display = 'none';
-    $('active-file-label').textContent = filePath;
     renderFilesList();
+    renderOpenTabs();
 
     try {
       let cached = state.fileCache.get(filePath);
@@ -3279,7 +3412,7 @@ jobs:
     updateWebActiveLine();
     renderWebEditor();
     state.dirty = true;
-    $('dirty-indicator').style.display = 'inline';
+    updateDirtyUi(true);
     $('save-status').textContent = 'Modification…';
     scheduleRealtimeBroadcast(true);
     scheduleAutoSave();
@@ -3411,7 +3544,7 @@ jobs:
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     recordUndoSnapshot();
     state.dirty = true;
-    $('dirty-indicator').style.display = 'inline';
+    updateDirtyUi(true);
     $('save-status').textContent = 'Modification…';
     scheduleRealtimeBroadcast(true);
     scheduleAutoSave();
@@ -3481,8 +3614,7 @@ jobs:
         f.sha = newSha;
         state.fileCache.set(state.activeFile, { sha: newSha, text: content });
       }
-      state.dirty = false;
-      $('dirty-indicator').style.display = 'none';
+      updateDirtyUi(false);
       $('save-status').textContent = '✓ Enregistré';
       if (!silent) toast('✓ Enregistré sur GitHub', 2000);
     } catch (e) {

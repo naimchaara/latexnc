@@ -759,21 +759,48 @@
   .ed-home-btn:hover { background: var(--bg-surface-hover); color: var(--ol-green-text); }
   #btn-ed-home-collapsed { display: none; margin-left: 6px; }
   .sidebar.collapsed ~ .editor-col #btn-ed-home-collapsed { display: inline-flex; }
-  /* Overleaf 2025 Compact File Tab Strip + Single-Row Icon Formatting Bar */
+  /* Overleaf 2025 Compact Multi-File Tab Strip + Single-Row Icon Formatting Bar */
   .ed-bar {
     display: flex; align-items: center; gap: 6px;
     height: 32px; padding: 0 10px 0 0;
     background: var(--bg-2); border-bottom: 1px solid var(--border-1);
     flex-wrap: nowrap; overflow: hidden; flex-shrink: 0;
   }
+  .ed-tabs-strip {
+    display: flex; align-items: stretch; flex: 1 1 auto; min-width: 0;
+    height: 100%; overflow-x: auto; overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  .ed-tabs-strip::-webkit-scrollbar { display: none; }
   .ed-file-tab {
     display: inline-flex; align-items: center; gap: 6px; height: 100%;
-    padding: 0 12px; background: var(--bg-toolbar); border-right: 1px solid var(--border-1);
-    color: var(--text-1); font-size: 12px; max-width: 260px; flex-shrink: 0;
+    padding: 0 7px 0 11px; background: transparent; border: none;
+    border-right: 1px solid var(--border-1);
+    color: var(--text-2); font-size: 12px; max-width: 210px; flex-shrink: 0;
+    cursor: pointer; user-select: none;
+    transition: background var(--tr-fast), color var(--tr-fast);
   }
-  .ed-file-tab #active-file-label {
+  .ed-file-tab:hover { background: var(--bg-surface-hover); color: var(--text-1); }
+  .ed-file-tab.active {
+    background: var(--bg-toolbar); color: var(--text-1);
+    box-shadow: inset 0 -2px 0 var(--ol-green);
+  }
+  .ed-file-tab .tab-name {
+    font-family: var(--font-mono); font-size: 12px; font-weight: 500;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
+  .ed-file-tab.active .tab-name { font-weight: 600; }
+  .ed-file-tab .tab-dirty {
+    color: var(--warn); font-size: 10px; font-weight: 700; flex-shrink: 0; line-height: 1;
+  }
+  .ed-file-tab .tab-close {
+    width: 18px; height: 18px; border: none; background: transparent;
+    color: var(--text-3); border-radius: 4px; padding: 0; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 14px; line-height: 1; cursor: pointer;
+    transition: background var(--tr-fast), color var(--tr-fast);
+  }
+  .ed-file-tab .tab-close:hover { background: var(--bg-3); color: var(--text-1); }
   .ed-fmt-bar {
     display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 8px;
     background: var(--bg-toolbar); border-bottom: 1px solid var(--border-1);
@@ -1238,14 +1265,9 @@
           <button class="ed-home-btn" id="btn-ed-home-collapsed" title="Retour à Mes projets (Accueil)" aria-label="Retour à Mes projets">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           </button>
-          <div class="ed-file-tab">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:.75;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-            <strong id="active-file-label" class="notranslate" translate="no" style="font-family:var(--font-mono);font-size:12px;">—</strong>
-            <span id="dirty-indicator" style="display:none;color:var(--warn);font-size:11px;font-weight:700;">●</span>
-          </div>
-          <span id="save-status" style="font-size:11px;color:var(--text-3);white-space:nowrap;">✓ Enregistré</span>
-          <div class="spacer"></div>
-          <div class="live-peers" id="live-peers" title="Collaborateurs connectés en direct"></div>
+          <div class="ed-tabs-strip notranslate" id="ed-tabs-strip" translate="no" role="tablist"></div>
+          <span id="save-status" style="font-size:11px;color:var(--text-3);white-space:nowrap;flex-shrink:0;">✓ Enregistré</span>
+          <div class="live-peers" id="live-peers" style="flex-shrink:0;" title="Collaborateurs connectés en direct"></div>
           <button class="btn-hist-icon" id="btn-history-toggle" title="Historique des versions" aria-label="Historique des versions">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
