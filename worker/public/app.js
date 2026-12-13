@@ -278,6 +278,33 @@
   }
 
   // --- Authentication (HttpOnly Worker Session preferred; PAT fallback) ---
+  function showBannedBanner() {
+    const box = $('banned-box');
+    if (!box) return;
+    const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
+    const titleEl = $('banned-title');
+    const msgEl = $('banned-msg');
+    if (titleEl) {
+      titleEl.innerHTML = `<svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>${isEn ? 'Access suspended' : 'Accès suspendu'}`;
+    }
+    if (msgEl) {
+      msgEl.textContent = isEn
+        ? 'Your GitHub account has been banned from LaTeXNC by the administrator.'
+        : 'Votre compte GitHub a été banni de LaTeXNC par l’administrateur.';
+    }
+    box.hidden = false;
+    box.style.display = 'flex';
+  }
+
+  function hideBannedBanner() {
+    const box = $('banned-box');
+    if (!box) return;
+    box.hidden = true;
+    box.style.display = 'none';
+    if ($('banned-title')) $('banned-title').textContent = '';
+    if ($('banned-msg')) $('banned-msg').textContent = '';
+  }
+
   async function finishLoginUi() {
     if (!state.isSiteAdmin && state.bannedLogins.has(state.user.login.toLowerCase())) {
       localStorage.removeItem('latexnc_token');
@@ -285,7 +312,7 @@
       state.useWorkerSession = false;
       state.csrfToken = '';
       state.user = null;
-      if ($('banned-box')) $('banned-box').style.display = 'flex';
+      showBannedBanner();
       throw new Error('Votre compte GitHub a été banni de LaTeXNC par l’administrateur.');
     }
     $('landing-view').style.display = 'none';
@@ -303,7 +330,7 @@
 
   async function loginWithWorkerSession(userObj, isSiteAdmin, csrfToken, adminIds = []) {
     if (!state.org) throw new Error('Indiquez le nom du hub GitHub.');
-    if ($('banned-box')) $('banned-box').style.display = 'none';
+    hideBannedBanner();
     localStorage.removeItem('latexnc_token');
     state.token = '';
     state.useWorkerSession = true;
@@ -320,7 +347,7 @@
     const clean = String(token || '').trim();
     if (!clean) throw new Error('Collez votre clé d’accès GitHub (commence par ghp_...).');
     if (!state.org) throw new Error('Indiquez le nom du hub GitHub.');
-    if ($('banned-box')) $('banned-box').style.display = 'none';
+    hideBannedBanner();
 
     // Seal manual PAT inside the Worker's same-origin HttpOnly AES-256-GCM cookie (zero localStorage!)
     const res = await fetch('/auth/pat', {
@@ -331,7 +358,7 @@
     });
     const d = await res.json().catch(() => ({}));
     if (!res.ok || !d.ok || !d.user) {
-      if (d && d.error === 'USER_BANNED' && $('banned-box')) $('banned-box').style.display = 'flex';
+      if (d && d.error === 'USER_BANNED') showBannedBanner();
       throw new Error((d && (d.message || d.error)) || `HTTP ${res.status}`);
     }
     await loginWithWorkerSession(d.user, d.isSiteAdmin, d.csrfToken, d.adminIds);
@@ -6099,6 +6126,7 @@ jobs:
     'Rechercher un profil ou saisir un @login...':'Search a profile or enter a @login...','Login GitHub sélectionné ou saisi (ex: prenom-nom)':'Selected or typed GitHub login (e.g. first-last)','Lecture & Écriture':'Read & Write',
     'Connectez-vous avec votre compte GitHub':'Sign in with your GitHub account','Se connecter avec GitHub':'Sign in with GitHub','LaTeXNC Web — Éditeur LaTeX collaboratif':'LaTeXNC Web — Collaborative LaTeX Editor',
     'Connexion officielle GitHub en 1 clic — vos projets privés restent 100 % privés sur votre compte.':'Official 1-click GitHub sign-in — your private projects remain 100% private on your account.',
+    'Votre clé est scellée côté serveur dans un cookie HttpOnly chiffré (aucun stockage dans localStorage) et vos invitations sont acceptées automatiquement.':'Your token is sealed server-side in an encrypted HttpOnly cookie (never stored in localStorage) and your invitations are accepted automatically.',
     'Accès suspendu':'Access suspended','Votre compte GitHub a été banni de LaTeXNC par l’administrateur.':'Your GitHub account has been banned from LaTeXNC by the administrator.',
     'Importer (.zip / dossier / fichiers)':'Import (.zip / folder / files)','Coller du code':'Paste code','Nouveau modèle':'New template','Rapport ULB':'ULB Report',
     'Déposez vos fichiers ou dossiers pour importer':'Drop files or folders to upload','Configuration du hub LaTeXNC':'LaTeXNC hub configuration','Organisation / propriétaire du hub':'Hub organization / owner',

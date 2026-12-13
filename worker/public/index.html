@@ -1072,9 +1072,9 @@
       </div>
     </div>
 
-    <div id="banned-box" class="step-box" style="display:none;border-color:var(--danger);background:var(--danger-bg);color:var(--danger);">
-      <div class="step-title" style="color:var(--danger);display:inline-flex;align-items:center;gap:6px;"><svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>Accès suspendu</div>
-      <div class="step-desc" id="banned-msg" style="color:var(--danger);">Votre compte GitHub a été banni de LaTeXNC par l’administrateur.</div>
+    <div id="banned-box" class="step-box" hidden style="display:none;border-color:var(--danger);background:var(--danger-bg);color:var(--danger);">
+      <div class="step-title" id="banned-title" style="color:var(--danger);display:inline-flex;align-items:center;gap:6px;"></div>
+      <div class="step-desc" id="banned-msg" style="color:var(--danger);"></div>
     </div>
 
     <div class="step-box">
@@ -1093,7 +1093,7 @@
           <input type="password" id="login-token" placeholder="2. Collez votre clé d'accès GitHub (ghp_...)" style="flex:1;min-width:220px;" />
           <button class="btn btn-ol" id="btn-do-login">Se connecter →</button>
         </div>
-        <div style="font-size:11.5px;color:var(--text-3);">Votre clé reste uniquement dans votre navigateur et vos invitations sont acceptées automatiquement.</div>
+        <div style="font-size:11.5px;color:var(--text-3);">Votre clé est scellée côté serveur dans un cookie HttpOnly chiffré (aucun stockage dans localStorage) et vos invitations sont acceptées automatiquement.</div>
       </div>
     </div>
 
