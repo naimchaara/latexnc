@@ -779,25 +779,27 @@ class CollabManager {
     return new Promise((resolve, reject) => {
       let cmd;
       let args;
-      if (process.platform === 'win32') {
-        const localWrangler = path.join(workerDir, 'node_modules', '.bin', 'wrangler.cmd');
-        const siblingNpx = path.join(path.dirname(process.execPath), 'npx.cmd');
-        const npxBin = fs.existsSync(siblingNpx) ? siblingNpx : 'npx.cmd';
-        cmd = process.env.ComSpec || 'cmd.exe';
-        args = fs.existsSync(localWrangler)
-          ? ['/d', '/s', '/c', '"node_modules\\.bin\\wrangler.cmd" deploy']
-          : ['/d', '/s', '/c', `"${npxBin}" -y ${PINNED_WRANGLER} deploy`];
-      } else {
-        const localWrangler = path.join(workerDir, 'node_modules', '.bin', 'wrangler');
-        cmd = fs.existsSync(localWrangler) ? localWrangler : 'npx';
-        args = fs.existsSync(localWrangler) ? ['deploy'] : ['-y', PINNED_WRANGLER, 'deploy'];
-      }
-
-      const child = spawn(cmd, args, {
+      const spawnOpts = {
         cwd: workerDir,
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
-      });
+      };
+      const localWranglerJs = path.join(workerDir, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
+      if (fs.existsSync(localWranglerJs)) {
+        cmd = process.execPath;
+        args = [localWranglerJs, 'deploy'];
+      } else if (process.platform === 'win32') {
+        const siblingNpx = path.join(path.dirname(process.execPath), 'npx.cmd');
+        const npxBin = fs.existsSync(siblingNpx) ? siblingNpx : 'npx.cmd';
+        cmd = process.env.ComSpec || 'cmd.exe';
+        args = ['/d', '/s', '/c', `"${npxBin}" -y ${PINNED_WRANGLER} deploy`];
+        spawnOpts.windowsVerbatimArguments = true;
+      } else {
+        cmd = 'npx';
+        args = ['-y', PINNED_WRANGLER, 'deploy'];
+      }
+
+      const child = spawn(cmd, args, spawnOpts);
 
       let combined = '';
       let timedOut = false;
