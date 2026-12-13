@@ -130,6 +130,7 @@ const TOOLS = [
   { name: 'app_collab_login_poll', description: 'Poll GitHub Device Flow login.', inputSchema: { type: 'object', properties: {} }, _meta: APP_ONLY_META },
   { name: 'app_collab_logout', description: 'Log out from GitHub collaboration.', inputSchema: { type: 'object', properties: {} }, _meta: APP_ONLY_META },
   { name: 'app_collab_setup_hub', description: 'Create or update GitHub Pages collaboration hub site.', inputSchema: { type: 'object', properties: {} }, _meta: APP_ONLY_META },
+  { name: 'app_collab_deploy_worker', description: 'Deploy LaTeXNC V5 site and Cloudflare Worker via Wrangler.', inputSchema: { type: 'object', properties: {} }, _meta: APP_ONLY_META },
   { name: 'app_collab_list_repos', description: 'List authorized shared LaTeXNC repositories.', inputSchema: { type: 'object', properties: {} }, _meta: APP_ONLY_META },
   { name: 'app_collab_open_repo', description: 'Clone and open a shared LaTeXNC repository.', inputSchema: { type: 'object', properties: { repo: { type: 'string' } }, required: ['repo'] }, _meta: APP_ONLY_META },
   { name: 'app_collab_share_project', description: 'Publish current project as a private shared repository.', inputSchema: { type: 'object', properties: { projectId: { type: 'string' } }, required: ['projectId'] }, _meta: APP_ONLY_META },
@@ -751,6 +752,13 @@ async function handleToolCall(name, args = {}) {
         }
       }
 
+      case 'app_collab_deploy_worker': {
+        const role = await collab.refreshRole(true);
+        if (role !== 'owner') return toolErr('Action réservée au propriétaire de l’organisation GitHub.');
+        const res = await collab.deployWorker();
+        return toolOk('ok', { ...res, collab: collab.getStatus() });
+      }
+
       case 'app_collab_list_repos': {
         const repos = await collab.listSharedRepos();
         return toolOk('ok', { repos, collab: collab.getStatus() });
@@ -899,8 +907,8 @@ async function handleToolCall(name, args = {}) {
 
       case 'app_open_url': {
         const u = String(args.url || '').trim();
-        if (!/^https:\/\/(?:github\.com|[a-z0-9-]+\.github\.io)(?:\/|\?|#|$)/i.test(u)) {
-          return toolErr('URL non autorisée (seuls github.com et *.github.io sont permis).');
+        if (!/^https:\/\/(?:github\.com|[a-z0-9-]+\.github\.io|[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev|[a-z0-9-]+\.workers\.dev)(?:\/|\?|#|$)/i.test(u)) {
+          return toolErr('URL non autorisée (seuls github.com, *.github.io et *.workers.dev sont permis).');
         }
         if (process.platform === 'win32') {
           spawn('rundll32.exe', ['url.dll,FileProtocolHandler', u], { detached: true, stdio: 'ignore', windowsHide: true }).unref();

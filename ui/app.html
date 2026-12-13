@@ -1352,14 +1352,16 @@
     </div>
 
     <div class="collab-card" id="collab-hub-card" style="display:none;">
-      <div style="font-weight:700;font-size:13.5px;">Déployer &amp; mettre à jour le site Web LaTeXNC (GitHub Pages)</div>
-      <div style="font-size:12px;color:var(--text-2);">Publie instantanément les dernières modifications de l'éditeur Web et des modèles sur <code>latexnc-hub</code>. Aucun projet privé n'y apparaît.</div>
+      <div style="font-weight:700;font-size:13.5px;">Déployer &amp; piloter le site Web LaTeXNC (Cloudflare + GitHub Pages)</div>
+      <div style="font-size:12px;color:var(--text-2);">Déploie le site V5 (Same-Origin) et ses fichiers sur Cloudflare Workers, ou met à jour la page de redirection GitHub Pages (<code>latexnc-hub</code>).</div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <button class="btn btn-ol" id="btn-setup-hub"><svg class="ico" style="width:14px;height:14px;" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> Créer / mettre à jour le site</button>
+        <button class="btn btn-ol" id="btn-deploy-worker"><svg class="ico" style="width:14px;height:14px;" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> Déployer le site (Cloudflare)</button>
+        <button class="btn" id="btn-setup-hub">Mettre à jour la redirection (GitHub Pages)</button>
         <button class="btn" id="btn-copy-site-url" style="display:none;">Copier le lien du site</button>
         <button class="btn" id="btn-open-site-url" style="display:none;">↗ Ouvrir le site</button>
       </div>
       <div id="collab-site-info" style="font-size:12px;color:var(--text-2);"></div>
+      <pre id="collab-deploy-log" style="display:none;margin:0;padding:8px 10px;border-radius:6px;background:var(--bg-1);border:1px solid var(--border-1);font-size:11px;max-height:140px;overflow:auto;white-space:pre-wrap;color:var(--text-2);"></pre>
     </div>
 
     <div class="collab-card" id="collab-config-card">
@@ -4208,7 +4210,7 @@
     $('cfg-client-id').value = c.clientId || '';
     $('cfg-hub-repo').value = c.hubRepo || 'latexnc-hub';
     $('cfg-oauth-proxy').value = c.oauthProxyUrl || '';
-    $('wiz-callback-hint').textContent = `https://${(c.org || 'votre-org').toLowerCase()}.github.io/${c.hubRepo || 'latexnc-hub'}/`;
+    $('wiz-callback-hint').textContent = c.siteUrl || `https://${(c.org || 'votre-org').toLowerCase()}.github.io/${c.hubRepo || 'latexnc-hub'}/`;
 
     const authBody = $('collab-auth-body');
     if (c.loggedIn) {
@@ -4248,7 +4250,10 @@
     if (c.siteUrl) {
       $('btn-copy-site-url').style.display = 'inline-flex';
       $('btn-open-site-url').style.display = 'inline-flex';
-      siteInfo.innerHTML = `Lien à partager : <code>${escapeHtml(c.siteUrl)}</code> (le site peut mettre 1 à 2 minutes à apparaître après création).`;
+      const redirectPart = c.pagesUrl && c.pagesUrl !== c.siteUrl
+        ? ` · Redirection GitHub Pages : <code>${escapeHtml(c.pagesUrl)}</code>`
+        : '';
+      siteInfo.innerHTML = `Lien principal du site : <code>${escapeHtml(c.siteUrl)}</code>${redirectPart}`;
     } else {
       $('btn-copy-site-url').style.display = 'none';
       $('btn-open-site-url').style.display = 'none';
@@ -4619,16 +4624,44 @@
     } catch (err) { showToast(`Erreur : ${err.message}`, 4500); }
   };
 
+  $('btn-deploy-worker').onclick = async () => {
+    const b = $('btn-deploy-worker');
+    const logEl = $('collab-deploy-log');
+    b.disabled = true;
+    b.textContent = 'Déploiement Cloudflare en cours...';
+    if (logEl) { logEl.style.display = 'none'; logEl.textContent = ''; }
+    try {
+      const res = await app.callServerTool('app_collab_deploy_worker', {});
+      const d = res.structuredContent || {};
+      if (d.collab) state.collab = { ...state.collab, ...d.collab };
+      renderCollabSettings();
+      if (logEl && d.output) {
+        logEl.textContent = d.output;
+        logEl.style.display = 'block';
+      }
+      showToast('✓ Site V5 déployé sur Cloudflare Workers !', 4500);
+    } catch (err) {
+      if (logEl) {
+        logEl.textContent = err.message || String(err);
+        logEl.style.display = 'block';
+      }
+      showToast(`Erreur déploiement : ${err.message}`, 6000);
+    } finally {
+      b.disabled = false;
+      b.textContent = 'Déployer le site (Cloudflare)';
+    }
+  };
+
   $('btn-setup-hub').onclick = async () => {
-    const b = $('btn-setup-hub'); b.disabled = true; b.textContent = 'Création du site en cours...';
+    const b = $('btn-setup-hub'); b.disabled = true; b.textContent = 'Mise à jour en cours...';
     try {
       const res = await app.callServerTool('app_collab_setup_hub', {});
       const d = res.structuredContent || {};
       if (d.collab) state.collab = { ...state.collab, ...d.collab };
       renderCollabSettings();
-      showToast('✓ Site portail créé / mis à jour sur GitHub Pages !', 4500);
+      showToast('✓ Redirection GitHub Pages mise à jour !', 4500);
     } catch (err) { showToast(`Erreur : ${err.message}`, 4500); }
-    finally { b.disabled = false; b.textContent = '🌐 Créer / mettre à jour le site'; }
+    finally { b.disabled = false; b.textContent = 'Mettre à jour la redirection (GitHub Pages)'; }
   };
 
   $('btn-copy-site-url').onclick = () => {

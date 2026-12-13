@@ -17,12 +17,17 @@ const copies = [
   [path.join(repoRoot, 'web', 'index.html'), path.join(publicDir, 'index.html')],
   [path.join(repoRoot, 'web', 'app.js'), path.join(publicDir, 'app.js')],
   [path.join(repoRoot, 'ui', 'tokens.css'), path.join(publicDir, 'tokens.css')],
+  [path.join(repoRoot, 'ui', 'vendor', 'tex-svg-full.js'), path.join(publicDir, 'vendor', 'tex-svg-full.js')],
+  [path.join(repoRoot, 'templates', 'ulb', 'ULBreport.cls'), path.join(publicDir, 'templates', 'ulb', 'ULBreport.cls')],
+  [path.join(repoRoot, 'templates', 'ulb', 'Pictures', 'logo-polytech.jpg'), path.join(publicDir, 'templates', 'ulb', 'Pictures', 'logo-polytech.jpg')],
+  [path.join(repoRoot, 'templates', 'ulb', 'Pictures', 'sceauULB.jpg'), path.join(publicDir, 'templates', 'ulb', 'Pictures', 'sceauULB.jpg')],
 ];
 
 for (const [src, dst] of copies) {
   if (!fs.existsSync(src)) {
     throw new Error(`Missing source asset: ${src}`);
   }
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
   fs.copyFileSync(src, dst);
 }
 

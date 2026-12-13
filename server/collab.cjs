@@ -239,7 +239,9 @@ class CollabManager {
     const cfg = this.getConfig();
     const auth = this._getAuth();
     const configured = Boolean(cfg.clientId && cfg.org);
-    const siteUrl = cfg.org ? `https://${cfg.org.toLowerCase()}.github.io/${cfg.hubRepo}/` : '';
+    const pagesUrl = cfg.org ? `https://${cfg.org.toLowerCase()}.github.io/${cfg.hubRepo}/` : '';
+    const workerUrl = cfg.oauthProxyUrl ? `${cfg.oauthProxyUrl.replace(/\/+$/, '')}/` : '';
+    const siteUrl = workerUrl || pagesUrl;
     let role = 'collaborator';
     if (
       auth &&
@@ -258,6 +260,7 @@ class CollabManager {
       hubRepo: cfg.hubRepo,
       oauthProxyUrl: cfg.oauthProxyUrl,
       siteUrl,
+      pagesUrl,
       requestUrl: cfg.org ? `https://github.com/${cfg.org}/${cfg.hubRepo}/issues/new?template=demande-acces.yml` : '',
       loggedIn: Boolean(auth),
       login: auth ? auth.login : '',
@@ -738,6 +741,96 @@ class CollabManager {
       requestUrl: `https://github.com/${org}/${hubRepo}/issues/new?template=demande-acces.yml`,
       downloadUrl: `https://github.com/${org}/${hubRepo}/releases/latest/download/latexnc-plugin.zip`,
     };
+  }
+
+  async deployWorker() {
+    this._requireAuth();
+    const candidates = [
+      path.join(this.pluginRoot, 'worker'),
+      path.join(os.homedir(), '.gemini', 'antigravity', 'scratch', 'latexnc-plugin', 'worker'),
+    ];
+    const workerDir = candidates.find((d) => fs.existsSync(path.join(d, 'wrangler.toml')));
+    if (!workerDir) {
+      throw new Error('Dossier worker/ (wrangler.toml) introuvable. Vérifiez votre installation LaTeXNC.');
+    }
+
+    const tomlPath = path.join(workerDir, 'wrangler.toml');
+    const tomlText = fs.readFileSync(tomlPath, 'utf8');
+    const activeLines = tomlText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#'))
+      .join('\n');
+    const hasKvBlock = /\[\[kv_namespaces\]\]/i.test(activeLines)
+      && /binding\s*=\s*"REVOKED_SESSIONS"/i.test(activeLines)
+      && /id\s*=\s*"[a-f0-9]{16,64}"/i.test(activeLines)
+      && !/PASTE_|REPLACE_/i.test(activeLines);
+    if (!hasKvBlock) {
+      throw new Error(
+        'Le namespace KV REVOKED_SESSIONS n’est pas encore configuré dans worker/wrangler.toml. '
+        + 'Créez-le d’abord avec « npx.cmd wrangler kv namespace create REVOKED_SESSIONS » et collez son ID.'
+      );
+    }
+
+    const stripAnsi = (s) => String(s || '').replace(/\x1B\[[0-9;]*[A-Za-z]/g, '');
+
+    return new Promise((resolve, reject) => {
+      let cmd;
+      let args;
+      if (process.platform === 'win32') {
+        const localWrangler = path.join(workerDir, 'node_modules', '.bin', 'wrangler.cmd');
+        const defaultNpx = 'C:\\Users\\naimc\\AppData\\Local\\Programs\\nodejs\\npx.cmd';
+        const npxBin = fs.existsSync(defaultNpx) ? defaultNpx : 'npx.cmd';
+        cmd = process.env.ComSpec || 'cmd.exe';
+        args = fs.existsSync(localWrangler)
+          ? ['/d', '/s', '/c', '"node_modules\\.bin\\wrangler.cmd" deploy']
+          : ['/d', '/s', '/c', `"${npxBin}" -y wrangler@latest deploy`];
+      } else {
+        cmd = 'npx';
+        args = ['-y', 'wrangler@latest', 'deploy'];
+      }
+
+      const child = spawn(cmd, args, {
+        cwd: workerDir,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+
+      let combined = '';
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        try { child.kill(); } catch (_) {}
+      }, 120000);
+
+      child.stdout.on('data', (d) => { combined += d.toString('utf8'); });
+      child.stderr.on('data', (d) => { combined += d.toString('utf8'); });
+      child.on('error', (err) => {
+        clearTimeout(timer);
+        reject(new Error(`Impossible de lancer Wrangler : ${err.message}`));
+      });
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        const cleanOut = stripAnsi(combined).trim();
+        if (timedOut) {
+          reject(new Error('Déploiement Cloudflare interrompu (délai dépassé : 120 s).'));
+          return;
+        }
+        if (code !== 0) {
+          const authHint = /login|not authenticated|CLOUDFLARE_API_TOKEN|Authentication error/i.test(cleanOut)
+            ? ' Connectez-vous d’abord dans PowerShell avec « npx.cmd wrangler login ».'
+            : '';
+          const tail = cleanOut ? `\n${cleanOut.slice(-600)}` : '';
+          reject(new Error(`Échec du déploiement Cloudflare (code ${code}).${authHint}${tail}`));
+          return;
+        }
+        resolve({
+          deployed: true,
+          siteUrl: this.getStatus().siteUrl,
+          output: cleanOut.slice(-1500),
+        });
+      });
+    });
   }
 
   // --- Git Data API Sync & Versioning ---
