@@ -5036,28 +5036,68 @@ jobs:
       $('side-files').classList.toggle('collapsed');
     };
   }
-  if ($('btn-toggle-outline-sec')) {
-    $('btn-toggle-outline-sec').onclick = () => {
-      $('btn-toggle-outline-sec').classList.toggle('collapsed');
-      $('outline-pane').classList.toggle('collapsed');
-    };
+  const chevUp = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1.8 6.5 5 3.2 8.2 6.5"/></svg>';
+  const chevDn = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1.8 3.5 5 6.8 8.2 3.5"/></svg>';
+  const updateOutlineFoldArrow = () => {
+    const b = $('btn-fold-outline');
+    const outEl = $('outline-pane');
+    if (b && outEl) b.innerHTML = outEl.classList.contains('collapsed') ? chevUp : chevDn;
+  };
+  const toggleOutlineCollapsed = () => {
+    const outEl = $('outline-pane');
+    const filesEl = $('side-files');
+    const hdrBtn = $('btn-toggle-outline-sec');
+    if (!outEl) return;
+    const nowCollapsed = outEl.classList.toggle('collapsed');
+    if (hdrBtn) hdrBtn.classList.toggle('collapsed', nowCollapsed);
+    if (nowCollapsed) {
+      if (filesEl) filesEl.style.flex = '1 1 0px';
+      outEl.style.flex = '0 0 auto';
+    } else {
+      if (filesEl) filesEl.style.flex = '';
+      outEl.style.flex = '';
+    }
+    updateOutlineFoldArrow();
+  };
+  if ($('btn-toggle-outline-sec')) $('btn-toggle-outline-sec').onclick = toggleOutlineCollapsed;
+  if ($('btn-fold-outline')) {
+    $('btn-fold-outline').onmousedown = (e) => e.stopPropagation();
+    $('btn-fold-outline').onclick = (e) => { e.stopPropagation(); toggleOutlineCollapsed(); };
   }
+  updateOutlineFoldArrow();
+
   // Vertical splitter between File tree and File outline
   if ($('outline-vsplit')) {
-    $('outline-vsplit').addEventListener('mousedown', (ev) => {
+    const vsp = $('outline-vsplit');
+    vsp.addEventListener('mousedown', (ev) => {
+      if (ev.target.closest('.vsplitter-toggle')) return;
       ev.preventDefault();
-      const side = $('ed-sidebar');
       const filesEl = $('side-files');
       const outEl = $('outline-pane');
+      const hdrBtn = $('btn-toggle-outline-sec');
       const startY = ev.clientY;
-      const startH = filesEl.getBoundingClientRect().height;
-      const totalH = Math.max(160, side.getBoundingClientRect().height - 96);
+      const wasCollapsed = outEl.classList.contains('collapsed');
+      const startFilesH = filesEl.getBoundingClientRect().height;
+      const startOutH = outEl.getBoundingClientRect().height;
+      const availH = Math.max(120, startFilesH + startOutH);
+      document.body.classList.add('resizing-v');
+      vsp.classList.add('dragging');
       const onMove = (e) => {
-        const nextH = Math.max(60, Math.min(totalH - 56, startH + (e.clientY - startY)));
-        filesEl.style.flex = `0 0 ${nextH}px`;
-        outEl.style.flex = '1 1 0';
+        const dy = e.clientY - startY;
+        if (wasCollapsed && dy >= -4) return;
+        if (outEl.classList.contains('collapsed')) {
+          outEl.classList.remove('collapsed');
+          if (hdrBtn) hdrBtn.classList.remove('collapsed');
+          updateOutlineFoldArrow();
+        }
+        const nextFilesH = Math.max(48, Math.min(availH - 44, startFilesH + dy));
+        const nextOutH = Math.max(44, availH - nextFilesH);
+        filesEl.style.flex = `${nextFilesH.toFixed(1)} 1 0px`;
+        outEl.style.flex = `${nextOutH.toFixed(1)} 1 0px`;
       };
       const onUp = () => {
+        document.body.classList.remove('resizing-v');
+        vsp.classList.remove('dragging');
         window.removeEventListener('mousemove', onMove);
         window.removeEventListener('mouseup', onUp);
       };

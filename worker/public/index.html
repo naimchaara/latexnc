@@ -357,6 +357,7 @@
   /* Studio Workspace (Overleaf 2025 3-Pane Editor with Horizontal Resizable Splitters) */
   .studio { flex: 1; min-height: 0; display: flex; overflow: hidden; }
   body.resizing, body.resizing * { cursor: ew-resize !important; user-select: none !important; }
+  body.resizing-v, body.resizing-v * { cursor: ns-resize !important; user-select: none !important; }
   body.resizing iframe { pointer-events: none !important; }
   .pane-splitter {
     width: var(--dim-divider-w); flex-shrink: 0; cursor: ew-resize; position: relative;
@@ -683,11 +684,28 @@
 
   /* Subtle Horizontal Splitter + File Outline Panel */
   .outline-vsplit {
-    height: 6px; flex-shrink: 0; cursor: row-resize; position: relative;
-    border-top: 1px solid var(--border-1); background: transparent;
-    transition: background var(--tr-fast);
+    height: 7px; flex-shrink: 0; cursor: ns-resize; position: relative;
+    background: transparent; z-index: 10;
   }
-  .outline-vsplit:hover { background: var(--ol-green-soft); }
+  .outline-vsplit::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px;
+    transform: translateY(-50%); background: var(--divider-bg);
+    transition: background var(--tr-fast), height var(--tr-fast);
+  }
+  .outline-vsplit:hover::before, .outline-vsplit.dragging::before {
+    height: 3px; background: var(--divider-hover);
+  }
+  .vsplitter-toggle {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 48px; height: 9px; padding: 0; border: none; border-radius: 2px;
+    background: var(--border-2); color: var(--text-1);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; z-index: 15;
+    box-shadow: none; opacity: 0.75;
+    transition: background var(--tr-fast), opacity var(--tr-fast), color var(--tr-fast);
+  }
+  .vsplitter-toggle:hover { background: var(--text-3); color: var(--bg-1); opacity: 1; }
+  .vsplitter-toggle svg { width: 8px; height: 8px; display: block; flex-shrink: 0; }
   .outline-pane {
     flex: 1 1 48%; min-height: 40px; display: flex; flex-direction: column; overflow: hidden;
   }
@@ -1299,7 +1317,9 @@
         </div>
         <div class="side-body notranslate" translate="no" id="side-files" role="tree" tabindex="0"></div>
 
-        <div class="outline-vsplit" id="outline-vsplit" title="Glisser verticalement pour redimensionner Fichiers / Plan"></div>
+        <div class="outline-vsplit" id="outline-vsplit" title="Glisser verticalement pour redimensionner Fichiers / Plan">
+          <button class="vsplitter-toggle" id="btn-fold-outline" title="Replier / déplier le plan" aria-label="Replier / déplier le plan"></button>
+        </div>
 
         <div class="outline-pane" id="outline-pane">
           <div class="ol-tree-head">
