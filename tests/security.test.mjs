@@ -1634,6 +1634,51 @@ await test('v5-org-projects-isolation: org admin creates/edits/deletes org repo 
   globalThis.fetch = origFetch;
 });
 
+await test('v5-doi-proxy-validation: GET /api/doi enforces auth, strict DOI format (no SSRF), and returns BibTeX', async () => {
+  installMockGitHub();
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u.startsWith('https://doi.org/')) {
+      return new Response('@article{Matos2004,\n  title={Test},\n  year={2004}\n}\n', {
+        status: 200,
+        headers: { 'Content-Type': 'application/x-bibtex' },
+      });
+    }
+    return prevFetch(url, init);
+  };
+  try {
+    // 1) Unauthenticated -> 401
+    const rUnauth = await handleRequest(new Request(`${WORKER_ORIGIN}/api/doi?doi=10.1016/j.ijthermalsci.2003.10.003`, {
+      method: 'GET',
+      headers: { Origin: WORKER_ORIGIN },
+    }), MOCK_ENV);
+    assert.equal(rUnauth.status, 401);
+
+    // 2) Invalid / SSRF attempts -> 400 INVALID_DOI
+    for (const bad of ['../etc/passwd', 'https://evil.example/foo', '10.1016/foo..bar', 'not-a-doi']) {
+      const rBad = await handleRequest(new Request(`${WORKER_ORIGIN}/api/doi?doi=${encodeURIComponent(bad)}`, {
+        method: 'GET',
+        headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_owner' },
+      }), MOCK_ENV);
+      assert.equal(rBad.status, 400, `Expected 400 for bad DOI: ${bad}`);
+      assert.equal((await rBad.json()).error, 'INVALID_DOI');
+    }
+
+    // 3) Valid DOI (both raw and https://doi.org/ prefix) -> 200 BibTeX
+    const rOk = await handleRequest(new Request(`${WORKER_ORIGIN}/api/doi?doi=${encodeURIComponent('https://doi.org/10.1016/j.ijthermalsci.2003.10.003')}`, {
+      method: 'GET',
+      headers: { Origin: WORKER_ORIGIN, Authorization: 'Bearer tok_owner' },
+    }), MOCK_ENV);
+    assert.equal(rOk.status, 200);
+    const j = await rOk.json();
+    assert.equal(j.ok, true);
+    assert.ok(j.bibtex.startsWith('@article{Matos2004'));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 await test('Non-regression: all core UI elements remain intact in web/index.html', () => {
   for (const id of [
     'panel-projects', 'panel-editor', 'panel-requests', 'panel-admin',

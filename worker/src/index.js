@@ -1394,6 +1394,46 @@ export async function handleRequest(request, env) {
     return new Response(up.body, { status: up.status, headers: hdrs });
   }
 
+  // 5b) GET /api/doi?doi=... -> Authenticated same-origin BibTeX lookup via doi.org (no CSP relaxation needed)
+  if (url.pathname === '/api/doi' && request.method === 'GET') {
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
+    const auth = await getAuthContext(request, env);
+    if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
+    const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
+    if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
+    if (!checkRateLimit(`doi:${auth.user.id}`, 30, 60_000)) {
+      return jsonResp({ error: 'RATE_LIMITED' }, 429, request, env);
+    }
+    const raw = String(url.searchParams.get('doi') || '').trim()
+      .replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')
+      .replace(/^doi:\s*/i, '')
+      .trim();
+    if (!raw || raw.length > 160 || raw.includes('..') || !/^10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+$/.test(raw)) {
+      return jsonResp({ error: 'INVALID_DOI' }, 400, request, env);
+    }
+    try {
+      const targetUrl = 'https://doi.org/' + raw.split('/').map(encodeURIComponent).join('/');
+      const res = await fetch(targetUrl, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/x-bibtex; charset=utf-8',
+          'User-Agent': 'LaTeXNC-Hub/5.0',
+        },
+        redirect: 'follow',
+      });
+      if (!res.ok) {
+        return jsonResp({ error: 'DOI_NOT_FOUND', status: res.status }, res.status === 404 ? 404 : 502, request, env);
+      }
+      const text = (await res.text()).slice(0, 16384).trim();
+      if (!text || !text.startsWith('@')) {
+        return jsonResp({ error: 'DOI_INVALID_BIBTEX' }, 502, request, env);
+      }
+      return jsonResp({ ok: true, doi: raw, bibtex: text }, 200, request, env);
+    } catch (_) {
+      return jsonResp({ error: 'DOI_FETCH_FAILED' }, 502, request, env);
+    }
+  }
+
   // 6) POST /api/rt/ticket -> Issue short-lived (7 min) Worker-signed identity & role certificate
   if (url.pathname === '/api/rt/ticket' && request.method === 'POST') {
     if (!hasValidSessionSecret(env)) return jsonResp({ error: 'SERVER_MISCONFIGURED' }, 500, request, env);

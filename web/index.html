@@ -871,13 +871,70 @@
     border-right: 1px solid var(--ed-gutter-border);
     font-family: var(--font-mono); font-size: var(--ed-size); line-height: var(--ed-lh);
   }
-  .code-gutter .gl { height: calc(var(--ed-size) * var(--ed-lh)); }
+  .code-gutter .gl { height: calc(var(--ed-size) * var(--ed-lh)); position: relative; }
   .code-gutter .gl.cur-line { color: var(--ed-gutter-active); font-weight: var(--fw-semibold); }
+  .code-gutter .gl.has-err {
+    color: var(--danger); font-weight: var(--fw-bold); cursor: pointer;
+  }
+  .code-gutter .gl.has-err::before {
+    content: ""; position: absolute; left: 4px; top: 50%; transform: translateY(-50%);
+    width: 6px; height: 6px; border-radius: 50%; background: var(--danger);
+  }
   .code-gutter .gl.active-jump {
     color: var(--ol-green-text); font-weight: var(--fw-bold);
     background: var(--ed-synctex-jump); border-radius: var(--rad-xs);
     padding-right: 3px;
   }
+  .ed-ac-pop {
+    display: none; position: absolute; z-index: var(--z-popover);
+    min-width: 240px; max-width: 380px; max-height: 220px; overflow-y: auto;
+    padding: 4px; background: var(--bg-surface); border: 1px solid var(--border-2);
+    border-radius: var(--rad-md); box-shadow: var(--shadow-lg);
+    font-family: var(--font-ui); font-size: 12px;
+  }
+  .ed-ac-pop.open { display: block; }
+  .ed-ac-item {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+    padding: 5px 8px; border-radius: var(--rad-sm); cursor: pointer; color: var(--text-1);
+  }
+  .ed-ac-item:hover, .ed-ac-item.active { background: var(--ol-green-soft); color: var(--ol-green-text); }
+  .ed-ac-key { font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; flex-shrink: 0; }
+  .ed-ac-meta { font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .paste-table-bar {
+    display: none; position: absolute; right: 16px; bottom: 14px; z-index: 30;
+    align-items: center; gap: 8px; padding: 6px 10px;
+    background: var(--bg-surface); border: 1px solid var(--border-2);
+    border-radius: var(--rad-md); box-shadow: var(--shadow-lg);
+    font-family: var(--font-ui); font-size: 12px; color: var(--text-1);
+  }
+  .paste-table-bar.open { display: flex; }
+  .btn-bib-doi {
+    display: none; height: 22px; padding: 0 8px; border-radius: 6px;
+    border: 1px solid var(--ol-green-border); background: var(--ol-green-soft);
+    color: var(--ol-green-text); font-size: 11px; font-weight: 600;
+    cursor: pointer; flex-shrink: 0; align-items: center; gap: 4px;
+    transition: background var(--tr-fast), border-color var(--tr-fast);
+  }
+  .btn-bib-doi:hover { background: var(--ol-green); color: var(--text-on-brand); border-color: var(--ol-green); }
+  .btn-bib-doi.show { display: inline-flex; }
+  .ed-stats-pill {
+    font-size: 11px; color: var(--text-3); white-space: nowrap; flex-shrink: 0;
+    padding-left: 6px; border-left: 1px solid var(--border-1);
+  }
+  .psearch-list {
+    display: flex; flex-direction: column; gap: 6px; max-height: 55vh; overflow-y: auto;
+  }
+  .psearch-file { font-size: 11.5px; font-weight: 700; color: var(--text-2); margin-top: 6px; }
+  .psearch-hit {
+    display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left;
+    padding: 5px 8px; border: 1px solid var(--border-1); border-radius: var(--rad-sm);
+    background: var(--bg-2); color: var(--text-1); font-size: 12px; cursor: pointer;
+    font-family: var(--font-mono); overflow: hidden;
+  }
+  .psearch-hit:hover { border-color: var(--ol-green); background: var(--bg-surface-hover); }
+  .psearch-ln { color: var(--text-3); font-size: 11px; flex-shrink: 0; min-width: 30px; text-align: right; }
+  .psearch-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .psearch-txt mark { background: var(--ol-green-soft); color: var(--ol-green-text); border-radius: 2px; padding: 0 2px; }
   .code-stage { flex: 1; min-width: 0; position: relative; overflow: hidden; background: var(--ed-bg); }
   .code-highlight, .code-area {
     position: absolute; inset: 0; width: 100%; height: 100%;
@@ -1345,8 +1402,13 @@
             </svg>
           </button>
           <div class="ed-tabs-strip notranslate" id="ed-tabs-strip" translate="no" role="tablist"></div>
+          <button class="btn-bib-doi" id="btn-bib-doi" title="Importer une citation BibTeX depuis un DOI">+ DOI</button>
           <span id="save-status" style="font-size:11px;color:var(--text-3);white-space:nowrap;flex-shrink:0;">✓ Enregistré</span>
+          <span class="ed-stats-pill" id="ed-word-page-count" title="Nombre de mots et de pages"></span>
           <div class="live-peers" id="live-peers" style="flex-shrink:0;" title="Collaborateurs connectés en direct"></div>
+          <button class="btn-hist-icon" id="btn-proj-search" title="Rechercher dans tout le projet (Ctrl+Shift+F)" aria-label="Rechercher dans tout le projet">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
           <button class="btn-hist-icon" id="btn-history-toggle" title="Historique des versions" aria-label="Historique des versions">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
@@ -1449,6 +1511,12 @@
             <pre class="code-highlight" id="code-highlight" aria-hidden="true"></pre>
             <textarea class="code-area" id="code-editor" spellcheck="false"></textarea>
             <div class="remote-cursors-layer" id="remote-cursors-layer" aria-hidden="true"></div>
+            <div class="ed-ac-pop" id="ed-ac-pop" role="listbox"></div>
+            <div class="paste-table-bar" id="paste-table-bar">
+              <span id="paste-table-msg"></span>
+              <button class="btn btn-ol" id="btn-paste-table-conv" style="height:24px;padding:0 9px;font-size:11.5px;">Convertir en tableau LaTeX</button>
+              <button class="btn btn-ghost" id="btn-paste-table-dismiss" style="height:24px;padding:0 6px;font-size:12px;">✕</button>
+            </div>
           </div>
         </div>
         <div class="img-view" id="img-view">
@@ -1628,6 +1696,41 @@
     <div class="modal-foot">
       <button class="btn" id="btn-del-cancel">Annuler</button>
       <button class="btn btn-danger" id="btn-del-confirm">Supprimer</button>
+    </div>
+  </div>
+</div>
+
+<!-- PROJECT-WIDE SEARCH MODAL (Ctrl+Shift+F) -->
+<div class="modal-bg" id="proj-search-modal">
+  <div class="modal" style="max-width:600px;">
+    <div class="modal-head">
+      <span>Rechercher dans tout le projet</span>
+      <button class="btn btn-ghost" id="btn-psearch-close" style="margin-left:auto;">✕</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;gap:6px;align-items:center;">
+        <input type="text" id="psearch-input" placeholder="Rechercher dans tous les fichiers (.tex, .bib)..." style="flex:1;" autocomplete="off" />
+        <span id="psearch-count" style="font-size:11.5px;color:var(--text-3);white-space:nowrap;"></span>
+      </div>
+      <div class="psearch-list" id="psearch-results"></div>
+    </div>
+  </div>
+</div>
+
+<!-- DOI IMPORT MODAL -->
+<div class="modal-bg" id="doi-modal">
+  <div class="modal" style="max-width:480px;">
+    <div class="modal-head">
+      <span>Importer une citation par DOI</span>
+      <button class="btn btn-ghost" id="btn-doi-close" style="margin-left:auto;">✕</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+      <label style="font-size:12px;color:var(--text-2);" for="doi-input">Collez un DOI ou un lien doi.org (ex: 10.1016/j.ijthermalsci.2003.10.003)</label>
+      <input type="text" id="doi-input" class="notranslate" translate="no" placeholder="10.1016/..." autocomplete="off" />
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="btn-doi-cancel">Annuler</button>
+      <button class="btn btn-ol" id="btn-doi-fetch">+ Ajouter à la bibliographie</button>
     </div>
   </div>
 </div>

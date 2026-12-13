@@ -1861,16 +1861,23 @@ jobs:
     const isBib = Boolean(state.activeFile && state.activeFile.toLowerCase().endsWith('.bib'));
     $('code-highlight').innerHTML = highlightLatex(src, state.jumpHighlightLine, state.activeLineNum, isBib);
     const n = src.split('\n').length;
+    const errMap = state.compileErrors instanceof Map ? state.compileErrors : null;
+    const curFile = state.activeFile || '';
     const g = [];
     for (let i = 1; i <= n; i++) {
       let cls = 'gl';
       if (state.jumpHighlightLine === i) cls += ' active-jump';
       else if (state.activeLineNum === i) cls += ' cur-line';
-      g.push(`<div class="${cls}">${i}</div>`);
+      const errMsg = errMap ? errMap.get(`${curFile}:${i}`) || errMap.get(`*:${i}`) : '';
+      if (errMsg) cls += ' has-err';
+      g.push(errMsg
+        ? `<div class="${cls}" data-err-line="${i}" title="${esc(errMsg)}">${i}</div>`
+        : `<div class="${cls}">${i}</div>`);
     }
     $('code-gutter').innerHTML = g.join('');
     syncWebScroll();
     renderWebOutline();
+    scheduleWordPageCount();
   }
 
   function syncWebScroll() {
@@ -3571,8 +3578,13 @@ jobs:
         undoStack.push({ text: $('code-editor').value, pos: 0 });
         updateUndoRedoBtns();
         $('save-status').textContent = '✓ Enregistré';
+        if ($('btn-bib-doi')) {
+          const showDoi = Boolean(filePath.toLowerCase().endsWith('.bib') && state.activeRepo && state.activeRepo.canWrite);
+          $('btn-bib-doi').classList.toggle('show', showDoi);
+        }
         renderWebEditor();
         scheduleRealtimeBroadcast(false);
+        prefetchBibFilesForAutocomplete();
       }
     } catch (e) { toast(`Erreur lecture : ${e.message}`, 4000); }
   }
@@ -3754,6 +3766,7 @@ jobs:
   $('code-editor').oninput = () => {
     updateWebActiveLine();
     renderWebEditor();
+    updateEditorAutocomplete();
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     recordUndoSnapshot();
     state.dirty = true;
@@ -3762,11 +3775,19 @@ jobs:
     scheduleRealtimeBroadcast(true);
     scheduleAutoSave();
   };
-  $('code-editor').addEventListener('click', () => { updateWebActiveLine(); scheduleRealtimeBroadcast(false); });
-  $('code-editor').addEventListener('keyup', () => { updateWebActiveLine(); scheduleRealtimeBroadcast(false); });
-  $('code-editor').addEventListener('scroll', syncWebScroll);
+  $('code-editor').addEventListener('click', () => { updateWebActiveLine(); hideEditorAutocomplete(); scheduleRealtimeBroadcast(false); });
+  $('code-editor').addEventListener('keyup', (e) => {
+    if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key)) updateEditorAutocomplete();
+    updateWebActiveLine();
+    scheduleRealtimeBroadcast(false);
+  });
+  $('code-editor').addEventListener('scroll', () => { syncWebScroll(); hideEditorAutocomplete(); });
 
   $('code-editor').addEventListener('keydown', (e) => {
+    if (handleAutocompleteKeydown(e)) return;
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+      e.preventDefault(); openProjectSearchModal(); return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       e.preventDefault();
       if (state.activeRepo && state.activeRepo.canWrite) saveAndPushFile(false);
@@ -4185,6 +4206,7 @@ jobs:
       }).promise;
       state.pdfDoc = pdf;
       state.pdfNumPages = pdf.numPages;
+      updateWordPageCount();
       state.pdfPageTexts = new Map();
       const wrap = $('pdf-pages-wrap');
       wrap.innerHTML = '';
@@ -4458,6 +4480,10 @@ jobs:
   // --- LaTeX Error Page (replaces PDF preview with clickable Line X error cards) ---
   function hidePdfErrorView() {
     if ($('pdf-error-view')) $('pdf-error-view').style.display = 'none';
+    if (state.compileErrors && state.compileErrors.size) {
+      state.compileErrors.clear();
+      renderWebEditor();
+    }
   }
 
   function showPdfErrorView(errors, rawLog = '', { allowForce = false } = {}) {
@@ -4471,6 +4497,15 @@ jobs:
     const list = (errors && errors.length)
       ? errors
       : [{ file: state.activeFile || 'main.tex', line: 1, message: 'Erreur de compilation LaTeX (consultez le log ci-dessous).' }];
+    state.compileErrors = new Map();
+    for (const err of list) {
+      const ln = err.line && err.line > 0 ? err.line : 0;
+      if (!ln) continue;
+      const key = err.file ? `${err.file}:${ln}` : `*:${ln}`;
+      const prev = state.compileErrors.get(key);
+      state.compileErrors.set(key, prev ? `${prev}\n${err.message}` : err.message);
+    }
+    renderWebEditor();
 
     view.innerHTML = `
       <div class="err-banner">
@@ -6050,6 +6085,478 @@ jobs:
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideMathTip(); });
   })();
 
+  // --- 7 Minimalist Productivity Features (Word/Page Count, Gutter Errors, \cite/\ref Autocomplete, Image & Table Paste, Project Search, DOI Import) ---
+  let wordCountTimer = null;
+  function countLatexWords(text) {
+    if (!text) return 0;
+    const bodyMatch = text.match(/\\begin\{document\}([\s\S]*?)(?:\\end\{document\}|$)/);
+    let s = bodyMatch ? bodyMatch[1] : text;
+    s = s.replace(/(^|[^\\])%[^\n]*/g, '$1 ');
+    s = s.replace(/\\(?:usepackage|documentclass|bibliographystyle|bibliography|label|ref|eqref|cite[a-z]*|graphicspath|includegraphics|hspace|vspace|definecolor|newcommand|renewcommand|setlength|input|include)(?:\[[^\]]*\])?\{[^}]*\}/g, ' ');
+    s = s.replace(/\\[a-zA-Z@]+\*?/g, ' ');
+    s = s.replace(/[{}[\]$\\^_~&]+/g, ' ');
+    const words = s.trim().match(/[A-Za-zÀ-ÖØ-öø-ÿ0-9]+(?:['’-][A-Za-zÀ-ÖØ-öø-ÿ0-9]+)*/g);
+    return words ? words.length : 0;
+  }
+  function updateWordPageCount() {
+    const el = $('ed-word-page-count');
+    if (!el) return;
+    const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
+    const ed = $('code-editor');
+    const isTex = Boolean(state.activeFile && /\.(tex|md|txt)$/i.test(state.activeFile));
+    const parts = [];
+    if (ed && isTex) {
+      const wc = countLatexWords(ed.value || '');
+      const fmt = wc.toLocaleString(isEn ? 'en-US' : 'fr-FR');
+      parts.push(isEn ? `${fmt} words` : `${fmt} mots`);
+    }
+    if (state.pdfNumPages > 0) {
+      parts.push(`${state.pdfNumPages} p.`);
+    }
+    el.textContent = parts.join(' · ');
+    el.style.display = parts.length ? 'inline' : 'none';
+  }
+  function scheduleWordPageCount() {
+    clearTimeout(wordCountTimer);
+    wordCountTimer = setTimeout(updateWordPageCount, 350);
+  }
+
+  if ($('code-gutter')) {
+    $('code-gutter').addEventListener('click', (ev) => {
+      const row = ev.target && ev.target.closest ? ev.target.closest('.gl.has-err') : null;
+      if (!row) return;
+      const ln = parseInt(row.dataset.errLine || '0', 10);
+      if (ln > 0) jumpWebToLine(ln);
+      const msg = row.getAttribute('title');
+      if (msg) toast(`Ligne ${ln} : ${msg.split('\n')[0]}`, 4500);
+    });
+  }
+
+  // --- Smart \cite{...} & \ref{...} Autocomplete ---
+  let acState = null; // { mode, startIdx, endIdx, items, activeIdx }
+  async function prefetchBibFilesForAutocomplete() {
+    if (!state.activeRepo || !state.files) return;
+    const bibs = state.files.filter((f) => !f.isImage && /\.(bib|tex)$/i.test(f.path)).slice(0, 12);
+    for (const f of bibs) {
+      if (state.fileCache.has(f.path)) continue;
+      try {
+        const blob = await gh(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
+        const rawB64 = String(blob.json.content || '').replace(/\s+/g, '');
+        state.fileCache.set(f.path, { sha: f.sha, text: b64ToUtf8(rawB64) });
+      } catch (_) {}
+    }
+  }
+  function collectBibEntries() {
+    const out = [];
+    const seen = new Set();
+    const parseBib = (txt) => {
+      if (!txt) return;
+      const re = /@\w+\s*\{\s*([^,\s]+)\s*,([\s\S]*?)(?=\n@|\s*$)/g;
+      let m;
+      while ((m = re.exec(txt))) {
+        const key = m[1].trim();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        const body = m[2] || '';
+        const authM = body.match(/author\s*=\s*[{"]([^}"]+)/i);
+        const yearM = body.match(/year\s*=\s*[{"]?(\d{4})/i);
+        const titleM = body.match(/title\s*=\s*[{"]([^}"]+)/i);
+        const author = authM ? authM[1].split(/\s+and\s+/i)[0].split(',')[0].trim() : '';
+        const year = yearM ? yearM[1] : '';
+        const title = titleM ? titleM[1].replace(/[{}]/g, '').trim() : '';
+        const meta = [author, year, title].filter(Boolean).join(' · ');
+        out.push({ key, meta });
+      }
+    };
+    if (state.activeFile && state.activeFile.toLowerCase().endsWith('.bib')) {
+      parseBib($('code-editor') ? $('code-editor').value : '');
+    }
+    for (const [p, entry] of state.fileCache.entries()) {
+      if (p.toLowerCase().endsWith('.bib') && entry && entry.text) parseBib(entry.text);
+    }
+    return out;
+  }
+  function collectLatexLabels() {
+    const out = [];
+    const seen = new Set();
+    const parseTex = (txt, filePath) => {
+      if (!txt) return;
+      const re = /\\label\{([^}\n]+)\}/g;
+      let m;
+      while ((m = re.exec(txt))) {
+        const key = m[1].trim();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        out.push({ key, meta: filePath.split('/').pop() || filePath });
+      }
+    };
+    if (state.activeFile && state.activeFile.toLowerCase().endsWith('.tex')) {
+      parseTex($('code-editor') ? $('code-editor').value : '', state.activeFile);
+    }
+    for (const [p, entry] of state.fileCache.entries()) {
+      if (p.toLowerCase().endsWith('.tex') && entry && entry.text) parseTex(entry.text, p);
+    }
+    return out;
+  }
+  function hideEditorAutocomplete() {
+    acState = null;
+    const pop = $('ed-ac-pop');
+    if (pop) { pop.classList.remove('open'); pop.innerHTML = ''; }
+  }
+  function applyAutocompleteItem(idx) {
+    if (!acState || !acState.items[idx]) return;
+    const ed = $('code-editor');
+    const item = acState.items[idx];
+    const before = ed.value.slice(0, acState.startIdx);
+    const after = ed.value.slice(acState.endIdx);
+    const needClose = !after.startsWith('}') && !after.startsWith(',');
+    const insert = item.key + (needClose ? '}' : '');
+    ed.focus();
+    ed.setRangeText(insert, acState.startIdx, acState.endIdx, 'end');
+    const pos = acState.startIdx + insert.length;
+    ed.setSelectionRange(pos, pos);
+    hideEditorAutocomplete();
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function renderAutocompletePopup() {
+    const pop = $('ed-ac-pop');
+    if (!pop || !acState || !acState.items.length) { hideEditorAutocomplete(); return; }
+    pop.innerHTML = '';
+    acState.items.forEach((it, idx) => {
+      const row = document.createElement('div');
+      row.className = 'ed-ac-item' + (idx === acState.activeIdx ? ' active' : '');
+      row.innerHTML = `<span class="ed-ac-key notranslate" translate="no">${esc(it.key)}</span>${it.meta ? `<span class="ed-ac-meta">${esc(it.meta)}</span>` : ''}`;
+      row.onmousedown = (e) => { e.preventDefault(); applyAutocompleteItem(idx); };
+      pop.appendChild(row);
+    });
+    const ed = $('code-editor');
+    const pos = ed.selectionStart || 0;
+    const before = ed.value.slice(0, pos);
+    const lines = before.split('\n');
+    const lineIdx = lines.length - 1;
+    const col = lines[lineIdx].length;
+    const lineH = codeFontSize * 1.55;
+    const topPx = Math.max(8, Math.min($('code-stage').clientHeight - 230, 12 + (lineIdx + 1) * lineH - ed.scrollTop));
+    const leftPx = Math.max(8, Math.min($('code-stage').clientWidth - 260, 14 + col * (codeFontSize * 0.6) - ed.scrollLeft));
+    pop.style.top = `${Math.round(topPx)}px`;
+    pop.style.left = `${Math.round(leftPx)}px`;
+    pop.classList.add('open');
+  }
+  function updateEditorAutocomplete() {
+    const ed = $('code-editor');
+    if (!ed || ed.readOnly || ed.selectionStart !== ed.selectionEnd) { hideEditorAutocomplete(); return; }
+    const pos = ed.selectionStart || 0;
+    const ctx = ed.value.slice(Math.max(0, pos - 90), pos);
+    const m = ctx.match(/\\(cite[a-z]*|ref|eqref|pageref|autoref|cref)\{([^}\n]*)$/);
+    if (!m) { hideEditorAutocomplete(); return; }
+    const cmd = m[1];
+    const inside = m[2];
+    const lastComma = inside.lastIndexOf(',');
+    const query = (lastComma >= 0 ? inside.slice(lastComma + 1) : inside).trim().toLowerCase();
+    const startIdx = pos - (lastComma >= 0 ? inside.length - lastComma - 1 : inside.length);
+    const source = cmd.startsWith('cite') ? collectBibEntries() : collectLatexLabels();
+    const filtered = source
+      .filter((it) => !query || it.key.toLowerCase().includes(query) || (it.meta || '').toLowerCase().includes(query))
+      .slice(0, 8);
+    if (!filtered.length) { hideEditorAutocomplete(); return; }
+    acState = { mode: cmd, startIdx, endIdx: pos, items: filtered, activeIdx: 0 };
+    renderAutocompletePopup();
+  }
+  function handleAutocompleteKeydown(e) {
+    if (!acState || !acState.items.length) return false;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      acState.activeIdx = (acState.activeIdx + 1) % acState.items.length;
+      renderAutocompletePopup();
+      return true;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      acState.activeIdx = (acState.activeIdx - 1 + acState.items.length) % acState.items.length;
+      renderAutocompletePopup();
+      return true;
+    }
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      applyAutocompleteItem(acState.activeIdx);
+      return true;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      hideEditorAutocomplete();
+      return true;
+    }
+    return false;
+  }
+
+  // --- Direct Image Paste (Ctrl+V) + Excel/Sheets Table Paste Converter ---
+  let pendingTablePaste = null;
+  let pendingTableTimer = null;
+  function hidePasteTableBar() {
+    pendingTablePaste = null;
+    clearTimeout(pendingTableTimer);
+    if ($('paste-table-bar')) $('paste-table-bar').classList.remove('open');
+  }
+  function escapeLatexCell(s) {
+    return String(s || '').trim()
+      .replace(/\\/g, '\\textbackslash{}')
+      .replace(/([&%$#_{}])/g, '\\$1')
+      .replace(/~/g, '\\textasciitilde{}')
+      .replace(/\^/g, '\\textasciicircum{}');
+  }
+  function tsvToLatexTable(raw) {
+    const rows = raw.replace(/\r\n/g, '\n').trim().split('\n').map((r) => r.split('\t'));
+    const cols = Math.max(...rows.map((r) => r.length));
+    const align = 'l' + 'c'.repeat(Math.max(0, cols - 1));
+    const fmtRow = (r) => Array.from({ length: cols }, (_, i) => escapeLatexCell(r[i] || '')).join(' & ') + ' \\\\';
+    const head = fmtRow(rows[0]);
+    const body = rows.slice(1).map(fmtRow).join('\n    ');
+    return [
+      '\\begin{table}[H]',
+      '  \\centering',
+      `  \\begin{tabular}{${align}}`,
+      '    \\toprule',
+      `    ${head}`,
+      '    \\midrule',
+      `    ${body}`,
+      '    \\bottomrule',
+      '  \\end{tabular}',
+      '  \\caption{Tableau}',
+      '  \\label{tab:tableau}',
+      '\\end{table}',
+    ].join('\n');
+  }
+  if ($('btn-paste-table-dismiss')) $('btn-paste-table-dismiss').onclick = hidePasteTableBar;
+  if ($('btn-paste-table-conv')) {
+    $('btn-paste-table-conv').onclick = () => {
+      if (!pendingTablePaste) return;
+      const ed = $('code-editor');
+      const { start, end, text } = pendingTablePaste;
+      if (ed.value.slice(start, end) === text) {
+        const latex = tsvToLatexTable(text);
+        ed.focus();
+        ed.setRangeText(latex, start, end, 'end');
+        ed.dispatchEvent(new Event('input', { bubbles: true }));
+        toast('✓ Tableau converti en LaTeX (booktabs)');
+      }
+      hidePasteTableBar();
+    };
+  }
+  $('code-editor').addEventListener('paste', async (e) => {
+    const ed = $('code-editor');
+    if (!ed || ed.readOnly || !state.activeRepo || !state.activeRepo.canWrite) return;
+    const cd = e.clipboardData;
+    if (!cd) return;
+    // 1) Image clipboard paste -> auto upload to Pictures/ + insert \includegraphics / \insererImage
+    const imgItem = Array.from(cd.items || []).find((it) => it.kind === 'file' && /^image\/(png|jpeg|jpg|webp|gif)$/i.test(it.type));
+    if (imgItem) {
+      e.preventDefault();
+      const file = imgItem.getAsFile();
+      if (!file) return;
+      const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+      const now = new Date();
+      const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+      const fname = `capture_${stamp}.${ext}`;
+      const destPath = `Pictures/${fname}`;
+      toast(`⬆ Envoi de ${destPath}…`);
+      try {
+        const b64 = await new Promise((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(String(fr.result || '').split(',')[1] || '');
+          fr.onerror = () => reject(new Error('Lecture image échouée'));
+          fr.readAsDataURL(file);
+        });
+        const putRes = await gh(`${repoApi(state.activeRepo)}/contents/${encodePath(destPath)}`, {
+          method: 'PUT',
+          body: { message: `Add ${destPath} via paste`, content: b64 },
+        });
+        const newSha = putRes.json && putRes.json.content && putRes.json.content.sha;
+        state.files.push({ path: destPath, sha: newSha || '', size: file.size, isImage: true });
+        state.fileCache.set(destPath, { sha: newSha || '', dataUrl: `data:${file.type};base64,${b64}` });
+        renderFileTree();
+        const isUlb = /\\insererImage|\\documentclass[^}]*\{ULBreport\}/.test(ed.value || '');
+        const label = `fig:capture_${stamp}`;
+        const snippet = isUlb
+          ? `\\insererImage{${fname}}{Légende}{${label}}\n`
+          : `\\begin{figure}[H]\n  \\centering\n  \\includegraphics[width=0.7\\textwidth]{${destPath}}\n  \\caption{Légende}\n  \\label{${label}}\n\\end{figure}\n`;
+        const s = ed.selectionStart || 0;
+        const endPos = ed.selectionEnd || s;
+        ed.focus();
+        ed.setRangeText(snippet, s, endPos, 'end');
+        ed.dispatchEvent(new Event('input', { bubbles: true }));
+        toast(`✓ Image enregistrée dans ${destPath}`);
+      } catch (err) {
+        toast(`Erreur image : ${err.message}`, 4500);
+      }
+      return;
+    }
+    // 2) Excel / Google Sheets TSV paste -> offer 1-click LaTeX table conversion
+    const plain = cd.getData('text/plain') || '';
+    const lines = plain.replace(/\r\n/g, '\n').trim().split('\n');
+    const tabLines = lines.filter((l) => l.includes('\t'));
+    if (lines.length >= 2 && tabLines.length >= 2) {
+      const start = ed.selectionStart || 0;
+      const cols = Math.max(...lines.map((l) => l.split('\t').length));
+      setTimeout(() => {
+        const end = start + plain.length;
+        if (ed.value.slice(start, end) === plain) {
+          pendingTablePaste = { start, end, text: plain };
+          const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
+          if ($('paste-table-msg')) {
+            $('paste-table-msg').textContent = isEn
+              ? `Table detected (${lines.length}×${cols})`
+              : `Tableau détecté (${lines.length}×${cols})`;
+          }
+          if ($('paste-table-bar')) $('paste-table-bar').classList.add('open');
+          clearTimeout(pendingTableTimer);
+          pendingTableTimer = setTimeout(hidePasteTableBar, 10000);
+        }
+      }, 20);
+    }
+  });
+
+  // --- Project-Wide Search (Ctrl+Shift+F) ---
+  let projSearchRunning = false;
+  async function runProjectSearch() {
+    const q = ($('psearch-input') ? $('psearch-input').value : '').trim();
+    const box = $('psearch-results');
+    const cnt = $('psearch-count');
+    if (!box) return;
+    const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
+    if (!q || q.length < 2) {
+      box.innerHTML = `<div style="font-size:12px;color:var(--text-3);padding:8px;">${isEn ? 'Type at least 2 characters to search across all project files.' : 'Saisissez au moins 2 caractères pour rechercher dans tout le projet.'}</div>`;
+      if (cnt) cnt.textContent = '';
+      return;
+    }
+    if (projSearchRunning) return;
+    projSearchRunning = true;
+    try {
+      const textFiles = (state.files || []).filter((f) => !f.isImage && /\.(tex|bib|cls|sty|md|txt)$/i.test(f.path));
+      await Promise.all(textFiles.map(async (f) => {
+        if (state.fileCache.has(f.path)) return;
+        try {
+          const blob = await gh(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
+          const rawB64 = String(blob.json.content || '').replace(/\s+/g, '');
+          state.fileCache.set(f.path, { sha: f.sha, text: b64ToUtf8(rawB64) });
+        } catch (_) {}
+      }));
+      const qLow = q.toLowerCase();
+      let totalHits = 0;
+      box.innerHTML = '';
+      for (const f of textFiles) {
+        const text = (f.path === state.activeFile && $('code-editor'))
+          ? ($('code-editor').value || '')
+          : ((state.fileCache.get(f.path) || {}).text || '');
+        if (!text) continue;
+        const lines = text.split('\n');
+        const hits = [];
+        for (let i = 0; i < lines.length; i++) {
+          const idx = lines[i].toLowerCase().indexOf(qLow);
+          if (idx >= 0) {
+            hits.push({ line: i + 1, raw: lines[i], idx });
+            totalHits++;
+            if (totalHits >= 120) break;
+          }
+        }
+        if (!hits.length) continue;
+        const fh = document.createElement('div');
+        fh.className = 'psearch-file notranslate';
+        fh.setAttribute('translate', 'no');
+        fh.textContent = `${f.path} (${hits.length})`;
+        box.appendChild(fh);
+        for (const h of hits) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'psearch-hit';
+          const snippetStart = Math.max(0, h.idx - 28);
+          const pre = h.raw.slice(snippetStart, h.idx);
+          const match = h.raw.slice(h.idx, h.idx + q.length);
+          const post = h.raw.slice(h.idx + q.length, h.idx + q.length + 60);
+          btn.innerHTML = `<span class="psearch-ln">${h.line}</span><span class="psearch-txt notranslate" translate="no">${snippetStart > 0 ? '…' : ''}${esc(pre)}<mark>${esc(match)}</mark>${esc(post)}</span>`;
+          btn.onclick = async () => {
+            $('proj-search-modal').classList.remove('open');
+            if (f.path !== state.activeFile) await openFile(f.path);
+            jumpWebToLine(h.line, q);
+          };
+          box.appendChild(btn);
+        }
+        if (totalHits >= 120) break;
+      }
+      if (!totalHits) {
+        box.innerHTML = `<div style="font-size:12px;color:var(--text-3);padding:8px;">${isEn ? 'No matches found.' : 'Aucun résultat trouvé.'}</div>`;
+      }
+      if (cnt) cnt.textContent = isEn ? `${totalHits} match(es)` : `${totalHits} résultat(s)`;
+    } finally {
+      projSearchRunning = false;
+    }
+  }
+  function openProjectSearchModal() {
+    if (!state.activeRepo) return;
+    $('proj-search-modal').classList.add('open');
+    const inp = $('psearch-input');
+    if (inp) { inp.focus(); inp.select(); runProjectSearch(); }
+  }
+  if ($('btn-proj-search')) $('btn-proj-search').onclick = openProjectSearchModal;
+  if ($('btn-psearch-close')) $('btn-psearch-close').onclick = () => $('proj-search-modal').classList.remove('open');
+  let psearchTimer = null;
+  if ($('psearch-input')) {
+    $('psearch-input').oninput = () => { clearTimeout(psearchTimer); psearchTimer = setTimeout(runProjectSearch, 180); };
+    $('psearch-input').onkeydown = (e) => { if (e.key === 'Escape') $('proj-search-modal').classList.remove('open'); };
+  }
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+      const inEditor = $('panel-editor') && $('panel-editor').classList.contains('active');
+      if (inEditor && state.activeRepo) {
+        e.preventDefault();
+        openProjectSearchModal();
+      }
+    }
+  });
+
+  // --- Quick DOI -> BibTeX Import (+ DOI on .bib files) ---
+  function openDoiModal() {
+    if (!state.activeRepo || !state.activeRepo.canWrite) return;
+    $('doi-input').value = '';
+    $('doi-modal').classList.add('open');
+    setTimeout(() => $('doi-input').focus(), 40);
+  }
+  if ($('btn-bib-doi')) $('btn-bib-doi').onclick = openDoiModal;
+  if ($('btn-doi-close')) $('btn-doi-close').onclick = () => $('doi-modal').classList.remove('open');
+  if ($('btn-doi-cancel')) $('btn-doi-cancel').onclick = () => $('doi-modal').classList.remove('open');
+  if ($('doi-input')) {
+    $('doi-input').onkeydown = (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); $('btn-doi-fetch').click(); }
+      else if (e.key === 'Escape') $('doi-modal').classList.remove('open');
+    };
+  }
+  if ($('btn-doi-fetch')) {
+    $('btn-doi-fetch').onclick = async () => {
+      const raw = ($('doi-input').value || '').trim();
+      if (!raw) { toast('Saisissez un DOI.'); return; }
+      const btn = $('btn-doi-fetch');
+      btn.disabled = true;
+      try {
+        const res = await workerApi(`/api/doi?doi=${encodeURIComponent(raw)}`);
+        const bib = (res.json && res.json.bibtex) || '';
+        if (!bib) throw new Error('BibTeX introuvable pour ce DOI.');
+        const ed = $('code-editor');
+        const cur = ed.value || '';
+        const sep = cur.trim().length ? (cur.endsWith('\n\n') ? '' : (cur.endsWith('\n') ? '\n' : '\n\n')) : '';
+        const nextVal = cur + sep + bib + '\n';
+        ed.value = nextVal;
+        ed.setSelectionRange(nextVal.length, nextVal.length);
+        ed.scrollTop = ed.scrollHeight;
+        ed.dispatchEvent(new Event('input', { bubbles: true }));
+        $('doi-modal').classList.remove('open');
+        toast('✓ Citation BibTeX ajoutée !');
+      } catch (e) {
+        toast(`Erreur DOI : ${e.message}`, 4500);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
+
   // --- Overleaf-style editing assists: auto-close pairs, \begin{x} -> \end{x}, skip-over, pair delete ---
   (() => {
     const ed = $('code-editor');
@@ -6352,7 +6859,17 @@ jobs:
     '✓ Enregistré sur GitHub':'✓ Saved to GitHub',
     '✓ PDF compilé avec toutes les figures !':'✓ PDF compiled with all figures!',
     '✓ Version restaurée ! Compilation PDF lancée...':'✓ Version restored! PDF compilation started...',
-    'Aucun PDF compilé sur GitHub pour ce projet — ouvrez-le et cliquez sur Recompiler.':'No compiled PDF on GitHub for this project — open it and click Recompile.'
+    'Aucun PDF compilé sur GitHub pour ce projet — ouvrez-le et cliquez sur Recompiler.':'No compiled PDF on GitHub for this project — open it and click Recompile.',
+    'Rechercher dans tout le projet':'Search across project','Rechercher dans tout le projet (Ctrl+Shift+F)':'Search across project (Ctrl+Shift+F)',
+    'Rechercher dans tous les fichiers (.tex, .bib)...':'Search across all files (.tex, .bib)...',
+    'Importer une citation par DOI':'Import citation by DOI','Importer une citation BibTeX depuis un DOI':'Import BibTeX citation from a DOI',
+    'Collez un DOI ou un lien doi.org (ex: 10.1016/j.ijthermalsci.2003.10.003)':'Paste a DOI or doi.org link (e.g. 10.1016/j.ijthermalsci.2003.10.003)',
+    '+ Ajouter à la bibliographie':'+ Add to bibliography',
+    'Convertir en tableau LaTeX':'Convert to LaTeX table',
+    'Nombre de mots et de pages':'Word and page count',
+    '✓ Tableau converti en LaTeX (booktabs)':'✓ Table converted to LaTeX (booktabs)',
+    '✓ Citation BibTeX ajoutée !':'✓ BibTeX citation added!',
+    'Saisissez un DOI.':'Enter a DOI.'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],
@@ -6383,6 +6900,9 @@ jobs:
     [/^Un élément « (.+) » existe déjà dans (.+)\.$/, 'An item "$1" already exists in $2.'],
     [/^Organisation définie : (.+)$/, 'Organization set: $1'],
     [/^⚠ Figure\(s\) manquante\(s\) : (.+) \(mode brouillon utilisé\)$/, '⚠ Missing figure(s): $1 (draft mode used)'],
+    [/^⬆ Envoi de (.+)…$/, '⬆ Uploading $1…'],
+    [/^✓ Image enregistrée dans (.+)$/, '✓ Image saved to $1'],
+    [/^Ligne (\d+) : (.+)$/, 'Line $1: $2'],
     [/^Erreur ([^:]+) : (.+)$/, 'Error ($1): $2'],
   ];
   const ATTRS = ['title', 'placeholder', 'aria-label'];
