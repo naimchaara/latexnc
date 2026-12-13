@@ -865,13 +865,23 @@
     overflow: hidden; background: var(--ed-bg);
   }
   .code-gutter {
-    width: 48px; flex-shrink: 0; overflow: hidden; user-select: none;
+    width: 54px; flex-shrink: 0; overflow: hidden; user-select: none;
     padding: 12px 8px 48px 4px; text-align: right;
     background: var(--ed-gutter); color: var(--ed-gutter-text);
     border-right: 1px solid var(--ed-gutter-border);
     font-family: var(--font-mono); font-size: var(--ed-size); line-height: var(--ed-lh);
   }
-  .code-gutter .gl { height: calc(var(--ed-size) * var(--ed-lh)); position: relative; }
+  .code-gutter .gl { height: calc(var(--ed-size) * var(--ed-lh)); position: relative; padding-left: 14px; }
+  .code-gutter .gl .fold-btn {
+    position: absolute; left: 1px; top: 50%; transform: translateY(-50%);
+    width: 13px; height: 13px; padding: 0; border: none; background: transparent;
+    color: var(--text-3); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 9px; line-height: 1; opacity: 0.45; border-radius: 3px;
+    transition: opacity var(--tr-fast), color var(--tr-fast), background var(--tr-fast);
+  }
+  .code-gutter:hover .gl .fold-btn, .code-gutter .gl.is-folded .fold-btn { opacity: 0.9; }
+  .code-gutter .gl .fold-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); opacity: 1; }
+  .code-gutter .gl.is-folded .fold-btn { color: var(--ol-green); }
   .code-gutter .gl.cur-line { color: var(--ed-gutter-active); font-weight: var(--fw-semibold); }
   .code-gutter .gl.has-err {
     color: var(--danger); font-weight: var(--fw-bold); cursor: pointer;
@@ -1065,6 +1075,27 @@
   .pdf-text-layer span::selection {
     background: rgba(43, 125, 233, 0.32);
     color: transparent;
+  }
+  .pdf-text-layer span.pdf-find-hit {
+    background: rgba(250, 204, 21, 0.42);
+    border-radius: 2px;
+  }
+  .pdf-text-layer span.pdf-find-cur {
+    background: rgba(249, 115, 22, 0.55);
+    outline: 1.5px solid rgba(234, 88, 12, 0.9);
+    border-radius: 2px;
+  }
+  .pdf-search-bar {
+    display: none; align-items: center; gap: 6px; padding: 5px 10px;
+    background: var(--bg-2); border-bottom: 1px solid var(--border-1);
+    flex-shrink: 0;
+  }
+  .pdf-search-bar.open { display: flex; }
+  .pdf-search-bar input {
+    flex: 1; min-width: 120px; height: 26px; padding: 0 8px; font-size: 12px;
+  }
+  .pdf-search-bar .pdf-find-cnt {
+    font-size: 11px; color: var(--text-3); white-space: nowrap; min-width: 36px; text-align: center;
   }
   .pdf-text-layer br {
     pointer-events: none;
@@ -1409,12 +1440,18 @@
           <button class="btn-hist-icon" id="btn-proj-search" title="Rechercher dans tout le projet (Ctrl+Shift+F)" aria-label="Rechercher dans tout le projet">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           </button>
+          <button class="btn-hist-icon" id="btn-preflight-check" title="Vérificateur express avant rendu (citations, références, images)" aria-label="Vérificateur avant rendu">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          </button>
           <button class="btn-hist-icon" id="btn-history-toggle" title="Historique des versions" aria-label="Historique des versions">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
               <path d="M3 3v5h5"/>
               <path d="M12 7v5l3.5 2"/>
             </svg>
+          </button>
+          <button class="btn-hist-icon" id="btn-dl-docx" title="Exporter le document en Word (.docx)" aria-label="Exporter en Word (.docx)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13l1.5 5L12 14l2.5 4L16 13"/></svg>
           </button>
           <button class="btn-hist-icon" id="btn-dl-proj-zip" title="Télécharger les sources du projet (.zip)" aria-label="Télécharger le projet (.zip)">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1545,8 +1582,18 @@
             <span id="pdf-zoom-lbl">100%</span>
             <button id="btn-pdf-zin" title="Zoomer le PDF">+</button>
           </div>
+          <button class="btn-hist-icon" id="btn-pdf-find" title="Rechercher dans l’aperçu PDF (Ctrl+F)" aria-label="Rechercher dans le PDF">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
           <div class="spacer"></div>
           <span id="pdf-status" style="font-size:11.5px;color:var(--text-2);"></span>
+        </div>
+        <div class="pdf-search-bar" id="pdf-search-bar">
+          <input type="text" id="pdf-find-input" placeholder="Rechercher dans le PDF..." autocomplete="off" />
+          <span class="pdf-find-cnt" id="pdf-find-cnt"></span>
+          <button class="btn btn-ghost" id="btn-pdf-find-prev" title="Occurrence précédente" style="height:24px;padding:0 6px;">‹</button>
+          <button class="btn btn-ghost" id="btn-pdf-find-next" title="Occurrence suivante" style="height:24px;padding:0 6px;">›</button>
+          <button class="btn btn-ghost" id="btn-pdf-find-close" title="Fermer" style="height:24px;padding:0 6px;">✕</button>
         </div>
         <div class="pdf-placeholder" id="pdf-placeholder">
           <div style="font-weight:700;color:var(--text-1);">Aperçu PDF prêt</div>
@@ -1713,6 +1760,20 @@
         <span id="psearch-count" style="font-size:11.5px;color:var(--text-3);white-space:nowrap;"></span>
       </div>
       <div class="psearch-list" id="psearch-results"></div>
+    </div>
+  </div>
+</div>
+
+<!-- PREFLIGHT CHECK MODAL -->
+<div class="modal-bg" id="preflight-modal">
+  <div class="modal" style="max-width:560px;">
+    <div class="modal-head">
+      <span>Vérificateur avant rendu</span>
+      <button class="btn btn-ghost" id="btn-preflight-close" style="margin-left:auto;">✕</button>
+    </div>
+    <div class="modal-body" id="preflight-body" style="display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow-y:auto;"></div>
+    <div class="modal-foot">
+      <button class="btn btn-ol" id="btn-preflight-done">Fermer</button>
     </div>
   </div>
 </div>
