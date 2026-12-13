@@ -1119,7 +1119,7 @@
     <div class="tabs">
       <button class="tab active" data-tab="projects"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Mes projets</button>
       <button class="tab" data-tab="editor" id="tab-btn-editor" style="display:none !important;">Éditeur</button>
-      <button class="tab" data-tab="requests" id="tab-btn-requests"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Communauté &amp; Demandes <span class="badge" id="req-badge" style="display:none;">0</span></button>
+      <button class="tab" data-tab="requests" id="tab-btn-requests"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Communauté &amp; Invitations <span class="badge" id="req-badge" style="display:none;">0</span></button>
       <button class="tab" data-tab="admin" id="tab-btn-admin" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Modération</button>
     </div>
     <div class="spacer"></div>
@@ -1424,13 +1424,13 @@
     </div>
   </div>
 
-  <!-- PANEL: COMMUNITY DIRECTORY & COLLABORATION REQUESTS (ALL USERS) -->
+  <!-- PANEL: COMMUNITY DIRECTORY & 2-STEP COLLABORATION INVITATIONS (ALL USERS) -->
   <div class="panel" id="panel-requests">
     <div class="scroll-pad">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
         <div>
-          <h2 style="margin:0;font-size:17px;">Demandes de collaboration reçues</h2>
-          <div style="font-size:12px;color:var(--text-2);">Les membres souhaitant collaborer sur vos projets apparaissent ici. Cochez les projets et droits à accorder.</div>
+          <h2 style="margin:0;font-size:17px;">Invitations reçues</h2>
+          <div style="font-size:12px;color:var(--text-2);">Décochez les projets que vous ne souhaitez pas rejoindre, puis validez votre choix en 1 clic.</div>
         </div>
         <button class="btn" id="btn-refresh-reqs">↻ Actualiser</button>
       </div>
@@ -1439,15 +1439,19 @@
       <div class="card" style="margin-top:8px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
           <div>
-            <h3 style="margin:0;font-size:15px;display:inline-flex;align-items:center;gap:7px;"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Membres inscrits sur LaTeXNC — Demander à collaborer</h3>
-            <div style="font-size:12px;color:var(--text-2);">Cliquez sur un ou plusieurs profils GitHub inscrits sur LaTeXNC pour leur envoyer une demande de collaboration.</div>
+            <h3 style="margin:0;font-size:15px;display:inline-flex;align-items:center;gap:7px;"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Inviter des membres sur vos projets</h3>
+            <div style="font-size:12px;color:var(--text-2);">1. Sélectionnez un ou plusieurs membres · 2. Cochez les projets à partager · 3. Envoyez l’invitation.</div>
           </div>
           <input type="text" id="dir-search" placeholder="Rechercher un profil GitHub..." style="width:230px;height:30px;padding:0 10px;" />
         </div>
         <div class="profile-grid" id="dir-profiles-grid"></div>
+        <div style="display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--border-1);">
+          <div style="font-size:12px;font-weight:600;color:var(--text-2);">Vos projets à partager</div>
+          <div id="dir-invite-projects" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto;"></div>
+        </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:6px;border-top:1px solid var(--border-1);">
-          <input type="text" id="dir-req-msg" placeholder="Message optionnel (ex: Projet MATH-H-301, groupe 4)" style="flex:1;min-width:200px;" />
-          <button class="btn btn-ol" id="btn-send-collab-req" disabled><svg class="ui-ico" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg> Envoyer une demande (<span id="dir-sel-cnt">0</span>)</button>
+          <input type="text" id="dir-manual-login" placeholder="Ou saisir un @login GitHub directement..." style="flex:1;min-width:200px;" />
+          <button class="btn btn-ol" id="btn-send-collab-req" disabled><svg class="ui-ico" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg> Inviter (<span id="dir-sel-cnt">0</span>)</button>
         </div>
       </div>
     </div>

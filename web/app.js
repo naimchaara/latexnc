@@ -1433,82 +1433,138 @@ jobs:
   };
   $('btn-np-clear-import').onclick = () => { npImportedFiles = []; updateNpImportSummary(); };
 
+  function buildGroupedInvitationsInto(container, invs) {
+    const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
+    container.innerHTML = '';
+    if (!invs.length) return;
+    const byInviter = new Map();
+    for (const inv of invs) {
+      const repo = inv.repository || {};
+      const inviter = (inv.inviter && inv.inviter.login) || (repo.owner && repo.owner.login) || 'GitHub';
+      const avatar = (inv.inviter && inv.inviter.avatar_url) || '';
+      const key = inviter.toLowerCase();
+      if (!byInviter.has(key)) byInviter.set(key, { inviter, avatar, items: [] });
+      byInviter.get(key).items.push(inv);
+    }
+
+    for (const grp of byInviter.values()) {
+      const box = document.createElement('div');
+      box.className = 'card';
+      box.style.background = 'var(--bg-1)';
+      box.style.padding = '10px 12px';
+
+      const rowsHtml = grp.items.map((inv) => {
+        const repo = inv.repository || {};
+        const desc = String(repo.description || '');
+        const m = desc.match(/^Projet LaTeXNC\s*:\s*(.+)$/i);
+        const dispName = m ? m[1].trim() : (repo.name || 'Projet');
+        const isWrite = inv.permissions === 'write' || inv.permissions === 'admin';
+        const roleLbl = isWrite
+          ? (isEn ? 'Read & Write' : 'Lecture & Écriture')
+          : (isEn ? 'Read-only' : 'Lecture seule');
+        return `
+          <label class="row-item" style="padding:7px 10px;cursor:pointer;">
+            <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+              <input type="checkbox" class="inv-accept-chk" data-inv-id="${inv.id}" checked />
+              <strong class="notranslate" translate="no" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(dispName)}</strong>
+            </span>
+            <span class="pill ${isWrite ? 'pill-write' : 'pill-read'}" style="padding:1px 7px;font-size:10.5px;flex-shrink:0;">${esc(roleLbl)}</span>
+          </label>
+        `;
+      }).join('');
+
+      box.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${grp.avatar ? `<img class="avatar" src="${esc(grp.avatar)}" alt="" />` : ''}
+            <div>
+              <strong class="notranslate" translate="no">@${esc(grp.inviter)}</strong>
+              <div style="font-size:11.5px;color:var(--text-2);">${isEn ? `invited you to ${grp.items.length} project(s) — uncheck any you wish to decline` : `vous invite sur ${grp.items.length} projet(s) — décochez ceux que vous ne voulez pas rejoindre`}</div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="btn btn-danger" data-grp-act="decline-all" style="height:28px;padding:0 10px;">✕ ${isEn ? 'Decline all' : 'Tout refuser'}</button>
+            <button type="button" class="btn btn-ol" data-grp-act="apply" style="height:28px;padding:0 12px;">✓ ${isEn ? 'Confirm selection' : 'Valider mon choix'}</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">${rowsHtml}</div>
+      `;
+
+      const btnApply = box.querySelector('[data-grp-act="apply"]');
+      const btnDeclineAll = box.querySelector('[data-grp-act="decline-all"]');
+
+      const runInvAction = async (acceptIds, declineIds) => {
+        btnApply.disabled = true; btnDeclineAll.disabled = true;
+        let acc = 0, dec = 0;
+        for (const id of acceptIds) {
+          try {
+            if (state.useWorkerSession) await workerApi(`/api/projects/invitations/${id}`, { method: 'PATCH' });
+            else await gh(`/user/repository_invitations/${id}`, { method: 'PATCH', okStatuses: [204, 404] });
+            acc++;
+          } catch (e) { toast(`Erreur acceptation : ${e.message}`, 4000); }
+        }
+        for (const id of declineIds) {
+          try {
+            if (state.useWorkerSession) await workerApi(`/api/projects/invitations/${id}`, { method: 'DELETE' });
+            else await gh(`/user/repository_invitations/${id}`, { method: 'DELETE', okStatuses: [204, 404] });
+            dec++;
+          } catch (e) { toast(`Erreur refus : ${e.message}`, 4000); }
+        }
+        if (acc && dec) toast(isEn ? `✓ ${acc} accepted, ${dec} declined` : `✓ ${acc} acceptée(s), ${dec} refusée(s)`);
+        else if (acc) toast(isEn ? `✓ ${acc} invitation(s) accepted` : `✓ ${acc} invitation(s) acceptée(s)`);
+        else if (dec) toast(isEn ? `${dec} invitation(s) declined` : `${dec} invitation(s) refusée(s)`);
+        await loadRepos();
+      };
+
+      btnApply.onclick = () => {
+        const chks = Array.from(box.querySelectorAll('.inv-accept-chk'));
+        const acceptIds = chks.filter((c) => c.checked).map((c) => c.dataset.invId);
+        const declineIds = chks.filter((c) => !c.checked).map((c) => c.dataset.invId);
+        runInvAction(acceptIds, declineIds);
+      };
+      btnDeclineAll.onclick = () => {
+        const allIds = Array.from(box.querySelectorAll('.inv-accept-chk')).map((c) => c.dataset.invId);
+        runInvAction([], allIds);
+      };
+      container.appendChild(box);
+    }
+  }
+
   function renderPendingInvitations() {
+    const invs = state.pendingInvitations || [];
+    const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
+    const badge = $('req-badge');
+    if (badge) {
+      badge.style.display = invs.length ? 'inline-flex' : 'none';
+      badge.textContent = String(invs.length);
+    }
+
     const card = $('pending-invitations-card');
     const listEl = $('pending-invitations-list');
     const titleEl = $('pending-inv-title');
-    if (!card || !listEl) return;
-    const invs = state.pendingInvitations || [];
-    if (!invs.length) {
-      card.style.display = 'none';
-      listEl.innerHTML = '';
-      return;
+    if (card && listEl) {
+      if (!invs.length) {
+        card.style.display = 'none';
+        listEl.innerHTML = '';
+      } else {
+        if (titleEl) {
+          titleEl.textContent = isEn
+            ? `Pending collaboration invitations (${invs.length})`
+            : `Invitations de collaboration en attente (${invs.length})`;
+        }
+        buildGroupedInvitationsInto(listEl, invs);
+        card.style.display = 'flex';
+      }
     }
-    const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
-    if (titleEl) {
-      titleEl.textContent = isEn
-        ? `Pending collaboration invitations (${invs.length})`
-        : `Invitations de collaboration en attente (${invs.length})`;
-    }
-    listEl.innerHTML = '';
-    for (const inv of invs) {
-      const repo = inv.repository || {};
-      const desc = String(repo.description || '');
-      const m = desc.match(/^Projet LaTeXNC\s*:\s*(.+)$/i);
-      const dispName = m ? m[1].trim() : (repo.name || 'Projet');
-      const inviter = (inv.inviter && inv.inviter.login) || (repo.owner && repo.owner.login) || 'GitHub';
-      const avatar = (inv.inviter && inv.inviter.avatar_url) || '';
-      const isWrite = inv.permissions === 'write' || inv.permissions === 'admin';
-      const roleLbl = isWrite
-        ? (isEn ? 'Read & Write' : 'Lecture & Écriture')
-        : (isEn ? 'Read-only' : 'Lecture seule');
 
-      const row = document.createElement('div');
-      row.className = 'row-item';
-      row.style.background = 'var(--bg-1)';
-      row.style.padding = '8px 12px';
-      row.innerHTML = `
-        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-          ${avatar ? `<img class="avatar" src="${esc(avatar)}" alt="" />` : ''}
-          <div style="min-width:0;">
-            <div style="font-weight:600;font-size:13px;color:var(--text-1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(dispName)}</div>
-            <div style="font-size:11.5px;color:var(--text-2);">${isEn ? 'Invited by' : 'Invité par'} <strong class="notranslate" translate="no">@${esc(inviter)}</strong> · <span class="pill ${isWrite ? 'pill-write' : 'pill-read'}" style="padding:1px 6px;font-size:10.5px;">${esc(roleLbl)}</span></div>
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-          <button type="button" class="btn btn-ol" data-inv-act="accept" style="height:28px;padding:0 12px;">✓ ${isEn ? 'Accept' : 'Accepter'}</button>
-          <button type="button" class="btn btn-danger" data-inv-act="decline" style="height:28px;padding:0 10px;">✕ ${isEn ? 'Decline' : 'Refuser'}</button>
-        </div>
-      `;
-      const btnAcc = row.querySelector('[data-inv-act="accept"]');
-      const btnDec = row.querySelector('[data-inv-act="decline"]');
-      btnAcc.onclick = async () => {
-        btnAcc.disabled = true; btnDec.disabled = true;
-        try {
-          if (state.useWorkerSession) await workerApi(`/api/projects/invitations/${inv.id}`, { method: 'PATCH' });
-          else await gh(`/user/repository_invitations/${inv.id}`, { method: 'PATCH', okStatuses: [204, 404] });
-          toast(isEn ? `✓ Joined « ${dispName} »` : `✓ Invitation acceptée : « ${dispName} »`);
-          await loadRepos();
-        } catch (e) {
-          toast(`Erreur : ${e.message}`, 4500);
-          btnAcc.disabled = false; btnDec.disabled = false;
-        }
-      };
-      btnDec.onclick = async () => {
-        btnAcc.disabled = true; btnDec.disabled = true;
-        try {
-          if (state.useWorkerSession) await workerApi(`/api/projects/invitations/${inv.id}`, { method: 'DELETE' });
-          else await gh(`/user/repository_invitations/${inv.id}`, { method: 'DELETE', okStatuses: [204, 404] });
-          toast(isEn ? 'Invitation declined' : 'Invitation refusée');
-          await loadRepos();
-        } catch (e) {
-          toast(`Erreur : ${e.message}`, 4500);
-          btnAcc.disabled = false; btnDec.disabled = false;
-        }
-      };
-      listEl.appendChild(row);
+    const reqList = $('requests-list');
+    if (reqList) {
+      if (!invs.length) {
+        reqList.innerHTML = `<div class="card" style="color:var(--text-2);">${isEn ? 'No pending collaboration invitations.' : 'Aucune invitation de collaboration en attente.'}</div>`;
+      } else {
+        buildGroupedInvitationsInto(reqList, invs);
+      }
     }
-    card.style.display = 'flex';
   }
 
   function renderNpOwnerSelect() {
@@ -5409,8 +5465,61 @@ jobs:
     } catch (e) { toast(`Erreur : ${e.message}`, 4500); }
   };
 
-  // --- Community Directory (Request Collaboration with Other LaTeXNC Users) ---
+  // --- Community Directory (Step 1: Invite Members Directly to Selected Projects) ---
   const selectedDirUsers = new Set();
+  const selectedInviteProjects = new Map(); // fullName -> permission ('push'|'pull')
+
+  function updateInviteSendBtn() {
+    const manual = ($('dir-manual-login') ? $('dir-manual-login').value : '').trim().replace(/^@/, '');
+    const userCount = selectedDirUsers.size + (manual && !selectedDirUsers.has(manual) ? 1 : 0);
+    const projCount = selectedInviteProjects.size;
+    if ($('dir-sel-cnt')) $('dir-sel-cnt').textContent = `${userCount} × ${projCount}`;
+    if ($('btn-send-collab-req')) $('btn-send-collab-req').disabled = (userCount === 0 || projCount === 0);
+  }
+
+  function renderInviteProjectsList() {
+    const box = $('dir-invite-projects');
+    if (!box) return;
+    const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
+    const myOwned = (state.repos || []).filter((r) => r.isOwner);
+    box.innerHTML = '';
+    if (!myOwned.length) {
+      box.innerHTML = `<div style="font-size:12px;color:var(--text-3);padding:6px;">${isEn ? 'Create a project in "My projects" first to invite collaborators.' : 'Créez d’abord un projet dans « Mes projets » pour inviter des collaborateurs.'}</div>`;
+      updateInviteSendBtn();
+      return;
+    }
+    for (const r of myOwned) {
+      const isOrg = r.ownerType === 'Organization';
+      const checked = selectedInviteProjects.has(r.fullName);
+      const curPerm = selectedInviteProjects.get(r.fullName) || 'push';
+      const row = document.createElement('div');
+      row.className = 'row-item';
+      row.style.padding = '6px 10px';
+      row.innerHTML = `
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;min-width:0;">
+          <input type="checkbox" class="inv-proj-chk" ${checked ? 'checked' : ''} />
+          <strong class="notranslate" translate="no" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.displayName || r.repo)}</strong>
+        </label>
+        <select class="inv-proj-perm" style="height:26px;padding:0 6px;font-size:12px;">
+          <option value="push" ${curPerm === 'push' ? 'selected' : ''}>✏️ ${isEn ? 'Read & Write' : 'Lecture & Écriture'}</option>
+          <option value="pull" ${curPerm === 'pull' ? 'selected' : ''} ${isOrg ? '' : 'disabled'}>👁 ${isEn ? 'Read-only' : 'Lecture seule'}${isOrg ? '' : ' (Org)'}</option>
+        </select>
+      `;
+      const chk = row.querySelector('.inv-proj-chk');
+      const sel = row.querySelector('.inv-proj-perm');
+      chk.onchange = () => {
+        if (chk.checked) selectedInviteProjects.set(r.fullName, sel.value);
+        else selectedInviteProjects.delete(r.fullName);
+        updateInviteSendBtn();
+      };
+      sel.onchange = () => {
+        if (chk.checked) selectedInviteProjects.set(r.fullName, sel.value);
+      };
+      box.appendChild(row);
+    }
+    updateInviteSendBtn();
+  }
+
   function renderDirectoryGrid() {
     const grid = $('dir-profiles-grid');
     if (!grid) return;
@@ -5444,158 +5553,58 @@ jobs:
         grid.appendChild(card);
       }
     }
-    $('dir-sel-cnt').textContent = String(selectedDirUsers.size);
-    $('btn-send-collab-req').disabled = selectedDirUsers.size === 0;
+    renderInviteProjectsList();
   }
   if ($('dir-search')) $('dir-search').oninput = renderDirectoryGrid;
+  if ($('dir-manual-login')) $('dir-manual-login').oninput = updateInviteSendBtn;
   if ($('btn-send-collab-req')) {
     $('btn-send-collab-req').onclick = async () => {
-      if (!selectedDirUsers.size || !state.user) return;
-      const targets = Array.from(selectedDirUsers);
-      const msg = ($('dir-req-msg').value || '').trim();
+      if (!state.user) return;
+      const targets = new Set(selectedDirUsers);
+      const manual = ($('dir-manual-login') ? $('dir-manual-login').value : '').trim().replace(/^@/, '');
+      if (manual) targets.add(manual);
+      if (!targets.size || !selectedInviteProjects.size) return;
+
       const btn = $('btn-send-collab-req');
       btn.disabled = true;
       let sent = 0;
       for (const target of targets) {
-        try {
-          await gh(`${hubApi()}/issues`, {
-            method: 'POST',
-            body: {
-              title: `[COLLAB-REQ] @${state.user.login} -> @${target}`,
-              body: msg || `Bonjour @${target}, je souhaite collaborer avec vous sur LaTeXNC.`,
-            },
-          });
-          sent++;
-        } catch (e) { toast(`Erreur demande vers @${target} : ${e.message}`, 4000); }
+        if (state.bannedLogins.has(target.toLowerCase())) {
+          toast(`@${target} est banni de LaTeXNC.`, 3500);
+          continue;
+        }
+        for (const [fullName, perm] of selectedInviteProjects.entries()) {
+          const rObj = (state.repos || []).find((x) => x.fullName === fullName && x.isOwner);
+          if (!rObj) continue;
+          try {
+            await gh(`${repoApi(rObj)}/collaborators/${encodeURIComponent(target)}`, {
+              method: 'PUT',
+              body: { permission: rObj.ownerType === 'Organization' ? perm : 'push' },
+            });
+            sent++;
+          } catch (e) {
+            toast(`Erreur invitation @${target} sur ${rObj.displayName || rObj.repo} : ${e.message}`, 4500);
+          }
+        }
       }
       selectedDirUsers.clear();
-      $('dir-req-msg').value = '';
+      selectedInviteProjects.clear();
+      if ($('dir-manual-login')) $('dir-manual-login').value = '';
       renderDirectoryGrid();
-      if (sent) toast(`✓ ${sent} demande(s) de collaboration envoyée(s) !`);
+      if (sent) {
+        toast(`✓ ${sent} invitation(s) envoyée(s) ! L’invité peut maintenant les accepter dans LaTeXNC.`, 4500);
+        loadRepos();
+      }
     };
   }
 
-  // --- Incoming Collaboration Requests (For ALL Users' Own Projects) ---
-  function getHandledReqSet() {
-    try { return new Set(JSON.parse(localStorage.getItem('latexnc_handled_reqs') || '[]')); } catch (_) { return new Set(); }
-  }
-  function markReqHandled(num) {
-    const s = getHandledReqSet(); s.add(num);
-    try { localStorage.setItem('latexnc_handled_reqs', JSON.stringify(Array.from(s))); } catch (_) {}
-  }
-
+  // --- Incoming Collaboration Invitations (Step 2: Accept / Uncheck to Decline) ---
   async function loadRequests() {
     if (!state.user) return;
-    const box = $('requests-list');
-    const myL = state.user.login.toLowerCase();
-    const handledLocal = getHandledReqSet();
-    try {
-      const allIssues = await ghPaginate(`${hubApi()}/issues?state=open`).catch(() => []);
-      const issues = allIssues.filter((x) => x && !x.pull_request && x.user && !handledLocal.has(x.number));
-      const matched = [];
-      for (const iss of issues) {
-        const labels = (iss.labels || []).map((l) => String(l.name || '').toLowerCase());
-        const m = String(iss.title || '').match(/^\[COLLAB-REQ\]\s*@([a-zA-Z0-9-]+)\s*->\s*@([a-zA-Z0-9-]+)$/i);
-        if (m && m[2].toLowerCase() === myL) {
-          if (state.bannedLogins.has(iss.user.login.toLowerCase())) continue;
-          // Skip if already resolved via comment by target user
-          if (iss.comments > 0) {
-            try {
-              const cRes = await gh(`${hubApi()}/issues/${iss.number}/comments?per_page=30`, { okStatuses: [404] });
-              const cList = Array.isArray(cRes.json) ? cRes.json : [];
-              if (cList.some((c) => c.user && c.user.login.toLowerCase() === myL && /\[LATEXNC-(RESOLVED|DECLINED)\]/i.test(c.body || ''))) continue;
-            } catch (_) {}
-          }
-          matched.push(iss);
-        } else if (state.isSiteAdmin && labels.includes('demande-acces')) {
-          matched.push(iss);
-        }
-      }
-
-      state.requests = matched;
-      $('req-badge').style.display = state.requests.length ? 'inline-flex' : 'none';
-      $('req-badge').textContent = String(state.requests.length);
-
-      box.innerHTML = '';
-      if (!state.requests.length) {
-        box.innerHTML = '<div class="card" style="color:var(--text-2);">Aucune demande de collaboration en attente pour vos projets.</div>';
-        return;
-      }
-      const myOwned = (state.repos || []).filter((r) => r.isOwner);
-      for (const req of state.requests) {
-        const card = document.createElement('div');
-        card.className = 'card';
-        const bodyTxt = String(req.body || '').replace(/### Qui êtes-vous[\s\S]*?\n/i, '').replace(/_No response_/gi, '').trim();
-        const projRows = myOwned.map((r) => `
-          <div class="row-item" style="padding:7px 10px;">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-              <input type="checkbox" class="grant-chk" data-full="${esc(r.fullName)}" />
-              <strong class="notranslate" translate="no">${esc(r.displayName || r.repo)}</strong>
-            </label>
-            <select class="grant-perm" data-full="${esc(r.fullName)}">
-              <option value="pull">👁 Lecture seule</option>
-              <option value="push">✏️ Lecture &amp; Écriture</option>
-            </select>
-          </div>
-        `).join('') || '<div style="color:var(--text-3);font-size:12px;">Créez d’abord un projet dans « Mes projets » pour pouvoir partager.</div>';
-
-        card.innerHTML = `
-          <div style="display:flex;align-items:center;gap:10px;">
-            <img class="avatar" src="${esc(req.user.avatar_url)}" alt="" />
-            <div><strong class="notranslate" translate="no">@${esc(req.user.login)}</strong><div style="font-size:11px;color:var(--text-3);">${new Date(req.created_at).toLocaleString()}</div></div>
-          </div>
-          ${bodyTxt ? `<div style="padding:8px;border-radius:6px;background:var(--bg-1);font-size:12px;">${esc(bodyTxt)}</div>` : ''}
-          <div style="display:flex;flex-direction:column;gap:6px;">${projRows}</div>
-          <div style="display:flex;justify-content:flex-end;gap:8px;">
-            <button class="btn btn-danger" data-a="deny">✕ Refuser</button>
-            <button class="btn btn-ol" data-a="grant">✅ Accorder &amp; Inviter</button>
-          </div>
-        `;
-        card.querySelector('[data-a="deny"]').onclick = async () => {
-          try {
-            await gh(`${hubApi()}/issues/${req.number}/comments`, { method: 'POST', body: { body: '[LATEXNC-DECLINED] Demande non retenue.' } });
-            if (state.isSiteAdmin) {
-              await gh(`${hubApi()}/issues/${req.number}`, { method: 'PATCH', okStatuses: [403, 422], body: { state: 'closed', state_reason: 'not_planned' } });
-            }
-            markReqHandled(req.number);
-            toast(`Demande de @${req.user.login} refusée`);
-            await loadRequests();
-          } catch (e) { toast(`Erreur : ${e.message}`, 4500); }
-        };
-        card.querySelector('[data-a="grant"]').onclick = async () => {
-          const grants = [];
-          card.querySelectorAll('.grant-chk:checked').forEach((chk) => {
-            const full = chk.dataset.full;
-            const repoObj = myOwned.find((x) => x.fullName === full);
-            const perm = card.querySelector(`.grant-perm[data-full="${CSS.escape(full)}"]`).value;
-            if (repoObj) grants.push({ repoObj, permission: perm });
-          });
-          if (!grants.length) { toast('Cochez au moins un projet.'); return; }
-          try {
-            for (const g of grants) {
-              await gh(`${repoApi(g.repoObj)}/collaborators/${encodeURIComponent(req.user.login)}`, {
-                method: 'PUT',
-                body: { permission: g.permission },
-              });
-            }
-            await gh(`${hubApi()}/issues/${req.number}/comments`, {
-              method: 'POST',
-              body: { body: '✅ [LATEXNC-RESOLVED] Invitation envoyée ! Connectez-vous sur LaTeXNC pour ouvrir le projet.' },
-            });
-            if (state.isSiteAdmin) {
-              await gh(`${hubApi()}/issues/${req.number}`, { method: 'PATCH', okStatuses: [403, 422], body: { state: 'closed', state_reason: 'completed' } });
-            }
-            markReqHandled(req.number);
-            toast(`✓ Invitation envoyée à @${req.user.login} (${grants.length} projet(s))`);
-            await loadRepos();
-            await loadRequests();
-          } catch (e) { toast(`Erreur : ${e.message}`, 4500); }
-        };
-        box.appendChild(card);
-      }
-    } catch (e) { box.innerHTML = `<div style="color:var(--danger);">Erreur : ${esc(e.message)}</div>`; }
+    renderPendingInvitations();
+    renderDirectoryGrid();
   }
-  $('btn-refresh-reqs').onclick = () => loadDirectoryAndBans().then(() => { renderDirectoryGrid(); loadRequests(); });
+  $('btn-refresh-reqs').onclick = () => Promise.all([loadRepos(), loadDirectoryAndBans()]).then(() => { renderDirectoryGrid(); renderPendingInvitations(); });
 
   // --- Site Admin Moderation (Numeric-ID Ban / Unban via Worker Admin Routes — Display Only in UI) ---
   async function banGithubUser(login) {
@@ -6292,6 +6301,11 @@ jobs:
     'Plan':'Outline','Inviter':'Invite','Espace de travail personnel':'Personal workspace','Espace de travail partagé':'Shared workspace',
     'Rechercher un fichier...':'Search files...','Rechercher dans les fichiers':'Search files','Changer de projet':'Switch project',
     'Emplacement GitHub':'GitHub storage location','+ Créer un espace dédié gratuit sur GitHub':'+ Create a free dedicated space on GitHub',
+    'Communauté & Invitations':'Community & Invitations','Invitations reçues':'Incoming invitations',
+    'Décochez les projets que vous ne souhaitez pas rejoindre, puis validez votre choix en 1 clic.':'Uncheck any projects you do not wish to join, then confirm your choice in 1 click.',
+    'Inviter des membres sur vos projets':'Invite members to your projects',
+    '1. Sélectionnez un ou plusieurs membres · 2. Cochez les projets à partager · 3. Envoyez l’invitation.':'1. Select one or more members · 2. Check projects to share · 3. Send invitation.',
+    'Vos projets à partager':'Your projects to share','Ou saisir un @login GitHub directement...':'Or type a GitHub @login directly...',
     'Invitations de collaboration en attente':'Pending collaboration invitations',
     'Réduire la colonne':'Collapse sidebar','Ajouter dans ce dossier':'Add to this folder','Aucun fichier correspondant':'No matching files'
   };
