@@ -4747,7 +4747,7 @@ jobs:
       try {
         const runs = await gh(`${repoApi(state.activeRepo)}/actions/runs?per_page=3`, { okStatuses: [403, 404] });
         const list = (runs.json && runs.json.workflow_runs) || [];
-        const recent = list.find((r) => new Date(r.created_at).getTime() >= triggerTimeMs - 15000) || list[0];
+        const recent = list.find((r) => new Date(r.created_at).getTime() >= triggerTimeMs - 10000);
         if (recent) {
           if (!silentUpgrade) {
             if (recent.status === 'queued') $('pdf-status').textContent = `⏳ TeX Live en file (${tries * 4}s)…`;
@@ -5164,11 +5164,18 @@ jobs:
         let triggeredBySave = false;
         if (state.dirty) { await saveAndPushFile(true); triggeredBySave = true; }
         if (!triggeredBySave) {
-          await gh(`${repoApi(state.activeRepo)}/actions/workflows/compile.yml/dispatches`, {
+          const disp = await gh(`${repoApi(state.activeRepo)}/actions/workflows/compile.yml/dispatches`, {
             method: 'POST', okStatuses: [204, 404, 422], body: { ref: 'main' },
           });
+          if (disp.status === 404 || disp.status === 422) {
+            await ensureCompileWorkflow().catch(() => {});
+            await new Promise((r) => setTimeout(r, 1500));
+            await gh(`${repoApi(state.activeRepo)}/actions/workflows/compile.yml/dispatches`, {
+              method: 'POST', okStatuses: [204, 404, 422], body: { ref: 'main' },
+            }).catch(() => {});
+          }
         }
-        waitAndLoadGitHubPdf(ghT0);
+        setTimeout(() => waitAndLoadGitHubPdf(ghT0), 2500);
       };
 
       // Massive projects (> 35 MB or > 80 files) -> full GitHub Actions TeX Live (NO Overleaf timeout, 14 GB RAM)
@@ -5211,11 +5218,19 @@ jobs:
               }
             }
           }
-          const yResp = await fetch('https://latex.ytotech.com/builds/sync', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ compiler: 'pdflatex', resources: ytoResources }),
-          });
+          const yAc = new AbortController();
+          const yTimer = setTimeout(() => yAc.abort(), 18000);
+          let yResp;
+          try {
+            yResp = await fetch('https://latex.ytotech.com/builds/sync', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ compiler: 'pdflatex', resources: ytoResources }),
+              signal: yAc.signal,
+            });
+          } finally {
+            clearTimeout(yTimer);
+          }
           const yCt = (yResp.headers.get('content-type') || '').toLowerCase();
           if (yResp.ok && yCt.includes('pdf')) {
             const buf = await yResp.arrayBuffer();
