@@ -1,3 +1,7 @@
+Try LaTeXNC directly in your browser:
+
+https://latexnc-authf4e.naim-chaara.worker.dev/
+
 # LaTeXNC — Collaborative Web LaTeX Editor
 
 An Overleaf-style collaborative LaTeX editor hosted on **Cloudflare Workers Static Assets** and backed by private **GitHub** repositories, with end-to-end encrypted real-time collaboration and defense-in-depth security.
