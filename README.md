@@ -1,6 +1,6 @@
 Try LaTeXNC directly in your browser:
 
-https://latexnc-authf4e.naim-chaara.worker.dev/
+https://latexnc-authf4e.naim-chaara.workers.dev/
 
 # LaTeXNC — Collaborative Web LaTeX Editor
 
