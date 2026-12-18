@@ -1312,7 +1312,6 @@
   }
 
   /* --- Overleaf-style Projects Dashboard Layout --- */
-  #panel-projects.active { display: flex; flex-direction: row; overflow: hidden; }
   .dash-side {
     width: 228px; flex-shrink: 0; display: flex; flex-direction: column;
     background: var(--bg-sidebar); border-right: 1px solid var(--border-1);
@@ -1349,13 +1348,40 @@
   .dash-theme-btn:active { transform: scale(0.97); }
   .dash-theme-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
   .dash-main { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
-  @media (max-width: 780px) {
-    #panel-projects.active { flex-direction: column; overflow-y: auto; }
-    .dash-side { width: 100%; border-right: none; border-bottom: 1px solid var(--border-1); flex-direction: row; flex-wrap: wrap; align-items: center; padding: 8px 10px; }
-    .dash-side-sep { display: none; }
-    .dash-side-footer { margin-top: 0; padding-top: 0; border-top: none; margin-left: auto; }
-    .dash-nav-btn { width: auto; height: 30px; font-size: 12px; }
+
+
+  /* --- App shell: persistent Overleaf-style left column (hidden inside editor) --- */
+  #app-view { flex-direction: row; }
+  #app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; }
+  #app-view.in-editor #dash-side { display: none; }
+  .topbar { display: none !important; }
+  .dash-brand { display: flex; align-items: center; padding: 4px 8px 12px; color: var(--text-1); }
+  .dash-badge {
+    margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px;
+    background: var(--ol-green); color: #fff; font-size: 10.5px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
   }
+  .dash-nav-btn.active .dash-badge { background: #fff; color: var(--ol-green); }
+  .dash-side-footer { flex-direction: column; align-items: stretch; gap: 8px; }
+  .dash-side .lang-sel { width: 100%; height: 30px; }
+  .dash-account { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border-1); }
+  .dash-account .avatar { width: 26px; height: 26px; border-radius: 99px; flex-shrink: 0; }
+  .dash-account-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; font-size: 12px; font-weight: 600; color: var(--text-1); }
+  .dash-account-meta #user-login { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dash-account-meta .pill { align-self: flex-start; }
+  .dash-logout-btn {
+    width: 30px; height: 30px; flex-shrink: 0; border-radius: var(--rad-md); border: 1px solid transparent;
+    background: transparent; color: var(--text-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    transition: transform var(--tr-fast), background var(--tr-fast), color var(--tr-fast);
+  }
+  .dash-logout-btn svg { width: 16px; height: 16px; }
+  .dash-logout-btn:hover { background: var(--danger-bg); color: var(--danger); }
+  .dash-logout-btn:active { transform: scale(0.94); }
+  @media (max-width: 780px) {
+    #app-view { flex-direction: column; }
+    #dash-side { width: 100%; max-height: 52vh; border-right: none; border-bottom: 1px solid var(--border-1); }
+  }
+  .proj-filter-bar { display: none !important; }
 
   /* --- Overleaf-style Suggestion (Reviewing / Track Changes) --- */
   .suggest-toggle-btn {
@@ -1474,18 +1500,56 @@
       <button class="tab" data-tab="admin" id="tab-btn-admin" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Modération</button>
     </div>
     <div class="spacer"></div>
-    <div style="display:flex;align-items:center;gap:8px;">
-      <img class="avatar" id="user-avatar" src="" alt="" style="display:none;" />
-      <span id="user-login" class="notranslate" translate="no" style="font-weight:600;font-size:12.5px;"></span>
-      <span class="pill" id="user-role-pill"></span>
+  </div>
+  <aside class="dash-side" id="dash-side" aria-label="Navigation">
+    <div class="dash-brand notranslate" translate="no" title="LaTeXNC">
+      <svg width="40" height="26" viewBox="0 0 36.75 23.86" fill="none" aria-hidden="true"><path d="M18.57 14.6L17.77 14.6L17.62 15.85L17.41 17.11L17.06 18.33L16.53 19.46L15.75 20.43L14.67 21.19L13.21 21.69L12.33 21.82L11.34 21.86L8.71 21.86L8.21 21.85L7.83 21.81L7.36 21.62L7.18 21.23L7.14 20.58L7.14 3.53L7.19 2.83L7.3 2.56L7.52 2.35L7.89 2.19L8.43 2.08L9.18 2.01L10.18 1.99L11.24 1.99L11.24 1L10.73 1.03L10.1 1.06L8.61 1.08L7.1 1.09L6.42 1.1L5.86 1.1L4.74 1.09L3.38 1.08L2.06 1.06L1.48 1.03L1 1L1 1.99L1.77 1.99L2.58 2.01L3.2 2.07L3.65 2.16L3.96 2.31L4.25 2.78L4.3 3.5L4.3 20.36L4.25 21.08L3.96 21.54L3.65 21.69L3.2 21.79L2.58 21.85L1.77 21.86L1 21.86L1 22.86L17.67 22.86L18.57 14.6ZM25.4 2.71L25.4 2L22.7 2.07L20.01 2L20.01 2.71L20.79 2.76L21.38 2.89L21.8 3.09L22.09 3.33L22.35 3.89L22.38 4.42L22.38 14.26L14.25 2.3L14 2.05L13.84 2.01L13.58 2L9.66 2L9.66 2.71L10.33 2.71L10.91 2.73L11.48 2.76L11.79 2.81L11.96 2.89L12.03 3.03L12.04 3.29L12.04 15.32L12 15.85L11.74 16.4L11.46 16.65L11.04 16.84L10.45 16.97L9.66 17.02L9.66 17.74L12.36 17.67L15.06 17.74L15.06 17.02L14.27 16.97L13.68 16.84L13.26 16.65L12.98 16.4L12.72 15.85L12.68 15.32L12.68 3.34L12.81 3.47L12.91 3.61L22.31 17.44L22.53 17.69L22.7 17.74L22.89 17.7L22.99 17.6L23.03 17.14L23.03 4.42L23.06 3.89L23.32 3.33L23.61 3.09L24.03 2.89L24.62 2.76L25.4 2.71Z" fill="currentColor"/><path d="M35.75 14.93L35.71 14.65L35.45 14.54L35.22 14.63L35.17 14.9L35 16.07L34.64 17.1L34.12 17.99L33.46 18.73L32.7 19.32L31.85 19.74L30.94 20L30.01 20.09L29.35 20.04L28.49 19.86L27.52 19.48L26.52 18.84L25.59 17.88L24.81 16.53L24.51 15.69L24.28 14.74L24.14 13.66L24.09 12.44L24.14 11.22L24.28 10.13L24.51 9.17L24.81 8.33L25.58 6.98L26.51 6.02L27.5 5.38L28.47 5L29.33 4.81L29.99 4.77L30.9 4.86L31.77 5.15L32.56 5.61L33.27 6.24L33.88 7.02L34.38 7.96L34.76 9.03L35.01 10.23L35.09 10.54L35.19 10.6L35.38 10.62L35.59 10.6L35.7 10.52L35.74 10.36L35.75 10.07L35.75 4.61L35.71 4.18L35.49 4.05L35.34 4.09L35.12 4.33L33.97 6.03L33.26 5.37L32.36 4.73L31.21 4.25L29.73 4.05L28.15 4.22L26.66 4.7L25.3 5.46L24.11 6.47L23.12 7.7L22.36 9.13L21.88 10.71L21.71 12.42L21.88 14.15L22.36 15.74L23.12 17.17L24.12 18.4L25.31 19.41L26.67 20.16L28.16 20.64L29.73 20.8L31.07 20.66L32.26 20.26L33.29 19.65L34.15 18.87L34.83 17.96L35.33 16.97L35.64 15.95L35.75 14.93Z" fill="var(--ol-green)"/></svg>
+    </div>
+    <button class="dash-nav-btn active" type="button" data-dash-view="projects" data-dash-filter="all">
+      <svg class="ui-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+      <span data-i18n="dashAll">Tous les projets</span>
+    </button>
+    <button class="dash-nav-btn" type="button" data-dash-view="projects" data-dash-filter="yours">
+      <svg class="ui-ico" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <span data-i18n="dashMine">Vos projets</span>
+    </button>
+    <button class="dash-nav-btn" type="button" data-dash-view="projects" data-dash-filter="shared_with_you">
+      <svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span data-i18n="dashShared">Partagés avec vous</span>
+    </button>
+    <div class="dash-side-sep"></div>
+    <button class="dash-nav-btn" type="button" data-dash-view="requests" id="dash-go-requests">
+      <svg class="ui-ico" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+      <span data-i18n="dashInvites">Invitations</span>
+      <span class="dash-badge" id="dash-req-badge" style="display:none;">0</span>
+    </button>
+    <button class="dash-nav-btn" type="button" data-dash-view="admin" id="dash-go-admin" style="display:none;">
+      <svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <span data-i18n="dashModeration">Modération</span>
+    </button>
+    <div class="dash-side-footer">
+      <button class="dash-theme-btn" type="button" id="btn-theme-toggle" title="Changer de thème (Clair / Sombre)">
+        <span id="dash-theme-ico" style="display:inline-flex;"></span>
+        <span id="dash-theme-lbl">Mode sombre</span>
+      </button>
       <select class="lang-sel notranslate" translate="no" id="lang-select" title="Langue d'affichage / Display language">
         <option value="fr">Français</option>
         <option value="en">English</option>
         <option value="gt">Autres langues (Google)…</option>
       </select>
-      <button class="btn btn-ghost" id="btn-logout" data-i18n="logout" title="Se déconnecter">Déconnexion</button>
+      <div class="dash-account">
+        <img class="avatar" id="user-avatar" src="" alt="" style="display:none;" />
+        <div class="dash-account-meta">
+          <span id="user-login" class="notranslate" translate="no"></span>
+          <span class="pill" id="user-role-pill"></span>
+        </div>
+        <button class="dash-logout-btn" id="btn-logout" data-i18n="logout" type="button" title="Se déconnecter" aria-label="Se déconnecter">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
     </div>
-  </div>
+  </aside>
+  <div id="app-main">
   <div class="gt-popover" id="gt-popover">
     <div style="display:flex;align-items:center;justify-content:space-between;">
       <strong style="font-size:13px;" data-i18n="gtTitle">Google Traduction (toutes langues)</strong>
@@ -1497,31 +1561,6 @@
 
   <!-- PANEL: PROJECTS (OVERLEAF-STYLE SIDEBAR + MAIN TABLE) -->
   <div class="panel active" id="panel-projects">
-    <aside class="dash-side" aria-label="Navigation des projets">
-      <button class="dash-nav-btn active" type="button" data-dash-filter="all">
-        <svg class="ui-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-        <span data-i18n="dashAll">Tous les projets</span>
-      </button>
-      <button class="dash-nav-btn" type="button" data-dash-filter="mine">
-        <svg class="ui-ico" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-        <span data-i18n="dashMine">Vos projets</span>
-      </button>
-      <button class="dash-nav-btn" type="button" data-dash-filter="shared">
-        <svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        <span data-i18n="dashShared">Partagés avec vous</span>
-      </button>
-      <div class="dash-side-sep"></div>
-      <button class="dash-nav-btn" type="button" id="dash-go-requests">
-        <svg class="ui-ico" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-        <span data-i18n="dashInvites">Invitations</span>
-      </button>
-      <div class="dash-side-footer">
-        <button class="dash-theme-btn" type="button" id="btn-theme-toggle" title="Changer de thème (Clair / Sombre)">
-          <span id="dash-theme-ico" style="display:inline-flex;"></span>
-          <span id="dash-theme-lbl">Mode clair</span>
-        </button>
-      </div>
-    </aside>
     <div class="dash-main">
       <div class="scroll-pad">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
@@ -1892,7 +1931,7 @@
       </div>
       <div id="requests-list" style="display:flex;flex-direction:column;gap:10px;"></div>
 
-      <div class="card" style="margin-top:8px;">
+      <div class="card" style="margin-top:8px;display:none !important;" hidden aria-hidden="true">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
           <div>
             <h3 style="margin:0;font-size:15px;display:inline-flex;align-items:center;gap:7px;"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Inviter des membres sur vos projets</h3>
@@ -1933,6 +1972,7 @@
       </div>
       <div id="admin-users-list" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
+  </div>
   </div>
 </div>
 

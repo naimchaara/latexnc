@@ -325,6 +325,7 @@
     $('user-role-pill').textContent = state.isSiteAdmin ? 'Admin' : 'Membre';
     $('tab-btn-requests').style.display = 'inline-flex';
     if ($('tab-btn-admin')) $('tab-btn-admin').style.display = state.isSiteAdmin ? 'inline-flex' : 'none';
+    if ($('dash-go-admin')) $('dash-go-admin').style.display = state.isSiteAdmin ? 'flex' : 'none';
     $('btn-new-shared-proj').style.display = 'inline-flex';
     ensureSelfRegistered().catch(() => {});
     loadRepos().then(() => loadRequests().catch(() => {}));
@@ -392,6 +393,9 @@
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
     document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${name}`));
     if ($('app-view')) $('app-view').classList.toggle('in-editor', name === 'editor');
+    if (name === 'requests' || name === 'admin') {
+      document.querySelectorAll('.dash-nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.dashView === name));
+    }
     if (name === 'projects') loadRepos();
     if (name === 'requests') { loadDirectoryAndBans().then(() => { renderDirectoryGrid(); loadRequests(); }); }
     if (name === 'admin' && state.isSiteAdmin) { loadDirectoryAndBans().then(renderAdminUsers); }
@@ -681,21 +685,6 @@
     const cntYours = baseList.filter((r) => r.isOwner).length;
     const cntWithYou = baseList.filter((r) => !r.isOwner).length;
 
-    const fbar = document.createElement('div');
-    fbar.className = 'proj-filter-bar';
-    const filters = [
-      { id: 'all', ico: '', label: 'Tous', cnt: cntAll },
-      { id: 'yours', ico: '<svg class="ui-ico" style="width:12px;height:12px;" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>', label: 'Vos projets', cnt: cntYours },
-      { id: 'shared_with_you', ico: '<svg class="ui-ico" style="width:12px;height:12px;" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>', label: 'Partagés avec vous', cnt: cntWithYou },
-    ];
-    for (const f of filters) {
-      const b = document.createElement('button');
-      b.className = 'proj-fpill' + (projFilterMode === f.id ? ' active' : '');
-      b.innerHTML = `${f.ico}<span>${f.label}</span><span class="cnt">${f.cnt}</span>`;
-      b.onclick = () => { projFilterMode = f.id; renderProjectsList(); };
-      fbar.appendChild(b);
-    }
-    box.appendChild(fbar);
 
     const filtered = baseList.filter((r) => {
       if (projFilterMode === 'yours') return r.isOwner;
@@ -1871,6 +1860,11 @@ jobs:
     if (badge) {
       badge.style.display = invs.length ? 'inline-flex' : 'none';
       badge.textContent = String(invs.length);
+    }
+    const dashBadge = $('dash-req-badge');
+    if (dashBadge) {
+      dashBadge.style.display = invs.length ? 'inline-flex' : 'none';
+      dashBadge.textContent = String(invs.length);
     }
 
     const card = $('pending-invitations-card');
@@ -6196,6 +6190,7 @@ jobs:
       document.documentElement.dataset.theme = prefersDark ? 'dark' : 'light';
     }
     const isDark = document.documentElement.dataset.theme === 'dark';
+    if (typeof applyEditorTheme === 'function') applyEditorTheme(isDark ? 'dark' : 'light');
     const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
     if ($('dash-theme-ico')) $('dash-theme-ico').innerHTML = isDark ? SUN_SVG : MOON_SVG;
     if ($('dash-theme-lbl')) {
@@ -6210,33 +6205,30 @@ jobs:
   applyWebTheme((() => { try { return localStorage.getItem('latexnc_web_theme') || 'light'; } catch (_) { return 'light'; } })());
   if ($('btn-theme-toggle')) $('btn-theme-toggle').onclick = toggleWebTheme;
 
-  // Overleaf-style Dashboard sidebar navigation
-  document.querySelectorAll('.dash-nav-btn[data-dash-filter]').forEach((btn) => {
+  // Overleaf-style Dashboard sidebar navigation (filters + Invitations + Moderation)
+  document.querySelectorAll('.dash-nav-btn[data-dash-view]').forEach((btn) => {
     btn.onclick = () => {
-      document.querySelectorAll('.dash-nav-btn[data-dash-filter]').forEach((b) => b.classList.remove('active'));
+      const view = btn.dataset.dashView || 'projects';
+      if (view === 'admin' && !state.isSiteAdmin) return;
+      document.querySelectorAll('.dash-nav-btn[data-dash-view]').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
-      const filter = btn.dataset.dashFilter || 'all';
-      const titleEl = document.querySelector('#panel-projects h2');
-      const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
-      if (titleEl) {
-        if (filter === 'mine') titleEl.textContent = isEn ? 'Your projects' : 'Vos projets';
-        else if (filter === 'shared') titleEl.textContent = isEn ? 'Shared with you' : 'Partagés avec vous';
-        else titleEl.textContent = isEn ? 'All projects' : 'Tous les projets';
+      if (view === 'projects') {
+        const filter = btn.dataset.dashFilter || 'all';
+        projFilterMode = filter;
+        const titleEl = document.querySelector('#panel-projects h2');
+        const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+        if (titleEl) {
+          if (filter === 'yours') titleEl.textContent = isEn ? 'Your projects' : 'Vos projets';
+          else if (filter === 'shared_with_you') titleEl.textContent = isEn ? 'Shared with you' : 'Partagés avec vous';
+          else titleEl.textContent = isEn ? 'All projects' : 'Tous les projets';
+        }
+        switchTab('projects');
+        renderProjectsList();
+      } else {
+        switchTab(view);
       }
-      document.querySelectorAll('#projects-list .proj-row, #projects-list [data-proj-owner]').forEach((row) => {
-        const isShared = row.dataset.isShared === '1';
-        if (filter === 'all') row.style.display = '';
-        else if (filter === 'mine') row.style.display = isShared ? 'none' : '';
-        else if (filter === 'shared') row.style.display = isShared ? '' : 'none';
-      });
     };
   });
-  if ($('dash-go-requests')) {
-    $('dash-go-requests').onclick = () => {
-      const tab = $('tab-btn-requests');
-      if (tab) tab.click();
-    };
-  }
 
   // Overleaf-style Suggestion (Reviewing / Track Changes) mode
   (() => {
