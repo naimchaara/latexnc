@@ -6184,28 +6184,17 @@ jobs:
     };
   }
 
-  // Theme switcher (Overleaf 2025 Dark / Light + system preference)
-  function applyWebTheme(t) {
-    if (t === 'light' || t === 'dark') {
-      document.documentElement.dataset.theme = t;
-      localStorage.setItem('latexnc_web_theme', t);
-    } else {
-      delete document.documentElement.dataset.theme;
-      localStorage.removeItem('latexnc_web_theme');
-    }
-    const isLight = t === 'light' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
-    const label = isLight ? '🌙 Sombre' : '☀ Clair';
-    if ($('btn-land-theme')) $('btn-land-theme').textContent = label;
-    if ($('btn-theme-toggle')) $('btn-theme-toggle').textContent = isLight ? '🌙' : '☀';
+  // Global theme: light by default; follows OS night mode automatically (prefers-color-scheme: dark)
+  function syncSystemWebTheme() {
+    try { localStorage.removeItem('latexnc_web_theme'); } catch (_) {}
+    const prefersDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = prefersDark ? 'dark' : 'light';
   }
-  function toggleWebTheme() {
-    const cur = document.documentElement.dataset.theme;
-    const isLight = cur === 'light' || (!cur && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
-    applyWebTheme(isLight ? 'dark' : 'light');
+  syncSystemWebTheme();
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', syncSystemWebTheme);
   }
-  applyWebTheme(localStorage.getItem('latexnc_web_theme') || '');
-  if ($('btn-land-theme')) $('btn-land-theme').onclick = toggleWebTheme;
-  if ($('btn-theme-toggle')) $('btn-theme-toggle').onclick = toggleWebTheme;
 
   // --- Overleaf Math Preview (Self-Hosted MathJax 3 SVG, Hover + Cursor, Custom Macros) ---
   (() => {

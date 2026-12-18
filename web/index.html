@@ -1268,6 +1268,49 @@
   }
   .toast.show { opacity: 1; transform: translateY(0); }
 
+  /* --- Emil Kowalski Design Engineering Polish (tactile press, origin-aware entrances, reduced motion) --- */
+  .btn:active:not(:disabled),
+  .tab:active:not(:disabled),
+  .fmt-btn:active:not(:disabled),
+  .btn-hist-icon:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .btn, .tab, .fmt-btn, .btn-hist-icon {
+    transition: transform var(--tr-fast), background var(--tr-fast), border-color var(--tr-fast), color var(--tr-fast), box-shadow var(--tr-fast);
+  }
+  .ctx-menu.open,
+  .compile-opts-menu.open,
+  .ed-more-menu.open,
+  .gt-popover.open {
+    animation: emilPopIn var(--tr-normal) both;
+    transform-origin: top right;
+  }
+  .modal-bg.open > .modal {
+    animation: emilModalIn var(--tr-normal) both;
+  }
+  .math-preview-tip.open,
+  .img-hover-tip.open {
+    animation: emilPopIn var(--tr-fast) both;
+    transform-origin: bottom center;
+  }
+  @keyframes emilPopIn {
+    from { opacity: 0; transform: scale(0.96) translateY(-3px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  @keyframes emilModalIn {
+    from { opacity: 0; transform: scale(0.97) translateY(6px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn, .tab, .fmt-btn, .btn-hist-icon, .toast,
+    .ctx-menu.open, .compile-opts-menu.open, .ed-more-menu.open,
+    .gt-popover.open, .modal-bg.open > .modal,
+    .math-preview-tip.open, .img-hover-tip.open {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+
   @media (max-width: 860px) {
     .studio { flex-direction: column; overflow-y: auto; }
     .sidebar { width: 100%; max-height: 200px; border-right: none; border-bottom: 1px solid var(--border-1); }
@@ -1279,9 +1322,6 @@
 
 <!-- 1. LANDING & LOGIN (OPEN GITHUB SIGN-IN, PRIVATE PERSONAL WORKSPACE) -->
 <div id="landing-view">
-  <div class="land-theme-wrap">
-    <button class="btn" id="btn-land-theme" title="Changer de thème (Clair / Sombre)">☀ Thème</button>
-  </div>
   <div class="landing-card">
     <div style="display:flex;align-items:center;gap:14px;">
       <span class="brand-mark notranslate" translate="no" aria-label="LaTeXNC">
@@ -1350,7 +1390,6 @@
         <option value="en">English</option>
         <option value="gt">Autres langues (Google)…</option>
       </select>
-      <button class="btn btn-ghost" id="btn-theme-toggle" title="Changer de thème (Clair / Sombre)">☀</button>
       <button class="btn btn-ghost" id="btn-logout" data-i18n="logout" title="Se déconnecter">Déconnexion</button>
     </div>
   </div>
