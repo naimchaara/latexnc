@@ -6184,17 +6184,187 @@ jobs:
     };
   }
 
-  // Global theme: light by default; follows OS night mode automatically (prefers-color-scheme: dark)
-  function syncSystemWebTheme() {
-    try { localStorage.removeItem('latexnc_web_theme'); } catch (_) {}
-    const prefersDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.dataset.theme = prefersDark ? 'dark' : 'light';
+  // Global theme switcher: light by default with blue touch, deep-black dark mode with blue touch, Overleaf-style bottom-left button
+  const SUN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+  const MOON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+  function applyWebTheme(t) {
+    if (t === 'light' || t === 'dark') {
+      document.documentElement.dataset.theme = t;
+      try { localStorage.setItem('latexnc_web_theme', t); } catch (_) {}
+    } else {
+      const prefersDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = prefersDark ? 'dark' : 'light';
+    }
+    const isDark = document.documentElement.dataset.theme === 'dark';
+    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+    if ($('dash-theme-ico')) $('dash-theme-ico').innerHTML = isDark ? SUN_SVG : MOON_SVG;
+    if ($('dash-theme-lbl')) {
+      $('dash-theme-lbl').textContent = isDark
+        ? (isEn ? 'Light mode' : 'Mode clair')
+        : (isEn ? 'Dark mode' : 'Mode sombre');
+    }
   }
-  syncSystemWebTheme();
-  if (window.matchMedia) {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    if (mq.addEventListener) mq.addEventListener('change', syncSystemWebTheme);
+  function toggleWebTheme() {
+    applyWebTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   }
+  applyWebTheme((() => { try { return localStorage.getItem('latexnc_web_theme') || 'light'; } catch (_) { return 'light'; } })());
+  if ($('btn-theme-toggle')) $('btn-theme-toggle').onclick = toggleWebTheme;
+
+  // Overleaf-style Dashboard sidebar navigation
+  document.querySelectorAll('.dash-nav-btn[data-dash-filter]').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('.dash-nav-btn[data-dash-filter]').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      const filter = btn.dataset.dashFilter || 'all';
+      const titleEl = document.querySelector('#panel-projects h2');
+      const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+      if (titleEl) {
+        if (filter === 'mine') titleEl.textContent = isEn ? 'Your projects' : 'Vos projets';
+        else if (filter === 'shared') titleEl.textContent = isEn ? 'Shared with you' : 'Partagés avec vous';
+        else titleEl.textContent = isEn ? 'All projects' : 'Tous les projets';
+      }
+      document.querySelectorAll('#projects-list .proj-row, #projects-list [data-proj-owner]').forEach((row) => {
+        const isShared = row.dataset.isShared === '1';
+        if (filter === 'all') row.style.display = '';
+        else if (filter === 'mine') row.style.display = isShared ? 'none' : '';
+        else if (filter === 'shared') row.style.display = isShared ? '' : 'none';
+      });
+    };
+  });
+  if ($('dash-go-requests')) {
+    $('dash-go-requests').onclick = () => {
+      const tab = $('tab-btn-requests');
+      if (tab) tab.click();
+    };
+  }
+
+  // Overleaf-style Suggestion (Reviewing / Track Changes) mode
+  (() => {
+    const modeBtn = $('btn-suggest-mode');
+    const modeLbl = $('suggest-mode-lbl');
+    const badge = $('suggest-count-badge');
+    const drawer = $('suggest-drawer');
+    const ed = $('code-editor');
+    if (!modeBtn || !drawer || !ed) return;
+    let suggestOn = false;
+    let lastSnapshot = ed.value;
+    let suggestTimer = null;
+    const suggestions = [];
+
+    function renderSuggestions() {
+      const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+      if (modeLbl) modeLbl.textContent = suggestOn ? (isEn ? 'Suggesting' : 'Suggestion') : (isEn ? 'Editing' : 'Édition');
+      modeBtn.classList.toggle('on', suggestOn);
+      if (badge) {
+        badge.style.display = suggestions.length ? 'inline-block' : 'none';
+        badge.textContent = String(suggestions.length);
+      }
+      drawer.classList.toggle('open', suggestOn || suggestions.length > 0);
+      drawer.innerHTML = '';
+      if (!suggestions.length) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'font-size:11.5px;color:var(--text-3);padding:2px 4px;';
+        empty.textContent = isEn
+          ? 'Suggestion mode active — edits you make will appear here to accept or reject.'
+          : 'Mode suggestion actif — vos modifications apparaîtront ici pour être acceptées ou refusées.';
+        drawer.appendChild(empty);
+        return;
+      }
+      for (const s of suggestions) {
+        const item = document.createElement('div');
+        item.className = 'suggest-item';
+        const meta = document.createElement('div');
+        meta.className = 'suggest-item-meta';
+        const head = document.createElement('div');
+        head.className = 'suggest-item-head';
+        const who = document.createElement('strong');
+        who.textContent = s.author;
+        const when = document.createElement('span');
+        when.textContent = `· ${s.time} · ${s.file}`;
+        head.append(who, when);
+        const diff = document.createElement('div');
+        diff.className = 'suggest-diff';
+        if (s.removed) {
+          const del = document.createElement('span');
+          del.className = 'suggest-del';
+          del.textContent = s.removed;
+          diff.appendChild(del);
+          diff.appendChild(document.createTextNode(' '));
+        }
+        if (s.added) {
+          const add = document.createElement('span');
+          add.className = 'suggest-add';
+          add.textContent = s.added;
+          diff.appendChild(add);
+        }
+        meta.append(head, diff);
+        const acts = document.createElement('div');
+        acts.className = 'suggest-actions';
+        const okBtn = document.createElement('button');
+        okBtn.className = 'suggest-act-btn ok';
+        okBtn.type = 'button';
+        okBtn.title = isEn ? 'Accept suggestion' : 'Accepter la suggestion';
+        okBtn.textContent = '✓';
+        okBtn.onclick = () => {
+          const idx = suggestions.indexOf(s);
+          if (idx >= 0) suggestions.splice(idx, 1);
+          renderSuggestions();
+          toast(isEn ? '✓ Suggestion accepted' : '✓ Suggestion acceptée');
+        };
+        const noBtn = document.createElement('button');
+        noBtn.className = 'suggest-act-btn no';
+        noBtn.type = 'button';
+        noBtn.title = isEn ? 'Reject suggestion (restore previous text)' : 'Refuser la suggestion (restaurer le texte précédent)';
+        noBtn.textContent = '✕';
+        noBtn.onclick = () => {
+          if (state.activeFile === s.file && s.added && ed.value.includes(s.added)) {
+            ed.value = ed.value.replace(s.added, s.removed || '');
+            lastSnapshot = ed.value;
+            ed.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          const idx = suggestions.indexOf(s);
+          if (idx >= 0) suggestions.splice(idx, 1);
+          renderSuggestions();
+          toast(isEn ? 'Suggestion rejected' : 'Suggestion refusée');
+        };
+        acts.append(okBtn, noBtn);
+        item.append(meta, acts);
+        drawer.appendChild(item);
+      }
+    }
+
+    modeBtn.onclick = () => {
+      suggestOn = !suggestOn;
+      lastSnapshot = ed.value;
+      renderSuggestions();
+    };
+
+    ed.addEventListener('input', () => {
+      if (!suggestOn) { lastSnapshot = ed.value; return; }
+      clearTimeout(suggestTimer);
+      suggestTimer = setTimeout(() => {
+        const before = lastSnapshot;
+        const after = ed.value;
+        if (before === after) return;
+        let start = 0;
+        while (start < before.length && start < after.length && before[start] === after[start]) start++;
+        let endB = before.length;
+        let endA = after.length;
+        while (endB > start && endA > start && before[endB - 1] === after[endA - 1]) { endB--; endA--; }
+        const removed = before.slice(start, endB).slice(0, 120);
+        const added = after.slice(start, endA).slice(0, 120);
+        lastSnapshot = after;
+        if (!removed && !added) return;
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const author = ($('user-login') && $('user-login').textContent) || 'Vous';
+        suggestions.unshift({ author, time: `${hh}:${mm}`, file: state.activeFile || 'main.tex', removed, added });
+        if (suggestions.length > 30) suggestions.pop();
+        renderSuggestions();
+      }, 650);
+    });
+  })();
 
   // --- Overleaf Math Preview (Self-Hosted MathJax 3 SVG, Hover + Cursor, Custom Macros) ---
   (() => {

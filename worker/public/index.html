@@ -1311,6 +1311,99 @@
     }
   }
 
+  /* --- Overleaf-style Projects Dashboard Layout --- */
+  #panel-projects.active { display: flex; flex-direction: row; overflow: hidden; }
+  .dash-side {
+    width: 228px; flex-shrink: 0; display: flex; flex-direction: column;
+    background: var(--bg-sidebar); border-right: 1px solid var(--border-1);
+    padding: 12px 10px; gap: 4px; overflow-y: auto;
+  }
+  .dash-nav-btn {
+    display: flex; align-items: center; gap: 9px; width: 100%;
+    height: 34px; padding: 0 10px; border-radius: var(--rad-md);
+    border: 1px solid transparent; background: transparent; color: var(--text-2);
+    font-family: var(--font-ui); font-size: 13px; font-weight: 500;
+    cursor: pointer; text-align: left;
+    transition: transform var(--tr-fast), background var(--tr-fast), color var(--tr-fast);
+  }
+  .dash-nav-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); }
+  .dash-nav-btn:active { transform: scale(0.98); }
+  .dash-nav-btn.active {
+    background: var(--ol-green); color: #ffffff; font-weight: 600;
+    box-shadow: var(--shadow-sm);
+  }
+  .dash-nav-btn .ui-ico { width: 15px; height: 15px; flex-shrink: 0; opacity: 0.9; }
+  .dash-side-sep { height: 1px; background: var(--border-1); margin: 8px 4px; }
+  .dash-side-footer {
+    margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border-1);
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .dash-theme-btn {
+    display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 9px;
+    border-radius: var(--rad-md); border: 1px solid var(--border-1);
+    background: var(--bg-surface); color: var(--text-2); font-size: 12px; font-weight: 500;
+    cursor: pointer; flex: 1; justify-content: flex-start;
+    transition: transform var(--tr-fast), background var(--tr-fast), border-color var(--tr-fast), color var(--tr-fast);
+  }
+  .dash-theme-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); border-color: var(--border-2); }
+  .dash-theme-btn:active { transform: scale(0.97); }
+  .dash-theme-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+  .dash-main { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
+  @media (max-width: 780px) {
+    #panel-projects.active { flex-direction: column; overflow-y: auto; }
+    .dash-side { width: 100%; border-right: none; border-bottom: 1px solid var(--border-1); flex-direction: row; flex-wrap: wrap; align-items: center; padding: 8px 10px; }
+    .dash-side-sep { display: none; }
+    .dash-side-footer { margin-top: 0; padding-top: 0; border-top: none; margin-left: auto; }
+    .dash-nav-btn { width: auto; height: 30px; font-size: 12px; }
+  }
+
+  /* --- Overleaf-style Suggestion (Reviewing / Track Changes) --- */
+  .suggest-toggle-btn {
+    display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px;
+    border-radius: var(--rad-md); border: 1px solid var(--border-1);
+    background: transparent; color: var(--text-2); font-size: 11.5px; font-weight: 600;
+    cursor: pointer; white-space: nowrap;
+    transition: transform var(--tr-fast), background var(--tr-fast), border-color var(--tr-fast), color var(--tr-fast);
+  }
+  .suggest-toggle-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); }
+  .suggest-toggle-btn:active { transform: scale(0.97); }
+  .suggest-toggle-btn.on {
+    background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border);
+  }
+  .suggest-toggle-btn .dot {
+    width: 6px; height: 6px; border-radius: 99px; background: currentColor; opacity: 0.55;
+  }
+  .suggest-toggle-btn.on .dot { opacity: 1; background: var(--ol-green); }
+  .suggest-drawer {
+    display: none; flex-direction: column; gap: 6px; padding: 8px 10px;
+    background: var(--bg-surface); border-bottom: 1px solid var(--border-1);
+    max-height: 175px; overflow-y: auto;
+  }
+  .suggest-drawer.open { display: flex; animation: emilPopIn var(--tr-fast) both; transform-origin: top center; }
+  .suggest-item {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+    padding: 7px 9px; border-radius: var(--rad-md); border: 1px solid var(--border-1);
+    background: var(--bg-1); font-size: 12px;
+  }
+  .suggest-item-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+  .suggest-item-head { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 11px; }
+  .suggest-item-head strong { color: var(--text-1); }
+  .suggest-diff { font-family: var(--font-mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-word; line-height: 1.4; }
+  .suggest-del { background: rgba(239, 68, 68, 0.16); color: #f87171; text-decoration: line-through; padding: 0 3px; border-radius: 3px; }
+  html[data-theme="light"] .suggest-del { color: #b91c1c; }
+  .suggest-add { background: rgba(43, 125, 233, 0.18); color: #93c5fd; padding: 0 3px; border-radius: 3px; }
+  html[data-theme="light"] .suggest-add { color: #1d4ed8; }
+  .suggest-actions { display: inline-flex; gap: 4px; flex-shrink: 0; }
+  .suggest-act-btn {
+    width: 24px; height: 24px; border-radius: var(--rad-sm); border: 1px solid var(--border-1);
+    background: var(--bg-surface); color: var(--text-2); cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700;
+    transition: transform var(--tr-fast), background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
+  }
+  .suggest-act-btn:active { transform: scale(0.92); }
+  .suggest-act-btn.ok:hover { background: var(--ol-green); border-color: var(--ol-green); color: #fff; }
+  .suggest-act-btn.no:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+
   @media (max-width: 860px) {
     .studio { flex-direction: column; overflow-y: auto; }
     .sidebar { width: 100%; max-height: 200px; border-right: none; border-bottom: 1px solid var(--border-1); }
@@ -1402,31 +1495,60 @@
     <div id="google_translate_element"></div>
   </div>
 
-  <!-- PANEL: PROJECTS (3 SECTIONS: PRIVATE / OWNED SHARED / SHARED WITH ME) -->
+  <!-- PANEL: PROJECTS (OVERLEAF-STYLE SIDEBAR + MAIN TABLE) -->
   <div class="panel active" id="panel-projects">
-    <div class="scroll-pad">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-        <div>
-          <h2 style="margin:0;font-size:17px;">Mes projets</h2>
-          <div style="font-size:12px;color:var(--text-2);">Vos projets privés personnels, vos projets partagés dont vous êtes propriétaire, et les projets partagés avec vous.</div>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <input type="text" id="proj-search" placeholder="Rechercher un projet..." style="width:200px;height:30px;padding:0 10px;" />
-          <button class="btn btn-danger" id="btn-proj-bulk-del" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg> Supprimer (<span id="proj-sel-count">0</span>)</button>
-          <button class="btn btn-ol" id="btn-new-shared-proj">+ Nouveau projet</button>
-          <button class="btn" id="btn-refresh-projects">↻ Actualiser</button>
-        </div>
+    <aside class="dash-side" aria-label="Navigation des projets">
+      <button class="dash-nav-btn active" type="button" data-dash-filter="all">
+        <svg class="ui-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        <span data-i18n="dashAll">Tous les projets</span>
+      </button>
+      <button class="dash-nav-btn" type="button" data-dash-filter="mine">
+        <svg class="ui-ico" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span data-i18n="dashMine">Vos projets</span>
+      </button>
+      <button class="dash-nav-btn" type="button" data-dash-filter="shared">
+        <svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span data-i18n="dashShared">Partagés avec vous</span>
+      </button>
+      <div class="dash-side-sep"></div>
+      <button class="dash-nav-btn" type="button" id="dash-go-requests">
+        <svg class="ui-ico" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+        <span data-i18n="dashInvites">Invitations</span>
+      </button>
+      <div class="dash-side-footer">
+        <button class="dash-theme-btn" type="button" id="btn-theme-toggle" title="Changer de thème (Clair / Sombre)">
+          <span id="dash-theme-ico" style="display:inline-flex;"></span>
+          <span id="dash-theme-lbl">Mode clair</span>
+        </button>
       </div>
-      <div id="proj-bulk-bar" style="display:none;align-items:center;gap:8px;padding:4px 8px;font-size:12px;color:var(--text-2);">
-        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="proj-check-all" /> <span>Tout sélectionner (mes projets)</span></label>
-      </div>
-      <div class="card" id="pending-invitations-card" style="display:none;border-color:var(--ol-green);background:var(--ol-green-soft);">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <strong style="font-size:13.5px;color:var(--text-1);" id="pending-inv-title">Invitations de collaboration en attente</strong>
+    </aside>
+    <div class="dash-main">
+      <div class="scroll-pad">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div>
+            <h2 style="margin:0;font-size:20px;letter-spacing:-0.01em;">Tous les projets</h2>
+            <div style="font-size:12px;color:var(--text-2);margin-top:2px;">Vos projets privés personnels, vos projets partagés et vos collaborations.</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button class="btn btn-danger" id="btn-proj-bulk-del" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg> Supprimer (<span id="proj-sel-count">0</span>)</button>
+            <button class="btn btn-ol" id="btn-new-shared-proj">+ Nouveau projet</button>
+            <button class="btn" id="btn-refresh-projects">↻ Actualiser</button>
+          </div>
         </div>
-        <div id="pending-invitations-list" style="display:flex;flex-direction:column;gap:8px;margin-top:4px;"></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="text" id="proj-search" placeholder="Rechercher dans tous les projets..." style="flex:1;max-width:460px;height:34px;padding:0 12px;" />
+        </div>
+        <div id="proj-bulk-bar" style="display:none;align-items:center;gap:8px;padding:4px 8px;font-size:12px;color:var(--text-2);">
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="proj-check-all" /> <span>Tout sélectionner (mes projets)</span></label>
+        </div>
+        <div class="card" id="pending-invitations-card" style="display:none;border-color:var(--ol-green);background:var(--ol-green-soft);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <strong style="font-size:13.5px;color:var(--text-1);" id="pending-inv-title">Invitations de collaboration en attente</strong>
+          </div>
+          <div id="pending-invitations-list" style="display:flex;flex-direction:column;gap:8px;margin-top:4px;"></div>
+        </div>
+        <div id="projects-list" style="display:flex;flex-direction:column;gap:8px;"></div>
       </div>
-      <div id="projects-list" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </div>
 
@@ -1619,10 +1741,16 @@
             <button class="fmt-btn notranslate" translate="no" id="wfmt-cmt" title="Commenter / décommenter (Ctrl+/)">%</button>
           </div>
           <div class="spacer"></div>
+          <button class="suggest-toggle-btn" id="btn-suggest-mode" type="button" title="Mode suggestion (Track changes) : vos modifications sont enregistrées comme propositions à accepter ou refuser">
+            <span class="dot"></span>
+            <span id="suggest-mode-lbl">Édition</span>
+            <span id="suggest-count-badge" style="display:none;background:var(--ol-green);color:#fff;border-radius:99px;padding:0 5px;font-size:10px;line-height:16px;">0</span>
+          </button>
           <button class="fmt-btn" id="btn-ed-settings" title="Paramètres de l'éditeur (Couleurs du code, Zoom, Aperçu math)">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
         </div>
+        <div class="suggest-drawer" id="suggest-drawer" aria-live="polite"></div>
         <div class="ed-settings-pop" id="ed-settings-pop">
           <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:6px;border-bottom:1px solid var(--border-1);">
             <strong style="font-size:12.5px;display:inline-flex;align-items:center;gap:6px;"><svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Paramètres de l’éditeur</strong>

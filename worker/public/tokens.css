@@ -123,30 +123,30 @@
   --tr-slow: 260ms var(--ease-out-strong);
 
   /* ==========================================================================
-   * DEFAULT DARK THEME (Overleaf 2025 Dark Slate-Navy)
+   * DEFAULT DARK THEME (Deep Black + Blue Touch + Crisp White Text)
    * ========================================================================== */
-  --bg-1: var(--n-900);
-  --bg-2: var(--n-925);
-  --bg-3: var(--n-800);
-  --bg-topbar: var(--n-900);
-  --bg-rail: var(--n-925);
-  --bg-sidebar: var(--n-925);
-  --bg-toolbar: var(--n-900);
-  --bg-pdf-toolbar: var(--n-800);
-  --bg-surface: var(--n-875);
-  --bg-surface-hover: var(--n-800);
-  --bg-input: var(--n-950);
-  --bg-search: var(--n-850);
-  --bg-backdrop: rgba(10, 14, 20, 0.62);
+  --bg-1: #07090d;
+  --bg-2: #0b0f16;
+  --bg-3: #141c28;
+  --bg-topbar: #070a0f;
+  --bg-rail: #090c12;
+  --bg-sidebar: #090d14;
+  --bg-toolbar: #080b10;
+  --bg-pdf-toolbar: #0d131d;
+  --bg-surface: #0e131b;
+  --bg-surface-hover: #161f2d;
+  --bg-input: #05070a;
+  --bg-search: #111824;
+  --bg-backdrop: rgba(2, 4, 8, 0.72);
 
-  --text-1: #e6eaed;
-  --text-2: #b4bdc9;
-  --text-3: #828890;
+  --text-1: #ffffff;
+  --text-2: #cbd5e1;
+  --text-3: #8896ab;
   --text-on-brand: #ffffff;
 
-  --border-1: var(--n-850);
-  --border-2: var(--n-750);
-  --divider-bg: #485362;
+  --border-1: rgba(43, 125, 233, 0.16);
+  --border-2: rgba(43, 125, 233, 0.30);
+  --divider-bg: rgba(148, 163, 184, 0.22);
   --divider-hover: var(--brand-green);
 
   --accent: #61afef;
@@ -239,28 +239,28 @@
  * LIGHT THEME (Overleaf 2025 Light Cool Blue-Gray)
  * ============================================================================ */
 html[data-theme="light"] {
-  --bg-1: var(--n-white);
-  --bg-2: var(--n-50);
-  --bg-3: var(--n-150);
-  --bg-topbar: var(--n-50);
-  --bg-rail: var(--n-50);
-  --bg-sidebar: var(--n-white);
-  --bg-toolbar: var(--n-50);
-  --bg-pdf-toolbar: var(--n-50);
-  --bg-surface: var(--n-white);
-  --bg-surface-hover: var(--n-100);
-  --bg-input: var(--n-white);
-  --bg-search: var(--n-150);
-  --bg-backdrop: rgba(27, 34, 44, 0.45);
+  --bg-1: #f8fbff;
+  --bg-2: #eef4fc;
+  --bg-3: #e1ebf8;
+  --bg-topbar: #edf3fc;
+  --bg-rail: #eaf1fb;
+  --bg-sidebar: #f2f6fd;
+  --bg-toolbar: #f1f6fd;
+  --bg-pdf-toolbar: #edf3fc;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #e8f0fc;
+  --bg-input: #ffffff;
+  --bg-search: #e6eef9;
+  --bg-backdrop: rgba(15, 23, 42, 0.42);
 
-  --text-1: var(--n-900);
-  --text-2: var(--n-700);
-  --text-3: var(--n-600);
+  --text-1: #0f172a;
+  --text-2: #334155;
+  --text-3: #64748b;
   --text-on-brand: #ffffff;
 
-  --border-1: var(--n-200);
-  --border-2: var(--n-300);
-  --divider-bg: var(--n-200);
+  --border-1: #d7e3f4;
+  --border-2: #b8cde8;
+  --divider-bg: #c8d8ee;
   --divider-hover: var(--brand-green);
 
   --accent: #1d5fb8;
@@ -445,28 +445,28 @@ html[data-theme="light"] {
  * INDEPENDENT CODE EDITOR THEMES (Selectable in Settings -> Editor Theme)
  * ============================================================================ */
 .ed-theme-dark {
-  --ed-bg: #1b222c;
-  --ed-gutter: #1a222d;
-  --ed-gutter-border: #26303c;
-  --ed-gutter-text: #6e757f;
-  --ed-gutter-active: #e6eaed;
-  --ed-text: #e6eaed;
-  --ed-active-line: #2c3645;
-  --ed-selection: rgba(97, 175, 239, 0.32);
-  --ed-synctex-jump: rgba(24, 88, 54, 0.55);
-  --math-tip-bg: #232c3b;
-  --math-tip-border: #3a4455;
-  --math-tip-text: #e6eaed;
-  --math-tip-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --ed-bg: #000000;
+  --ed-gutter: #050505;
+  --ed-gutter-border: #17202e;
+  --ed-gutter-text: #5b687a;
+  --ed-gutter-active: #ffffff;
+  --ed-text: #f3f6fb;
+  --ed-active-line: #111824;
+  --ed-selection: rgba(43, 125, 233, 0.36);
+  --ed-synctex-jump: rgba(43, 125, 233, 0.28);
+  --math-tip-bg: #0d131c;
+  --math-tip-border: rgba(43, 125, 233, 0.35);
+  --math-tip-text: #f8fafc;
+  --math-tip-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), 0 14px 34px rgba(0, 0, 0, 0.65);
   --math-tip-err: #f87171;
-  --syn-cmd: #7cc4fa;
-  --syn-env: #c678dd;
-  --syn-env-name: #e5c07b;
+  --syn-cmd: #67b7ff;
+  --syn-env: #d28cff;
+  --syn-env-name: #f2c97d;
   --syn-heading: #ffffff;
-  --syn-math: #7fcca1;
-  --syn-comment: #7f8c9b;
-  --syn-brace: #afb5c0;
-  --syn-opt: #d19a66;
+  --syn-math: #6ee7b7;
+  --syn-comment: #6e7b8f;
+  --syn-brace: #cbd5e1;
+  --syn-opt: #f6b26b;
   --syn-label: #c084fc;
   --syn-url: #61afef;
   --syn-verb: #f8a5a5;
