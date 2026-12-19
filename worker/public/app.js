@@ -9137,7 +9137,24 @@ jobs:
     'Recompilation auto désactivée sur les projets partagés':'Auto-compile is disabled on shared projects',
     'Désactivée sur les projets partagés':'Disabled on shared projects',
     'Aucun compilateur disponible pour le moment (vérifiez Render ou réessayez dans quelques secondes).':'No compiler available right now (check Render or try again in a few seconds).',
-    '⚠ Compilateur indisponible':'⚠ Compiler unavailable'
+    '⚠ Compilateur indisponible':'⚠ Compiler unavailable',
+    'Télécharger les sources (.zip)':'Download source (.zip)',
+    'Rechercher dans le PDF':'Search in PDF',
+    'Aperçu math (Math preview)':'Math preview',
+    'Cliquez sur':'Click','(cliquez sur':'(click',
+    'Souligné':'Underline','Citation parenthèses':'Parenthetical citation','Citation':'Citation',
+    'Référence croisée':'Cross-reference','Référence équation':'Equation reference',
+    'Étiquette':'Label','Légende':'Caption','Racine carrée':'Square root','Intégrale':'Integral',
+    'Dérivée partielle ∂':'Partial derivative ∂','Équation numérotée':'Numbered equation',
+    'Équations alignées':'Aligned equations','Liste à puces':'Bulleted list','Liste numérotée':'Numbered list',
+    'Système / cas':'Cases / system','Élément de liste':'List item','Valeur + unité (siunitx)':'Value + unit (siunitx)',
+    'Bloc figure':'Figure block','Bloc tableau':'Table block','Paquet LaTeX':'LaTeX package',
+    'Gras':'Bold','Italique':'Italic','Somme':'Sum','Saut de page':'Page break',
+    'Dossier de destination (vide = racine) :':'Destination folder (empty = root):',
+    'Nom du nouveau dossier (ex: images, figures, chapitres) :':'New folder name (e.g. images, figures, chapters):',
+    'Chemin du nouveau fichier (ex: chapitres/intro.tex) :':'New file path (e.g. chapters/intro.tex):',
+    'Restaurer cette version antérieure ? Un nouveau commit de restauration sera créé (aucun historique perdu).':'Restore this earlier version? A new restore commit will be created (no history lost).',
+    'Compilation en cours...':'Compiling...','Enregistrement...':'Saving...','Modifications non enregistrées':'Unsaved changes'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],
@@ -9176,6 +9193,15 @@ jobs:
     [/^Ligne (\d+) : (.+)$/, 'Line $1: $2'],
     [/^Actifs \((\d+)\)$/, 'Active ($1)'],
     [/^Résolus \((\d+)\)$/, 'Resolved ($1)'],
+    [/^✓ (\d+) fichier\(s\) prêts \((\d+) \.tex\)$/, '✓ $1 file(s) ready ($2 .tex)'],
+    [/^🗑 Supprimer la sélection \((\d+)\)$/, '🗑 Delete selection ($1)'],
+    [/^❌ (\d+) erreur\(s\) LaTeX$/, '❌ $1 LaTeX error(s)'],
+    [/^✓ Compilé en ([\d.]+)s$/, '✓ Compiled in $1s'],
+    [/^Aperçu brouillon \(([\d.]+)s\)$/, 'Draft preview ($1s)'],
+    [/^(\d+) mots · (\d+) p\.$/, '$1 words · $2 p.'],
+    [/^(\d+) mots$/, '$1 words'],
+    [/^Renommer « (.+) » en :$/, 'Rename "$1" to:'],
+    [/^Supprimer définitivement « (.+) » \?$/, 'Permanently delete "$1"?'],
     [/^Erreur ([^:]+) : (.+)$/, 'Error ($1): $2'],
   ];
   const ATTRS = ['title', 'placeholder', 'aria-label'];
