@@ -320,7 +320,8 @@
     $('landing-view').style.display = 'none';
     $('app-view').style.display = 'flex';
     $('user-login').textContent = `@${state.user.login}`;
-    if (state.user.avatar_url) { $('user-avatar').src = state.user.avatar_url; $('user-avatar').style.display = 'inline-block'; }
+    if ($('acct-menu-login')) $('acct-menu-login').textContent = `@${state.user.login}`;
+    if (state.user.avatar_url) { $('user-avatar').src = state.user.avatar_url; $('user-avatar').style.display = 'inline-block'; if ($('user-avatar-fallback')) $('user-avatar-fallback').style.display = 'none'; }
     $('user-role-pill').className = 'pill ' + (state.isSiteAdmin ? 'pill-owner' : 'pill-write');
     $('user-role-pill').textContent = state.isSiteAdmin ? 'Admin' : 'Membre';
     $('tab-btn-requests').style.display = 'inline-flex';
@@ -5443,6 +5444,13 @@ jobs:
       if (state.activeRepo && state.activeRepo.isOwner) openProjectCollabsModal(state.activeRepo);
     };
   }
+  if ($('side-workspace-type')) {
+    $('side-workspace-type').setAttribute('role', 'button');
+    $('side-workspace-type').tabIndex = 0;
+    const openWsCollabs = () => { if (state.activeRepo && state.activeRepo.isOwner) openProjectCollabsModal(state.activeRepo); };
+    $('side-workspace-type').onclick = openWsCollabs;
+    $('side-workspace-type').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openWsCollabs(); } };
+  }
 
   if ($('btn-tree-search') && $('tree-search-wrap') && $('tree-search-inp')) {
     $('btn-tree-search').onclick = () => {
@@ -6193,10 +6201,10 @@ jobs:
     if (typeof applyEditorTheme === 'function') applyEditorTheme(isDark ? 'dark' : 'light');
     const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
     if ($('dash-theme-ico')) $('dash-theme-ico').innerHTML = isDark ? SUN_SVG : MOON_SVG;
-    if ($('dash-theme-lbl')) {
-      $('dash-theme-lbl').textContent = isDark
-        ? (isEn ? 'Light mode' : 'Mode clair')
-        : (isEn ? 'Dark mode' : 'Mode sombre');
+    if ($('btn-theme-toggle')) {
+      const lbl = isDark ? (isEn ? 'Switch to light mode' : 'Passer en mode clair') : (isEn ? 'Switch to dark mode' : 'Passer en mode sombre');
+      $('btn-theme-toggle').title = lbl;
+      $('btn-theme-toggle').setAttribute('aria-label', lbl);
     }
   }
   function toggleWebTheme() {
@@ -6230,23 +6238,50 @@ jobs:
     };
   });
 
-  // Overleaf-style Suggestion (Reviewing / Track Changes) mode
+  // Account popup menu (click on the name → Log out)
+  (() => {
+    const btn = $('btn-account-menu');
+    const menu = $('account-menu');
+    if (!btn || !menu) return;
+    const close = () => { menu.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); };
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      if (menu.classList.contains('open')) { close(); return; }
+      const r = btn.getBoundingClientRect();
+      menu.classList.add('open');
+      const mw = menu.offsetWidth || 210;
+      menu.style.left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.left)) + 'px';
+      menu.style.bottom = Math.round(window.innerHeight - r.top + 6) + 'px';
+      btn.setAttribute('aria-expanded', 'true');
+    };
+    document.addEventListener('click', (e) => { if (!e.target.closest('#account-menu') && !e.target.closest('#btn-account-menu')) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    menu.addEventListener('click', close);
+  })();
+
+  // Overleaf-style Editing / Reviewing dropdown (Suggestion mode = track changes)
   (() => {
     const modeBtn = $('btn-suggest-mode');
-    const modeLbl = $('suggest-mode-lbl');
+    const menu = $('mode-menu');
     const badge = $('suggest-count-badge');
     const drawer = $('suggest-drawer');
     const ed = $('code-editor');
-    if (!modeBtn || !drawer || !ed) return;
+    if (!modeBtn || !menu || !drawer || !ed) return;
+    const PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>';
+    const REV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 11l2 2 5-5"/></svg>';
     let suggestOn = false;
     let lastSnapshot = ed.value;
     let suggestTimer = null;
     const suggestions = [];
+    const isEn = () => typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+    const T = (fr, en) => (isEn() ? en : fr);
 
     function renderSuggestions() {
-      const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
-      if (modeLbl) modeLbl.textContent = suggestOn ? (isEn ? 'Suggesting' : 'Suggestion') : (isEn ? 'Editing' : 'Édition');
-      modeBtn.classList.toggle('on', suggestOn);
+      modeBtn.classList.toggle('reviewing', suggestOn);
+      const ico = $('mode-ico');
+      if (ico) ico.innerHTML = suggestOn ? REV : PEN;
+      modeBtn.title = suggestOn ? T('Mode suggestion actif', 'Reviewing mode on') : T('Mode édition', 'Editing mode');
+      menu.querySelectorAll('.mode-opt').forEach((o) => o.classList.toggle('active', (o.dataset.mode === 'review') === suggestOn));
       if (badge) {
         badge.style.display = suggestions.length ? 'inline-block' : 'none';
         badge.textContent = String(suggestions.length);
@@ -6256,9 +6291,7 @@ jobs:
       if (!suggestions.length) {
         const empty = document.createElement('div');
         empty.style.cssText = 'font-size:11.5px;color:var(--text-3);padding:2px 4px;';
-        empty.textContent = isEn
-          ? 'Suggestion mode active — edits you make will appear here to accept or reject.'
-          : 'Mode suggestion actif — vos modifications apparaîtront ici pour être acceptées ou refusées.';
+        empty.textContent = T('Mode suggestion actif — vos modifications apparaîtront ici pour être acceptées ou refusées.', 'Reviewing mode on — your edits will appear here to accept or reject.');
         drawer.appendChild(empty);
         return;
       }
@@ -6272,7 +6305,7 @@ jobs:
         const who = document.createElement('strong');
         who.textContent = s.author;
         const when = document.createElement('span');
-        when.textContent = `· ${s.time} · ${s.file}`;
+        when.textContent = '· ' + s.time + ' · ' + s.file;
         head.append(who, when);
         const diff = document.createElement('div');
         diff.className = 'suggest-diff';
@@ -6295,18 +6328,18 @@ jobs:
         const okBtn = document.createElement('button');
         okBtn.className = 'suggest-act-btn ok';
         okBtn.type = 'button';
-        okBtn.title = isEn ? 'Accept suggestion' : 'Accepter la suggestion';
+        okBtn.title = T('Accepter la suggestion', 'Accept suggestion');
         okBtn.textContent = '✓';
         okBtn.onclick = () => {
           const idx = suggestions.indexOf(s);
           if (idx >= 0) suggestions.splice(idx, 1);
           renderSuggestions();
-          toast(isEn ? '✓ Suggestion accepted' : '✓ Suggestion acceptée');
+          toast(T('✓ Suggestion acceptée', '✓ Suggestion accepted'));
         };
         const noBtn = document.createElement('button');
         noBtn.className = 'suggest-act-btn no';
         noBtn.type = 'button';
-        noBtn.title = isEn ? 'Reject suggestion (restore previous text)' : 'Refuser la suggestion (restaurer le texte précédent)';
+        noBtn.title = T('Refuser la suggestion (restaurer le texte précédent)', 'Reject suggestion (restore previous text)');
         noBtn.textContent = '✕';
         noBtn.onclick = () => {
           if (state.activeFile === s.file && s.added && ed.value.includes(s.added)) {
@@ -6317,19 +6350,36 @@ jobs:
           const idx = suggestions.indexOf(s);
           if (idx >= 0) suggestions.splice(idx, 1);
           renderSuggestions();
-          toast(isEn ? 'Suggestion rejected' : 'Suggestion refusée');
+          toast(T('Suggestion refusée', 'Suggestion rejected'));
         };
         acts.append(okBtn, noBtn);
         item.append(meta, acts);
         drawer.appendChild(item);
       }
     }
+    window.refreshSuggestUi = renderSuggestions;
 
-    modeBtn.onclick = () => {
-      suggestOn = !suggestOn;
-      lastSnapshot = ed.value;
-      renderSuggestions();
+    const closeMenu = () => { menu.classList.remove('open'); modeBtn.setAttribute('aria-expanded', 'false'); };
+    modeBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (menu.classList.contains('open')) { closeMenu(); return; }
+      const r = modeBtn.getBoundingClientRect();
+      menu.classList.add('open');
+      const mw = menu.offsetWidth || 270;
+      menu.style.top = Math.round(r.bottom + 6) + 'px';
+      menu.style.left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw)) + 'px';
+      modeBtn.setAttribute('aria-expanded', 'true');
     };
+    menu.querySelectorAll('.mode-opt').forEach((o) => {
+      o.onclick = () => {
+        suggestOn = o.dataset.mode === 'review';
+        lastSnapshot = ed.value;
+        closeMenu();
+        renderSuggestions();
+      };
+    });
+    document.addEventListener('click', (e) => { if (!e.target.closest('#mode-menu') && !e.target.closest('#btn-suggest-mode')) closeMenu(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
     ed.addEventListener('input', () => {
       if (!suggestOn) { lastSnapshot = ed.value; return; }
@@ -6350,12 +6400,13 @@ jobs:
         const now = new Date();
         const hh = String(now.getHours()).padStart(2, '0');
         const mm = String(now.getMinutes()).padStart(2, '0');
-        const author = ($('user-login') && $('user-login').textContent) || 'Vous';
-        suggestions.unshift({ author, time: `${hh}:${mm}`, file: state.activeFile || 'main.tex', removed, added });
+        const author = ($('user-login') && $('user-login').textContent) || T('Vous', 'You');
+        suggestions.unshift({ author, time: hh + ':' + mm, file: state.activeFile || 'main.tex', removed, added });
         if (suggestions.length > 30) suggestions.pop();
         renderSuggestions();
       }, 650);
     });
+    renderSuggestions();
   })();
 
   // --- Overleaf Math Preview (Self-Hosted MathJax 3 SVG, Hover + Cursor, Custom Macros) ---
@@ -8041,8 +8092,8 @@ jobs:
 
   // --- UI language (FR / EN native, any language through Google Translate) ---
   const I18N = {
-    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section', gtTitle: 'Google Traduction (toutes langues)', gtHint: 'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.' },
-    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections', gtTitle: 'Google Translate (all languages)', gtHint: 'Translates the interface only — your LaTeX code, formulas and file names stay untouched.' },
+    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Suggestion', modeReviewingDesc: 'Les modifications deviennent des suggestions', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashInvites: 'Invitations', dashModeration: 'Modération', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section', gtTitle: 'Google Traduction (toutes langues)', gtHint: 'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.' },
+    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', modeEditing: 'Editing', modeEditingDesc: 'Edit content directly', modeReviewing: 'Reviewing', modeReviewingDesc: 'Edits become suggestions', dashAll: 'All projects', dashMine: 'Your projects', dashShared: 'Shared with you', dashInvites: 'Invitations', dashModeration: 'Moderation', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections', gtTitle: 'Google Translate (all languages)', gtHint: 'Translates the interface only — your LaTeX code, formulas and file names stay untouched.' },
   };
   let uiLang = 'fr';
   try { uiLang = localStorage.getItem('latexnc_ui_lang') || 'fr'; } catch (_) {}
@@ -8056,40 +8107,17 @@ jobs:
     if (typeof renderProjectsList === 'function' && state.repos && state.repos.length) renderProjectsList();
     if (window.lncSetEn) window.lncSetEn(uiLang === 'en');
   }
-  let gtLoaded = false;
-  function loadGoogleTranslate() {
-    $('gt-popover').classList.add('open');
-    if (gtLoaded) return;
-    gtLoaded = true;
-    window.googleTranslateElementInit = () => {
-      new google.translate.TranslateElement({ pageLanguage: 'fr', autoDisplay: false, layout: google.translate.TranslateElement.InlineLayout.SIMPLE }, 'google_translate_element');
-    };
-    const sc = document.createElement('script');
-    sc.src = 'https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit';
-    sc.async = true;
-    sc.onerror = () => toast('Google Traduction indisponible (réseau).', 4000);
-    document.head.appendChild(sc);
-  }
-  function resetGoogleTranslate() {
-    const had = /googtrans=/.test(document.cookie);
-    document.cookie = 'googtrans=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';
-    document.cookie = 'googtrans=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=' + location.hostname;
-    if (had) location.reload();
-  }
+  if (uiLang !== 'en') uiLang = 'fr';
   const langSel = $('lang-select');
-  langSel.value = uiLang === 'en' ? 'en' : (uiLang === 'gt' ? 'gt' : 'fr');
+  langSel.value = uiLang;
   langSel.onchange = () => {
-    const v = langSel.value;
-    try { localStorage.setItem('latexnc_ui_lang', v); } catch (_) {}
-    if (v === 'gt') { uiLang = 'gt'; loadGoogleTranslate(); return; }
-    uiLang = v;
-    $('gt-popover').classList.remove('open');
+    uiLang = langSel.value === 'en' ? 'en' : 'fr';
+    try { localStorage.setItem('latexnc_ui_lang', uiLang); } catch (_) {}
     applyUiLang();
-    resetGoogleTranslate();
+    if (typeof applyWebTheme === 'function') applyWebTheme(document.documentElement.dataset.theme);
+    if (typeof window.refreshSuggestUi === 'function') window.refreshSuggestUi();
   };
-  $('btn-gt-close').onclick = () => $('gt-popover').classList.remove('open');
   applyUiLang();
-  if (uiLang === 'gt' && /googtrans=/.test(document.cookie)) loadGoogleTranslate();
 
   // Boot (Same-origin Workers Static Assets + /auth/me & /auth/exchange)
   updateLandingLinks();
