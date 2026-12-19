@@ -2260,12 +2260,22 @@ jobs:
     scheduleWordPageCount();
   }
 
+  let cursorScrollRaf = 0;
   function syncWebScroll() {
     const ed = $('code-editor');
-    $('code-highlight').scrollTop = ed.scrollTop;
-    $('code-highlight').scrollLeft = ed.scrollLeft;
-    $('code-gutter').scrollTop = ed.scrollTop;
-    renderRemoteCursors();
+    const hl = $('code-highlight');
+    const gut = $('code-gutter');
+    if (hl) {
+      hl.scrollTop = ed.scrollTop;
+      if (hl.scrollLeft !== ed.scrollLeft) hl.scrollLeft = ed.scrollLeft;
+    }
+    if (gut) gut.scrollTop = ed.scrollTop;
+    if (rt && rt.peers && rt.peers.size > 0 && !cursorScrollRaf) {
+      cursorScrollRaf = requestAnimationFrame(() => {
+        cursorScrollRaf = 0;
+        renderRemoteCursors();
+      });
+    }
   }
 
   // Independent Editor Theme Switcher (Clair / Sombre only)
@@ -2274,6 +2284,11 @@ jobs:
     const shell = $('code-shell');
     if (!shell) return;
     shell.className = `code-shell ed-theme-${t}`;
+    const split = $('ed-body-split');
+    if (split) {
+      split.classList.remove('ed-theme-light', 'ed-theme-dark');
+      split.classList.add(`ed-theme-${t}`);
+    }
     if ($('ed-theme-sel')) $('ed-theme-sel').value = t;
     try { localStorage.setItem('latexnc_web_ed_theme', t); } catch (_) {}
   }
@@ -2337,19 +2352,21 @@ jobs:
   // --- High-FPS (60-144Hz rAF) Zero-Delay Elastic Rubber-Band Overscroll (Code & PDF) ---
   (() => {
     const reduced = () => Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const rubber = (raw, maxPx = 36) => {
+    const rubber = (raw, maxPx = 42) => {
       const a = Math.abs(raw);
-      return Math.sign(raw) * ((maxPx * a) / (a + 64));
+      return Math.sign(raw) * ((maxPx * a) / (a + 78));
     };
     function attachElasticOverscroll(scroller, host, { horizontal = false, directTransform = false } = {}) {
       if (!scroller || !host) return;
-      let y = 0, vy = 0, x = 0, vx = 0;
+      let rawY = 0, vy = 0, rawX = 0, vx = 0;
       let dragging = false;
       let rafId = 0;
       let lastTs = 0;
       let lastWheelTs = 0;
 
       const writeTransform = () => {
+        const y = rubber(rawY, 42);
+        const x = horizontal ? rubber(rawX, 32) : 0;
         if (directTransform) {
           host.style.transform = (Math.abs(y) > 0.08 || Math.abs(x) > 0.08)
             ? `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`
@@ -2363,24 +2380,22 @@ jobs:
       const step = (ts) => {
         const dt = lastTs ? Math.min(32, Math.max(4, ts - lastTs)) / 16.667 : 1;
         lastTs = ts;
-        // Immediate spring-back as soon as wheel stops (32ms grace for continuous trackpad ticks, zero lag!)
-        const wheelIdle = !dragging && (ts - lastWheelTs > 32);
+        const wheelIdle = !dragging && (ts - lastWheelTs > 28);
         if (wheelIdle) {
-          // Critically damped spring toward 0 (fast, silky, zero overshoot)
-          const k = 0.24;
-          const d = 0.72;
-          vy = (vy - y * k * dt) * Math.pow(d, dt);
-          y += vy * dt;
+          const k = 0.22;
+          const d = 0.74;
+          vy = (vy - rawY * k * dt) * Math.pow(d, dt);
+          rawY += vy * dt;
           if (horizontal) {
-            vx = (vx - x * k * dt) * Math.pow(d, dt);
-            x += vx * dt;
+            vx = (vx - rawX * k * dt) * Math.pow(d, dt);
+            rawX += vx * dt;
           }
         }
         writeTransform();
-        if (dragging || !wheelIdle || Math.abs(y) > 0.15 || Math.abs(vy) > 0.08 || (horizontal && (Math.abs(x) > 0.15 || Math.abs(vx) > 0.08))) {
+        if (dragging || !wheelIdle || Math.abs(rawY) > 0.25 || Math.abs(vy) > 0.1 || (horizontal && (Math.abs(rawX) > 0.25 || Math.abs(vx) > 0.1))) {
           rafId = requestAnimationFrame(step);
         } else {
-          y = 0; vy = 0; x = 0; vx = 0;
+          rawY = 0; vy = 0; rawX = 0; vx = 0;
           writeTransform();
           host.classList.remove('elastic-active');
           rafId = 0;
@@ -2402,18 +2417,18 @@ jobs:
         const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
         let hit = false;
         if ((atTop && e.deltaY < 0) || (atBottom && e.deltaY > 0)) {
-          const impulse = -e.deltaY * 0.28;
-          y = rubber(y + impulse, 36);
-          vy = impulse * 0.18;
+          const imp = -e.deltaY * 0.42;
+          rawY = Math.max(-220, Math.min(220, rawY + imp));
+          vy = imp * 0.15;
           hit = true;
         }
         if (horizontal && Math.abs(e.deltaX) > 0) {
           const atLeft = scroller.scrollLeft <= 0;
           const atRight = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1;
           if ((atLeft && e.deltaX < 0) || (atRight && e.deltaX > 0)) {
-            const impX = -e.deltaX * 0.28;
-            x = rubber(x + impX, 28);
-            vx = impX * 0.18;
+            const impX = -e.deltaX * 0.42;
+            rawX = Math.max(-180, Math.min(180, rawX + impX));
+            vx = impX * 0.15;
             hit = true;
           }
         }
@@ -2437,7 +2452,7 @@ jobs:
         const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
         let hit = false;
         if ((atTop && dy > 0) || (atBottom && dy < 0)) {
-          y = rubber(dy * 0.55, 38);
+          rawY = Math.max(-220, Math.min(220, dy * 0.85));
           vy = 0;
           hit = true;
         }
@@ -2445,7 +2460,7 @@ jobs:
           const atLeft = scroller.scrollLeft <= 0;
           const atRight = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1;
           if ((atLeft && dx > 0) || (atRight && dx < 0)) {
-            x = rubber(dx * 0.55, 30);
+            rawX = Math.max(-180, Math.min(180, dx * 0.85));
             vx = 0;
             hit = true;
           }
@@ -4069,6 +4084,7 @@ jobs:
     renderFilesList();
     renderOpenTabs();
 
+    const isPdfAsset = /\.pdf$/i.test(filePath);
     try {
       let cached = state.fileCache.get(filePath);
       if (!cached || cached.sha !== f.sha) {
@@ -4078,22 +4094,71 @@ jobs:
           const ext = filePath.split('.').pop().toLowerCase().replace('jpg', 'jpeg');
           const mime = ext === 'svg' ? 'image/svg+xml' : `image/${ext}`;
           cached = { sha: f.sha, dataUrl: `data:${mime};base64,${rawB64}` };
+        } else if (isPdfAsset) {
+          cached = { sha: f.sha, pdfBytes: b64ToBytes(rawB64) };
         } else {
           cached = { sha: f.sha, text: b64ToUtf8(rawB64) };
         }
         state.fileCache.set(filePath, cached);
       }
 
-      if (f.isImage) {
+      if (f.isImage || isPdfAsset) {
         if ($('btn-bib-doi')) $('btn-bib-doi').classList.remove('show');
         if ($('ed-body-split')) $('ed-body-split').style.display = 'none';
         $('code-shell').style.display = 'none';
         $('img-view').style.display = 'flex';
-        $('img-preview').src = cached.dataUrl;
+        const pdfBox = $('asset-pdf-view');
+        if (isPdfAsset && cached.pdfBytes) {
+          $('img-preview').style.display = 'none';
+          if (pdfBox) {
+            pdfBox.style.display = 'flex';
+            pdfBox.innerHTML = `<div style="font-size:12px;color:var(--text-3);padding:16px;">${window.getUiLang && window.getUiLang() === 'en' ? 'Loading PDF preview…' : 'Chargement de l’aperçu PDF…'}</div>`;
+            (async () => {
+              try {
+                const pdfjsLib = window.pdfjsLib || await import('/vendor/pdfjs-6.2.108/build/pdf.mjs');
+                window.pdfjsLib = pdfjsLib;
+                pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs-6.2.108/build/pdf.worker.mjs';
+                const doc = await pdfjsLib.getDocument({
+                  data: cached.pdfBytes.slice(0),
+                  enableScripting: false,
+                  cMapUrl: '/vendor/pdfjs-6.2.108/cmaps/',
+                  cMapPacked: true,
+                  standardFontDataUrl: '/vendor/pdfjs-6.2.108/standard_fonts/',
+                }).promise;
+                if (state.activeFile !== filePath) return;
+                pdfBox.innerHTML = '';
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const maxPages = Math.min(doc.numPages, 30);
+                for (let p = 1; p <= maxPages; p++) {
+                  const page = await doc.getPage(p);
+                  if (state.activeFile !== filePath) return;
+                  const vp = page.getViewport({ scale: 1.35 });
+                  const cv = document.createElement('canvas');
+                  cv.width = Math.round(vp.width * dpr);
+                  cv.height = Math.round(vp.height * dpr);
+                  cv.style.width = `${Math.round(vp.width)}px`;
+                  const ctx = cv.getContext('2d');
+                  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+                  pdfBox.appendChild(cv);
+                }
+              } catch (err) {
+                if (state.activeFile === filePath && pdfBox) {
+                  pdfBox.innerHTML = `<div style="font-size:12px;color:var(--danger);padding:16px;">${esc(err && err.message ? err.message : 'PDF preview error')}</div>`;
+                }
+              }
+            })();
+          }
+        } else {
+          if (pdfBox) { pdfBox.style.display = 'none'; pdfBox.innerHTML = ''; }
+          $('img-preview').style.display = 'block';
+          $('img-preview').src = cached.dataUrl;
+        }
         $('img-meta').textContent = filePath;
         $('btn-img-dl').onclick = () => downloadSingleRepoFile(f);
       } else {
         $('img-view').style.display = 'none';
+        if ($('asset-pdf-view')) { $('asset-pdf-view').style.display = 'none'; $('asset-pdf-view').innerHTML = ''; }
         if ($('ed-body-split')) $('ed-body-split').style.display = 'flex';
         $('code-shell').style.display = 'flex';
         state.foldedBlocks = new Map();
