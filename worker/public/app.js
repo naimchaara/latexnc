@@ -5752,37 +5752,34 @@ jobs:
       return;
     }
     const lines = src.replace(/\r\n/g, '\n').split('\n');
+    const LEVEL_MAP = { part: 0, chapter: 1, section: 2, subsection: 3, subsubsection: 4, paragraph: 5, frame: 6 };
     const roots = [];
-    let curSec = null;
-    let curSub = null;
+    const stack = []; // [{ level, node }]
+    const cleanT = (s) => String(s || '').replace(/\\[a-zA-Z]+\{([^}]*)\}/g, '$1').trim();
     for (let i = 0; i < lines.length; i++) {
       const ln = lines[i];
       if (/^\s*%/.test(ln)) continue;
-      const secM = ln.match(/\\(part|chapter|section)\*?(?:\[[^\]]*\])?\{([^}]+)\}/);
-      const subM = ln.match(/\\(subsection)\*?(?:\[[^\]]*\])?\{([^}]+)\}/);
-      const sub2M = ln.match(/\\(subsubsection|paragraph)\*?(?:\[[^\]]*\])?\{([^}]+)\}/);
-      const frmM = ln.match(/\\begin\{frame\}(?:\[[^\]]*\])?(?:\{([^}]+)\})/);
-      const ftM = ln.match(/\\frametitle(?:\[[^\]]*\])?\{([^}]+)\}/);
-      const cleanT = (s) => String(s || '').replace(/\\[a-zA-Z]+\{([^}]*)\}/g, '$1').trim();
-      if (secM) {
-        curSec = { title: cleanT(secM[2]), line: i + 1, children: [] };
-        curSub = null;
-        if (curSec.title) roots.push(curSec);
-      } else if (subM || frmM || ftM) {
-        const title = cleanT(subM ? subM[2] : frmM ? frmM[1] : ftM[1]);
-        if (!title) continue;
-        const node = { title, line: i + 1, children: [] };
-        if (curSec) curSec.children.push(node);
-        else roots.push(node);
-        curSub = node;
-      } else if (sub2M) {
-        const title = cleanT(sub2M[2]);
-        if (!title) continue;
-        const node = { title, line: i + 1, children: [] };
-        if (curSub) curSub.children.push(node);
-        else if (curSec) curSec.children.push(node);
-        else roots.push(node);
+      const headM = ln.match(/\\(part|chapter|section|subsection|subsubsection|paragraph)\*?(?:\[[^\]]*\])?\{([^}]+)\}/);
+      const frmM = !headM && ln.match(/\\begin\{frame\}(?:\[[^\]]*\])?(?:\{([^}]+)\})/);
+      const ftM = !headM && !frmM && ln.match(/\\frametitle(?:\[[^\]]*\])?\{([^}]+)\}/);
+      let level = -1;
+      let title = '';
+      if (headM) {
+        level = LEVEL_MAP[headM[1]];
+        title = cleanT(headM[2]);
+      } else if (frmM) {
+        level = LEVEL_MAP.frame;
+        title = cleanT(frmM[1]);
+      } else if (ftM) {
+        level = LEVEL_MAP.frame;
+        title = cleanT(ftM[1]);
       }
+      if (level < 0 || !title) continue;
+      const node = { title, line: i + 1, level, children: [] };
+      while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
+      if (stack.length) stack[stack.length - 1].node.children.push(node);
+      else roots.push(node);
+      stack.push({ level, node });
     }
     if (!roots.length) {
       box.innerHTML = `<div style="padding:6px 8px;font-size:12px;color:var(--text-3);">${uiT('noOutline')}</div>`;
