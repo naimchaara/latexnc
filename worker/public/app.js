@@ -2166,26 +2166,59 @@ jobs:
     const pos = ed.selectionStart || 0;
     const ln = ed.value.slice(0, pos).split('\n').length;
     if (ln !== state.activeLineNum) {
+      const prev = state.activeLineNum;
       state.activeLineNum = ln;
-      renderWebEditor();
+      const hl = $('code-highlight');
+      const gut = $('code-gutter');
+      // O(1) class toggle instead of rebuilding entire syntax DOM on every cursor move!
+      if (hl && gut && hl.children.length >= ln && gut.children.length >= ln) {
+        if (prev && hl.children[prev - 1]) hl.children[prev - 1].classList.remove('code-line-active');
+        if (prev && gut.children[prev - 1]) gut.children[prev - 1].classList.remove('cur-line');
+        if (hl.children[ln - 1] && !hl.children[ln - 1].classList.contains('code-line-flash')) {
+          hl.children[ln - 1].classList.add('code-line-active');
+        }
+        if (gut.children[ln - 1]) gut.children[ln - 1].classList.add('cur-line');
+      } else {
+        renderWebEditor();
+      }
     }
   }
 
+  let wrapSyncRaf = 0;
   function syncGutterWrapHeights() {
-    const ed = $('code-editor');
-    const hl = $('code-highlight');
-    const gut = $('code-gutter');
-    if (!ed || !hl || !gut) return;
-    if (ed.clientWidth > 0) hl.style.width = `${ed.clientWidth}px`;
-    const hlKids = hl.children;
-    const gutKids = gut.children;
-    const count = Math.min(hlKids.length, gutKids.length);
-    if (!count) return;
-    const heights = new Array(count);
-    for (let i = 0; i < count; i++) heights[i] = hlKids[i].getBoundingClientRect().height;
-    for (let i = 0; i < count; i++) {
-      if (heights[i] > 0) gutKids[i].style.height = `${heights[i]}px`;
-    }
+    if (wrapSyncRaf) return;
+    wrapSyncRaf = requestAnimationFrame(() => {
+      wrapSyncRaf = 0;
+      const ed = $('code-editor');
+      const hl = $('code-highlight');
+      const gut = $('code-gutter');
+      if (!ed || !hl || !gut || ed.clientWidth <= 0) return;
+      hl.style.width = `${ed.clientWidth}px`;
+      const hlKids = hl.children;
+      const gutKids = gut.children;
+      const count = Math.min(hlKids.length, gutKids.length);
+      if (!count) return;
+      // Fast estimate of max chars per single visual line so short lines skip layout measurement!
+      const innerW = Math.max(120, ed.clientWidth - 30);
+      const charW = codeFontSize * 0.605;
+      const safeChars = Math.max(16, Math.floor(innerW / charW) - 2);
+      const lineH = codeFontSize * 1.55;
+      const lines = (ed.value || '').split('\n');
+      const updates = [];
+      for (let i = 0; i < count; i++) {
+        const len = (lines[i] || '').length;
+        if (len <= safeChars) {
+          if (gutKids[i].style.height) updates.push([i, '']);
+        } else {
+          const h = hlKids[i].offsetHeight;
+          if (h > lineH + 2) updates.push([i, `${h}px`]);
+          else if (gutKids[i].style.height) updates.push([i, '']);
+        }
+      }
+      for (let k = 0; k < updates.length; k++) {
+        gutKids[updates[k][0]].style.height = updates[k][1];
+      }
+    });
   }
   if (typeof ResizeObserver !== 'undefined' && $('code-stage')) {
     new ResizeObserver(() => syncGutterWrapHeights()).observe($('code-stage'));
@@ -2301,66 +2334,96 @@ jobs:
     if (!codeZoomRaf) codeZoomRaf = requestAnimationFrame(stepCodeZoom);
   }
 
-  // --- Fluid Elastic Rubber-Band Overscroll (Code Editor & PDF Preview) ---
+  // --- High-FPS (60-144Hz rAF) Zero-Delay Elastic Rubber-Band Overscroll (Code & PDF) ---
   (() => {
     const reduced = () => Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const rubber = (raw, maxPx = 38) => {
+    const rubber = (raw, maxPx = 36) => {
       const a = Math.abs(raw);
-      return Math.sign(raw) * ((maxPx * a) / (a + 70));
+      return Math.sign(raw) * ((maxPx * a) / (a + 64));
     };
-    function attachElasticOverscroll(scroller, host, { horizontal = false } = {}) {
+    function attachElasticOverscroll(scroller, host, { horizontal = false, directTransform = false } = {}) {
       if (!scroller || !host) return;
-      let pullY = 0;
-      let pullX = 0;
-      let snapTimer = null;
-      let reboundTimer = null;
-      const rebound = () => {
-        clearTimeout(snapTimer);
-        if (pullY === 0 && pullX === 0) return;
-        pullY = 0;
-        pullX = 0;
-        host.classList.remove('elastic-pull');
-        host.classList.add('elastic-rebound');
-        host.style.setProperty('--overscroll-y', '0px');
-        if (horizontal) host.style.setProperty('--overscroll-x', '0px');
-        clearTimeout(reboundTimer);
-        reboundTimer = setTimeout(() => host.classList.remove('elastic-rebound'), 300);
+      let y = 0, vy = 0, x = 0, vx = 0;
+      let dragging = false;
+      let rafId = 0;
+      let lastTs = 0;
+      let lastWheelTs = 0;
+
+      const writeTransform = () => {
+        if (directTransform) {
+          host.style.transform = (Math.abs(y) > 0.08 || Math.abs(x) > 0.08)
+            ? `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`
+            : '';
+        } else {
+          host.style.setProperty('--overscroll-y', `${y.toFixed(2)}px`);
+          if (horizontal) host.style.setProperty('--overscroll-x', `${x.toFixed(2)}px`);
+        }
       };
-      const applyPull = () => {
-        clearTimeout(reboundTimer);
-        host.classList.remove('elastic-rebound');
-        host.classList.add('elastic-pull');
-        host.style.setProperty('--overscroll-y', `${rubber(pullY).toFixed(1)}px`);
-        if (horizontal) host.style.setProperty('--overscroll-x', `${rubber(pullX, 30).toFixed(1)}px`);
-        clearTimeout(snapTimer);
-        snapTimer = setTimeout(rebound, 120);
+
+      const step = (ts) => {
+        const dt = lastTs ? Math.min(32, Math.max(4, ts - lastTs)) / 16.667 : 1;
+        lastTs = ts;
+        // Immediate spring-back as soon as wheel stops (32ms grace for continuous trackpad ticks, zero lag!)
+        const wheelIdle = !dragging && (ts - lastWheelTs > 32);
+        if (wheelIdle) {
+          // Critically damped spring toward 0 (fast, silky, zero overshoot)
+          const k = 0.24;
+          const d = 0.72;
+          vy = (vy - y * k * dt) * Math.pow(d, dt);
+          y += vy * dt;
+          if (horizontal) {
+            vx = (vx - x * k * dt) * Math.pow(d, dt);
+            x += vx * dt;
+          }
+        }
+        writeTransform();
+        if (dragging || !wheelIdle || Math.abs(y) > 0.15 || Math.abs(vy) > 0.08 || (horizontal && (Math.abs(x) > 0.15 || Math.abs(vx) > 0.08))) {
+          rafId = requestAnimationFrame(step);
+        } else {
+          y = 0; vy = 0; x = 0; vx = 0;
+          writeTransform();
+          host.classList.remove('elastic-active');
+          rafId = 0;
+          lastTs = 0;
+        }
       };
+
+      const kick = () => {
+        host.classList.add('elastic-active');
+        if (!rafId) {
+          lastTs = 0;
+          rafId = requestAnimationFrame(step);
+        }
+      };
+
       scroller.addEventListener('wheel', (e) => {
         if (e.ctrlKey || e.metaKey || reduced()) return;
         const atTop = scroller.scrollTop <= 0;
         const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
         let hit = false;
         if ((atTop && e.deltaY < 0) || (atBottom && e.deltaY > 0)) {
-          pullY = Math.max(-180, Math.min(180, pullY - e.deltaY * 0.45));
-          hit = true;
-        } else if (pullY !== 0 && Math.sign(e.deltaY) === Math.sign(pullY)) {
-          pullY = Math.sign(pullY) * Math.max(0, Math.abs(pullY) - Math.abs(e.deltaY) * 0.6);
-          if (Math.abs(pullY) < 2) { rebound(); return; }
+          const impulse = -e.deltaY * 0.28;
+          y = rubber(y + impulse, 36);
+          vy = impulse * 0.18;
           hit = true;
         }
         if (horizontal && Math.abs(e.deltaX) > 0) {
           const atLeft = scroller.scrollLeft <= 0;
           const atRight = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1;
           if ((atLeft && e.deltaX < 0) || (atRight && e.deltaX > 0)) {
-            pullX = Math.max(-140, Math.min(140, pullX - e.deltaX * 0.45));
+            const impX = -e.deltaX * 0.28;
+            x = rubber(x + impX, 28);
+            vx = impX * 0.18;
             hit = true;
           }
         }
-        if (hit) applyPull();
+        if (hit) {
+          lastWheelTs = performance.now();
+          kick();
+        }
       }, { passive: true });
 
-      let touchStartY = 0;
-      let touchStartX = 0;
+      let touchStartY = 0, touchStartX = 0;
       scroller.addEventListener('touchstart', (e) => {
         if (e.touches.length !== 1) return;
         touchStartY = e.touches[0].clientY;
@@ -2374,24 +2437,35 @@ jobs:
         const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
         let hit = false;
         if ((atTop && dy > 0) || (atBottom && dy < 0)) {
-          pullY = Math.max(-180, Math.min(180, dy * 0.65));
+          y = rubber(dy * 0.55, 38);
+          vy = 0;
           hit = true;
         }
         if (horizontal) {
           const atLeft = scroller.scrollLeft <= 0;
           const atRight = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1;
           if ((atLeft && dx > 0) || (atRight && dx < 0)) {
-            pullX = Math.max(-140, Math.min(140, dx * 0.65));
+            x = rubber(dx * 0.55, 30);
+            vx = 0;
             hit = true;
           }
         }
-        if (hit) applyPull();
+        if (hit) {
+          dragging = true;
+          kick();
+        }
       }, { passive: true });
-      scroller.addEventListener('touchend', rebound, { passive: true });
-      scroller.addEventListener('touchcancel', rebound, { passive: true });
+      const endTouch = () => {
+        if (!dragging) return;
+        dragging = false;
+        lastWheelTs = 0;
+        kick();
+      };
+      scroller.addEventListener('touchend', endTouch, { passive: true });
+      scroller.addEventListener('touchcancel', endTouch, { passive: true });
     }
-    attachElasticOverscroll($('code-editor'), $('code-shell'), { horizontal: false });
-    attachElasticOverscroll($('pdf-pages-wrap'), $('pdf-pages-wrap'), { horizontal: true });
+    attachElasticOverscroll($('code-editor'), $('code-shell'), { horizontal: false, directTransform: true });
+    attachElasticOverscroll($('pdf-pages-wrap'), $('pdf-pages-wrap'), { horizontal: true, directTransform: false });
   })();
 
   let pdfZoomRaf = 0;
@@ -3964,6 +4038,7 @@ jobs:
         state.activeFile = null;
         state.dirty = false;
         $('img-view').style.display = 'none';
+        if ($('ed-body-split')) $('ed-body-split').style.display = 'flex';
         $('code-shell').style.display = 'flex';
         $('code-editor').value = '';
         undoStack.length = 0; redoStack.length = 0;
@@ -4011,6 +4086,7 @@ jobs:
 
       if (f.isImage) {
         if ($('btn-bib-doi')) $('btn-bib-doi').classList.remove('show');
+        if ($('ed-body-split')) $('ed-body-split').style.display = 'none';
         $('code-shell').style.display = 'none';
         $('img-view').style.display = 'flex';
         $('img-preview').src = cached.dataUrl;
@@ -4018,6 +4094,7 @@ jobs:
         $('btn-img-dl').onclick = () => downloadSingleRepoFile(f);
       } else {
         $('img-view').style.display = 'none';
+        if ($('ed-body-split')) $('ed-body-split').style.display = 'flex';
         $('code-shell').style.display = 'flex';
         state.foldedBlocks = new Map();
         $('code-editor').value = cached.text || '';

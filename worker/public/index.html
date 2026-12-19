@@ -1013,41 +1013,20 @@
     background: var(--bg-pdf-toolbar); border-bottom: 1px solid var(--border-1);
     flex-wrap: wrap;
   }
-  .code-gutter, .code-highlight, .code-area, .remote-cursors-layer {
-    will-change: transform;
-  }
-  .code-shell.elastic-pull .code-gutter,
-  .code-shell.elastic-pull .code-highlight,
-  .code-shell.elastic-pull .code-area,
-  .code-shell.elastic-pull .remote-cursors-layer {
-    transform: translate3d(0, var(--overscroll-y, 0px), 0);
-  }
-  .code-shell.elastic-rebound .code-gutter,
-  .code-shell.elastic-rebound .code-highlight,
-  .code-shell.elastic-rebound .code-area,
-  .code-shell.elastic-rebound .remote-cursors-layer {
-    transform: translate3d(0, 0, 0);
-    transition: transform 280ms var(--ease-out-strong, cubic-bezier(0.23, 1, 0.32, 1));
-  }
+  .code-shell.elastic-active { will-change: transform; }
   .pdf-pages-wrap {
     flex: 1; display: none; flex-direction: column; align-items: center;
     gap: 16px; padding: 18px 16px; overflow: auto; background: var(--pdf-canvas-bg);
     user-select: none; -webkit-user-select: none;
     overscroll-behavior: contain;
   }
-  .pdf-pages-wrap.elastic-pull .pdf-page-card {
+  .pdf-pages-wrap.elastic-active .pdf-page-card { will-change: transform; }
+  .pdf-pages-wrap.elastic-active .pdf-page-card {
     transform: translate3d(var(--overscroll-x, 0px), var(--overscroll-y, 0px), 0);
   }
-  .pdf-pages-wrap.elastic-rebound .pdf-page-card {
-    transform: translate3d(0, 0, 0);
-    transition: transform 280ms var(--ease-out-strong, cubic-bezier(0.23, 1, 0.32, 1));
-  }
   @media (prefers-reduced-motion: reduce) {
-    .code-shell.elastic-rebound .code-gutter,
-    .code-shell.elastic-rebound .code-highlight,
-    .code-shell.elastic-rebound .code-area,
-    .code-shell.elastic-rebound .remote-cursors-layer,
-    .pdf-pages-wrap.elastic-rebound .pdf-page-card { transition: none !important; transform: none !important; }
+    .code-shell.elastic-active,
+    .pdf-pages-wrap.elastic-active .pdf-page-card { transform: none !important; }
   }
   .pdf-pages-wrap.busy { cursor: wait; }
   .pdf-pages-wrap.zooming .pdf-text-layer { visibility: hidden; pointer-events: none; }
@@ -2078,7 +2057,7 @@
         <div class="web-sym-pop notranslate" translate="no" id="web-sym-pop">
           <div class="web-sym-grid" id="web-sym-grid"></div>
         </div>
-        <div class="ed-body-split">
+        <div class="ed-body-split" id="ed-body-split">
           <div class="code-shell ed-theme-light notranslate" translate="no" id="code-shell">
             <div class="code-gutter" id="code-gutter" aria-hidden="true"></div>
             <div class="code-stage" id="code-stage">
