@@ -1467,10 +1467,58 @@ export async function handleRequest(request, env) {
       if (!res.ok) {
         return jsonResp({ error: 'DOI_NOT_FOUND', status: res.status }, res.status === 404 ? 404 : 502, request, env);
       }
-      const text = (await res.text()).slice(0, 16384).trim();
-      if (!text || !text.startsWith('@')) {
+      const rawText = (await res.text()).slice(0, 16384).trim();
+      if (!rawText || !rawText.startsWith('@')) {
         return jsonResp({ error: 'DOI_INVALID_BIBTEX' }, 502, request, env);
       }
+      // Pretty-format single-line doi.org BibTeX into clean multi-line BibTeX so bibtex/biber always parses it reliably
+      const formatBibtex = (src) => {
+        const s = String(src || '').trim();
+        const hdr = s.match(/^(@[a-zA-Z]+)\s*\{\s*([^,\s{}]+)\s*,([\s\S]*)\}\s*$/);
+        if (!hdr) return s;
+        const body = hdr[3];
+        const fields = [];
+        let i = 0;
+        const n = body.length;
+        while (i < n) {
+          while (i < n && /[\s,]/.test(body[i])) i++;
+          if (i >= n) break;
+          const kStart = i;
+          while (i < n && /[A-Za-z0-9_-]/.test(body[i])) i++;
+          const key = body.slice(kStart, i).trim().toLowerCase();
+          while (i < n && /\s/.test(body[i])) i++;
+          if (!key || body[i] !== '=') break;
+          i++; // skip '='
+          while (i < n && /\s/.test(body[i])) i++;
+          let val = '';
+          if (body[i] === '{') {
+            let depth = 0;
+            const vStart = i;
+            while (i < n) {
+              if (body[i] === '{' && body[i - 1] !== '\\') depth++;
+              else if (body[i] === '}' && body[i - 1] !== '\\') { depth--; if (depth === 0) { i++; break; } }
+              i++;
+            }
+            val = body.slice(vStart, i).replace(/\s+/g, ' ').trim();
+          } else if (body[i] === '"') {
+            const vStart = i;
+            i++;
+            while (i < n && !(body[i] === '"' && body[i - 1] !== '\\')) i++;
+            if (i < n) i++;
+            val = '{' + body.slice(vStart + 1, i - 1).replace(/\s+/g, ' ').trim() + '}';
+          } else {
+            const vStart = i;
+            while (i < n && body[i] !== ',' && body[i] !== '}') i++;
+            const bare = body.slice(vStart, i).trim();
+            val = /^\d+$/.test(bare) ? `{${bare}}` : `{${bare}}`;
+          }
+          if (key === 'pages') val = val.replace(/[\u2013\u2014]/g, '--');
+          if (val && val !== '{}') fields.push(`  ${key} = ${val}`);
+        }
+        if (!fields.length) return s;
+        return `${hdr[1]}{${hdr[2]},\n${fields.join(',\n')}\n}`;
+      };
+      const text = formatBibtex(rawText);
       return jsonResp({ ok: true, doi: raw, bibtex: text }, 200, request, env);
     } catch (_) {
       return jsonResp({ error: 'DOI_FETCH_FAILED' }, 502, request, env);

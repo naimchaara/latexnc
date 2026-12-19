@@ -39,8 +39,8 @@
   --ciam-btn-dark-hover: #171717;
   --ciam-btn-sec: #e6e6e6;
   --ciam-btn-sec-hover: #dadada;
-  --focus-ring: #ffcc22;
-  --focus-ring-halo: #fff7dc;
+  --focus-ring: #3B82F6;
+  --focus-ring-halo: rgba(59, 130, 246, 0.16);
 
   /* --- Typography --- */
   --font-ui: "Noto Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -257,6 +257,8 @@ html[data-theme="light"] {
   --text-2: #526075;
   --text-3: #7B879A;
   --text-on-brand: #ffffff;
+  --focus-ring: #2563EB;
+  --focus-ring-halo: rgba(37, 99, 235, 0.14);
 
   --border-1: #DCE3EC;
   --border-2: #CBD5E1;

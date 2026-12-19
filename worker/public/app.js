@@ -2020,6 +2020,7 @@ jobs:
     state.activeRepo = { ...repoObj, headSha: '', shas: {} };
     state.fileCache.clear();
     state.activeFile = null;
+    if (typeof window.lncOnReviewProjectOpen === 'function') window.lncOnReviewProjectOpen(repoObj);
     state.openTabs = [];
     state.dirty = false;
     renderOpenTabs();
@@ -2148,14 +2149,16 @@ jobs:
           if (commentPart) html += `<span class="tok-comment">${esc(commentPart)}</span>`;
         }
       }
-      if (jumpLine && i + 1 === jumpLine) {
-        html = `<span class="code-line-flash">${html || ' '}</span>`;
-      } else if (activeLine && i + 1 === activeLine) {
-        html = `<span class="code-line-active">${html || ' '}</span>`;
+      let lineCls = 'hl-line';
+      if (jumpLine && i + 1 === jumpLine) lineCls += ' code-line-flash';
+      else if (activeLine && i + 1 === activeLine) lineCls += ' code-line-active';
+      // Optional Review inline suggestion mark overlay (preserves exact char widths!)
+      if (typeof window.lncDecorateReviewLine === 'function') {
+        html = window.lncDecorateReviewLine(i + 1, line, html);
       }
-      out[i] = html;
+      out[i] = `<div class="${lineCls}">${html || ' '}</div>`;
     }
-    return out.join('\n') + '\n';
+    return out.join('');
   }
 
   function updateWebActiveLine() {
@@ -2168,11 +2171,33 @@ jobs:
     }
   }
 
+  function syncGutterWrapHeights() {
+    const ed = $('code-editor');
+    const hl = $('code-highlight');
+    const gut = $('code-gutter');
+    if (!ed || !hl || !gut) return;
+    if (ed.clientWidth > 0) hl.style.width = `${ed.clientWidth}px`;
+    const hlKids = hl.children;
+    const gutKids = gut.children;
+    const count = Math.min(hlKids.length, gutKids.length);
+    if (!count) return;
+    const heights = new Array(count);
+    for (let i = 0; i < count; i++) heights[i] = hlKids[i].getBoundingClientRect().height;
+    for (let i = 0; i < count; i++) {
+      if (heights[i] > 0) gutKids[i].style.height = `${heights[i]}px`;
+    }
+  }
+  if (typeof ResizeObserver !== 'undefined' && $('code-stage')) {
+    new ResizeObserver(() => syncGutterWrapHeights()).observe($('code-stage'));
+  }
+
   function renderWebEditor() {
     const ed = $('code-editor');
     const src = ed.value || '';
     const isBib = Boolean(state.activeFile && state.activeFile.toLowerCase().endsWith('.bib'));
-    $('code-highlight').innerHTML = highlightLatex(src, state.jumpHighlightLine, state.activeLineNum, isBib);
+    const hl = $('code-highlight');
+    if (ed.clientWidth > 0) hl.style.width = `${ed.clientWidth}px`;
+    hl.innerHTML = highlightLatex(src, state.jumpHighlightLine, state.activeLineNum, isBib);
     const srcLines = src.split('\n');
     const n = srcLines.length;
     const errMap = state.compileErrors instanceof Map ? state.compileErrors : null;
@@ -2196,6 +2221,7 @@ jobs:
         : `<div class="${cls}">${foldBtn}${i}</div>`);
     }
     $('code-gutter').innerHTML = g.join('');
+    syncGutterWrapHeights();
     syncWebScroll();
     renderWebOutline();
     scheduleWordPageCount();
@@ -2255,6 +2281,7 @@ jobs:
     clearTimeout(codeZoomSaveTimer);
     codeZoomSaveTimer = setTimeout(() => {
       try { localStorage.setItem('latexnc_web_code_px', String(codeFontSize)); } catch (_) {}
+      syncGutterWrapHeights();
       renderRemoteCursors();
     }, 120);
   }
@@ -2263,6 +2290,7 @@ jobs:
     if (Math.abs(diff) < 0.04) {
       codeZoomRaf = 0;
       commitCodeZoom(codeZoomTargetPx);
+      syncGutterWrapHeights();
       return;
     }
     commitCodeZoom(codeFontSize + diff * 0.36);
@@ -2272,6 +2300,99 @@ jobs:
     codeZoomTargetPx = Math.max(8.5, Math.min(26, px));
     if (!codeZoomRaf) codeZoomRaf = requestAnimationFrame(stepCodeZoom);
   }
+
+  // --- Fluid Elastic Rubber-Band Overscroll (Code Editor & PDF Preview) ---
+  (() => {
+    const reduced = () => Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const rubber = (raw, maxPx = 38) => {
+      const a = Math.abs(raw);
+      return Math.sign(raw) * ((maxPx * a) / (a + 70));
+    };
+    function attachElasticOverscroll(scroller, host, { horizontal = false } = {}) {
+      if (!scroller || !host) return;
+      let pullY = 0;
+      let pullX = 0;
+      let snapTimer = null;
+      let reboundTimer = null;
+      const rebound = () => {
+        clearTimeout(snapTimer);
+        if (pullY === 0 && pullX === 0) return;
+        pullY = 0;
+        pullX = 0;
+        host.classList.remove('elastic-pull');
+        host.classList.add('elastic-rebound');
+        host.style.setProperty('--overscroll-y', '0px');
+        if (horizontal) host.style.setProperty('--overscroll-x', '0px');
+        clearTimeout(reboundTimer);
+        reboundTimer = setTimeout(() => host.classList.remove('elastic-rebound'), 300);
+      };
+      const applyPull = () => {
+        clearTimeout(reboundTimer);
+        host.classList.remove('elastic-rebound');
+        host.classList.add('elastic-pull');
+        host.style.setProperty('--overscroll-y', `${rubber(pullY).toFixed(1)}px`);
+        if (horizontal) host.style.setProperty('--overscroll-x', `${rubber(pullX, 30).toFixed(1)}px`);
+        clearTimeout(snapTimer);
+        snapTimer = setTimeout(rebound, 120);
+      };
+      scroller.addEventListener('wheel', (e) => {
+        if (e.ctrlKey || e.metaKey || reduced()) return;
+        const atTop = scroller.scrollTop <= 0;
+        const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+        let hit = false;
+        if ((atTop && e.deltaY < 0) || (atBottom && e.deltaY > 0)) {
+          pullY = Math.max(-180, Math.min(180, pullY - e.deltaY * 0.45));
+          hit = true;
+        } else if (pullY !== 0 && Math.sign(e.deltaY) === Math.sign(pullY)) {
+          pullY = Math.sign(pullY) * Math.max(0, Math.abs(pullY) - Math.abs(e.deltaY) * 0.6);
+          if (Math.abs(pullY) < 2) { rebound(); return; }
+          hit = true;
+        }
+        if (horizontal && Math.abs(e.deltaX) > 0) {
+          const atLeft = scroller.scrollLeft <= 0;
+          const atRight = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1;
+          if ((atLeft && e.deltaX < 0) || (atRight && e.deltaX > 0)) {
+            pullX = Math.max(-140, Math.min(140, pullX - e.deltaX * 0.45));
+            hit = true;
+          }
+        }
+        if (hit) applyPull();
+      }, { passive: true });
+
+      let touchStartY = 0;
+      let touchStartX = 0;
+      scroller.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        touchStartY = e.touches[0].clientY;
+        touchStartX = e.touches[0].clientX;
+      }, { passive: true });
+      scroller.addEventListener('touchmove', (e) => {
+        if (e.touches.length !== 1 || reduced()) return;
+        const dy = e.touches[0].clientY - touchStartY;
+        const dx = e.touches[0].clientX - touchStartX;
+        const atTop = scroller.scrollTop <= 0;
+        const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+        let hit = false;
+        if ((atTop && dy > 0) || (atBottom && dy < 0)) {
+          pullY = Math.max(-180, Math.min(180, dy * 0.65));
+          hit = true;
+        }
+        if (horizontal) {
+          const atLeft = scroller.scrollLeft <= 0;
+          const atRight = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1;
+          if ((atLeft && dx > 0) || (atRight && dx < 0)) {
+            pullX = Math.max(-140, Math.min(140, dx * 0.65));
+            hit = true;
+          }
+        }
+        if (hit) applyPull();
+      }, { passive: true });
+      scroller.addEventListener('touchend', rebound, { passive: true });
+      scroller.addEventListener('touchcancel', rebound, { passive: true });
+    }
+    attachElasticOverscroll($('code-editor'), $('code-shell'), { horizontal: false });
+    attachElasticOverscroll($('pdf-pages-wrap'), $('pdf-pages-wrap'), { horizontal: true });
+  })();
 
   let pdfZoomRaf = 0;
   let pdfZoomTarget = state.pdfZoom;
@@ -2846,6 +2967,8 @@ jobs:
       }
     } else if (msg.type === 'tree_changed' && isAuthorizedWriter) {
       refreshProjectFiles(false);
+    } else if (msg.type === 'review_sync' && isAuthorizedWriter) {
+      if (typeof window.lncOnReviewRemote === 'function') window.lncOnReviewRemote(msg, peerLogin);
     }
     renderRemoteCursors();
   }
@@ -3907,6 +4030,7 @@ jobs:
           $('btn-bib-doi').classList.toggle('show', showDoi);
         }
         renderWebEditor();
+        if (typeof window.lncOnReviewFileSwitch === 'function') window.lncOnReviewFileSwitch();
         scheduleRealtimeBroadcast(false);
         prefetchBibFilesForAutocomplete();
       }
@@ -6198,7 +6322,6 @@ jobs:
       document.documentElement.dataset.theme = prefersDark ? 'dark' : 'light';
     }
     const isDark = document.documentElement.dataset.theme === 'dark';
-    if (typeof applyEditorTheme === 'function') applyEditorTheme(isDark ? 'dark' : 'light');
     const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
     if ($('dash-theme-ico')) $('dash-theme-ico').innerHTML = isDark ? SUN_SVG : MOON_SVG;
     if ($('btn-theme-toggle')) {
@@ -6259,106 +6382,476 @@ jobs:
     menu.addEventListener('click', close);
   })();
 
-  // Overleaf-style Editing / Reviewing dropdown (Suggestion mode = track changes)
+  // Overleaf-exact Review Panel (Track Changes, Inline Colored Highlights, Batch Accept/Reject, Comment Threads & Live Sync)
   (() => {
     const modeBtn = $('btn-suggest-mode');
     const menu = $('mode-menu');
     const badge = $('suggest-count-badge');
-    const drawer = $('suggest-drawer');
+    const revBtn = $('btn-review-panel');
+    const revBadge = $('review-open-badge');
+    const pane = $('review-pane');
+    const closeBtn = $('btn-review-close');
+    const trackSwitch = $('btn-track-switch');
+    const scopeBtns = document.querySelectorAll('.rev-scope-btn');
+    const tabBtns = document.querySelectorAll('.rev-tab');
+    const addCmtBtn = $('btn-add-comment');
+    const selCmtFab = $('btn-sel-comment');
+    const batchBar = $('rev-batch-bar');
+    const batchLbl = $('rev-batch-lbl');
+    const batchOkBtn = $('btn-rev-batch-ok');
+    const batchNoBtn = $('btn-rev-batch-no');
+    const composer = $('rev-composer');
+    const compQuote = $('rev-composer-quote');
+    const compTxt = $('rev-composer-txt');
+    const compCancel = $('btn-rev-cmt-cancel');
+    const compPost = $('btn-rev-cmt-post');
+    const cardsBox = $('rev-cards-box');
     const ed = $('code-editor');
-    if (!modeBtn || !menu || !drawer || !ed) return;
+    if (!modeBtn || !menu || !pane || !cardsBox || !ed) return;
+
     const PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>';
     const REV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 11l2 2 5-5"/></svg>';
-    let suggestOn = false;
-    let lastSnapshot = ed.value;
-    let suggestTimer = null;
-    const suggestions = [];
+    const AUTHOR_PALETTE = ['#3B82F6', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6', '#06B6D4', '#EF4444', '#84CC16'];
+
     const isEn = () => typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
     const T = (fr, en) => (isEn() ? en : fr);
+    const uid = () => `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    const fmtTime = (ts) => {
+      const d = new Date(ts || Date.now());
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
+    const authorColor = (name) => {
+      const s = String(name || 'user');
+      let h = 0;
+      for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+      return AUTHOR_PALETTE[Math.abs(h) % AUTHOR_PALETTE.length];
+    };
+    const myLogin = () => (state.user && state.user.login ? `@${state.user.login}` : (($('user-login') && $('user-login').textContent) || T('Vous', 'You')));
 
-    function renderSuggestions() {
-      modeBtn.classList.toggle('reviewing', suggestOn);
-      const ico = $('mode-ico');
-      if (ico) ico.innerHTML = suggestOn ? REV : PEN;
-      modeBtn.title = suggestOn ? T('Mode suggestion actif', 'Reviewing mode on') : T('Mode édition', 'Editing mode');
-      menu.querySelectorAll('.mode-opt').forEach((o) => o.classList.toggle('active', (o.dataset.mode === 'review') === suggestOn));
-      if (badge) {
-        badge.style.display = suggestions.length ? 'inline-block' : 'none';
-        badge.textContent = String(suggestions.length);
+    let panelOpen = false;
+    let trackOn = false;
+    let trackScope = 'self'; // 'self' | 'everyone'
+    let activeTab = 'active'; // 'active' | 'resolved'
+    let lastSnapshot = ed.value;
+    let suggestTimer = null;
+    let suppressTrack = false;
+    let pendingCommentAnchor = null;
+    const selectedIds = new Set();
+
+    // Persistent review store per repo: { trackForAll: boolean, suggestions: [], comments: [] }
+    let revStore = { trackForAll: false, suggestions: [], comments: [] };
+
+    const repoKey = () => (state.activeRepo ? `latexnc_review_v1:${state.activeRepo.fullName || state.activeRepo.repo}` : '');
+    function saveReviewStore() {
+      const k = repoKey();
+      if (!k) return;
+      try { localStorage.setItem(k, JSON.stringify(revStore)); } catch (_) {}
+    }
+    function loadReviewStore() {
+      revStore = { trackForAll: false, suggestions: [], comments: [] };
+      selectedIds.clear();
+      const k = repoKey();
+      if (k) {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(k) || 'null');
+          if (parsed && typeof parsed === 'object') {
+            revStore.trackForAll = Boolean(parsed.trackForAll);
+            revStore.suggestions = Array.isArray(parsed.suggestions) ? parsed.suggestions.slice(0, 120) : [];
+            revStore.comments = Array.isArray(parsed.comments) ? parsed.comments.slice(0, 120) : [];
+          }
+        } catch (_) {}
       }
-      drawer.classList.toggle('open', suggestOn || suggestions.length > 0);
-      drawer.innerHTML = '';
-      if (!suggestions.length) {
+      if (revStore.trackForAll) {
+        trackOn = true;
+        trackScope = 'everyone';
+      }
+    }
+    function isTrackingActive() {
+      return Boolean(trackOn || revStore.trackForAll);
+    }
+    function broadcastReview(payload) {
+      rtBroadcast({ type: 'review_sync', ...payload });
+    }
+
+    function jumpToReviewLine(file, lineNum) {
+      const go = () => {
+        const ln = Math.max(1, Number(lineNum) || 1);
+        const lines = (ed.value || '').split('\n');
+        let pos = 0;
+        for (let i = 0; i < Math.min(ln - 1, lines.length); i++) pos += lines[i].length + 1;
+        state.jumpHighlightLine = ln;
+        state.activeLineNum = ln;
+        ed.focus();
+        ed.setSelectionRange(pos, pos);
+        renderWebEditor();
+        const hlKid = $('code-highlight') && $('code-highlight').children[ln - 1];
+        if (hlKid) ed.scrollTop = Math.max(0, hlKid.offsetTop - ed.clientHeight * 0.35);
+        syncWebScroll();
+        setTimeout(() => { if (state.jumpHighlightLine === ln) { state.jumpHighlightLine = null; renderWebEditor(); } }, 1600);
+      };
+      if (file && file !== state.activeFile) {
+        openFile(file).then(go).catch(() => {});
+      } else {
+        go();
+      }
+    }
+
+    // Inline suggestion highlight decorator for highlightLatex (preserves exact char widths!)
+    window.lncDecorateReviewLine = (lineNum, rawLine, html) => {
+      const curFile = state.activeFile || '';
+      const openHere = revStore.suggestions.filter((s) => s.status === 'open' && s.file === curFile && s.line === lineNum);
+      if (!openHere.length) return html;
+      let out = html;
+      for (const s of openHere) {
+        const col = safeHexColor(s.color) || '#3B82F6';
+        if (s.added && !s.added.includes('\n')) {
+          const escAdd = esc(s.added);
+          const idx = out.indexOf(escAdd);
+          if (idx >= 0) {
+            out = out.slice(0, idx) + `<mark class="rev-add" style="--rev-c:${col}">${escAdd}</mark>` + out.slice(idx + escAdd.length);
+            continue;
+          }
+        }
+        if (s.removed) {
+          out = `<span class="rev-del-pin" style="--rev-c:${col}"></span>` + out;
+        }
+      }
+      return out;
+    };
+
+    function applySuggestionDecision(s, decision, fromRemote = false) {
+      if (!s || s.status !== 'open') return;
+      if (decision === 'rejected' && !fromRemote) {
+        // Revert the suggested edit cleanly in the active file (or cached file)
+        const revertText = (txt) => {
+          if (s.type === 'add' && s.added) {
+            const at = typeof s.offset === 'number' && txt.slice(s.offset, s.offset + s.added.length) === s.added
+              ? s.offset : txt.indexOf(s.added);
+            if (at >= 0) return txt.slice(0, at) + txt.slice(at + s.added.length);
+          } else if (s.type === 'del' && s.removed) {
+            const at = Math.max(0, Math.min(txt.length, typeof s.offset === 'number' ? s.offset : txt.length));
+            return txt.slice(0, at) + s.removed + txt.slice(at);
+          } else if (s.type === 'replace') {
+            if (s.added) {
+              const at = typeof s.offset === 'number' && txt.slice(s.offset, s.offset + s.added.length) === s.added
+                ? s.offset : txt.indexOf(s.added);
+              if (at >= 0) return txt.slice(0, at) + (s.removed || '') + txt.slice(at + s.added.length);
+            } else if (s.removed) {
+              const at = Math.max(0, Math.min(txt.length, typeof s.offset === 'number' ? s.offset : txt.length));
+              return txt.slice(0, at) + s.removed + txt.slice(at);
+            }
+          }
+          return txt;
+        };
+        if (state.activeFile === s.file) {
+          suppressTrack = true;
+          const nextTxt = revertText(ed.value);
+          if (nextTxt !== ed.value) {
+            ed.value = nextTxt;
+            lastSnapshot = nextTxt;
+            ed.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          suppressTrack = false;
+        }
+      }
+      s.status = decision; // 'accepted' | 'rejected'
+      s.decidedBy = myLogin();
+      s.decidedAt = Date.now();
+      selectedIds.delete(s.id);
+      saveReviewStore();
+      if (!fromRemote) broadcastReview({ action: 'suggest_decide', id: s.id, status: decision });
+      renderWebEditor();
+      renderReviewPanel();
+    }
+
+    function openPanel(open) {
+      panelOpen = Boolean(open);
+      pane.classList.toggle('open', panelOpen);
+      if (revBtn) revBtn.classList.toggle('active', panelOpen);
+      syncGutterWrapHeights();
+      renderReviewPanel();
+    }
+
+    function renderReviewPanel() {
+      const tracking = isTrackingActive();
+      modeBtn.classList.toggle('reviewing', tracking);
+      const ico = $('mode-ico');
+      if (ico) ico.innerHTML = tracking ? REV : PEN;
+      modeBtn.title = tracking ? T('Mode suggestion actif', 'Reviewing mode on') : T('Mode édition', 'Editing mode');
+      menu.querySelectorAll('.mode-opt').forEach((o) => o.classList.toggle('active', (o.dataset.mode === 'review') === tracking));
+
+      if (trackSwitch) {
+        trackSwitch.classList.toggle('on', tracking);
+        trackSwitch.setAttribute('aria-checked', tracking ? 'true' : 'false');
+      }
+      scopeBtns.forEach((b) => b.classList.toggle('active', b.dataset.scope === (revStore.trackForAll ? 'everyone' : trackScope)));
+
+      const openSugs = revStore.suggestions.filter((s) => s.status === 'open');
+      const resSugs = revStore.suggestions.filter((s) => s.status !== 'open');
+      const openCmts = revStore.comments.filter((c) => !c.resolved);
+      const resCmts = revStore.comments.filter((c) => c.resolved);
+      const activeTotal = openSugs.length + openCmts.length;
+      const resolvedTotal = resSugs.length + resCmts.length;
+
+      if (badge) { badge.style.display = openSugs.length ? 'inline-block' : 'none'; badge.textContent = String(openSugs.length); }
+      if (revBadge) { revBadge.style.display = activeTotal ? 'inline-block' : 'none'; revBadge.textContent = String(activeTotal); }
+
+      if ($('rev-tab-active')) $('rev-tab-active').textContent = `${T('Actifs', 'Active')} (${activeTotal})`;
+      if ($('rev-tab-resolved')) $('rev-tab-resolved').textContent = `${T('Résolus', 'Resolved')} (${resolvedTotal})`;
+      tabBtns.forEach((b) => b.classList.toggle('active', b.dataset.revTab === activeTab));
+
+      if (addCmtBtn) addCmtBtn.textContent = T('+ Commentaire', '+ Add Comment');
+      if (selCmtFab) selCmtFab.textContent = T('+ Commenter', '+ Add Comment');
+      if (compTxt) compTxt.placeholder = T('Écrire un commentaire...', 'Write a comment...');
+      if (compCancel) compCancel.textContent = T('Annuler', 'Cancel');
+      if (compPost) compPost.textContent = T('Publier', 'Post');
+
+      // Batch bar for open suggestions
+      const showBatch = activeTab === 'active' && openSugs.length > 0;
+      if (batchBar) batchBar.classList.toggle('open', showBatch);
+      if (showBatch) {
+        const selCnt = openSugs.filter((s) => selectedIds.has(s.id)).length;
+        if (batchLbl) batchLbl.textContent = selCnt ? T(`${selCnt} sélectionné(s)`, `${selCnt} selected`) : T(`${openSugs.length} suggestion(s)`, `${openSugs.length} suggestion(s)`);
+        if (batchOkBtn) batchOkBtn.textContent = selCnt ? T(`✓ Accepter (${selCnt})`, `✓ Accept (${selCnt})`) : T('✓ Tout accepter', '✓ Accept all');
+        if (batchNoBtn) batchNoBtn.textContent = selCnt ? T(`✕ Rejeter (${selCnt})`, `✕ Reject (${selCnt})`) : T('✕ Tout rejeter', '✕ Reject all');
+      }
+
+      cardsBox.innerHTML = '';
+      const sugs = (activeTab === 'active' ? openSugs : resSugs).slice().sort((a, b) => (a.line || 0) - (b.line || 0));
+      const cmts = (activeTab === 'active' ? openCmts : resCmts).slice().sort((a, b) => (a.line || 0) - (b.line || 0));
+
+      if (!sugs.length && !cmts.length) {
         const empty = document.createElement('div');
-        empty.style.cssText = 'font-size:11.5px;color:var(--text-3);padding:2px 4px;';
-        empty.textContent = T('Mode suggestion actif — vos modifications apparaîtront ici pour être acceptées ou refusées.', 'Reviewing mode on — your edits will appear here to accept or reject.');
-        drawer.appendChild(empty);
+        empty.style.cssText = 'font-size:11.5px;color:var(--text-3);padding:12px 4px;text-align:center;line-height:1.5;';
+        empty.textContent = activeTab === 'active'
+          ? (tracking
+            ? T('Suivi actif — modifiez le code pour créer des suggestions, ou sélectionnez du texte pour commenter.', 'Track Changes on — edit code to create suggestions, or select text to add a comment.')
+            : T('Activez « Suivi des modifications » pour proposer des changements, ou cliquez sur « + Commentaire ».', 'Turn on "Track Changes" to suggest edits, or click "+ Add Comment".'))
+          : T('Aucun élément résolu pour le moment.', 'No resolved items yet.');
+        cardsBox.appendChild(empty);
         return;
       }
-      for (const s of suggestions) {
-        const item = document.createElement('div');
-        item.className = 'suggest-item';
-        const meta = document.createElement('div');
-        meta.className = 'suggest-item-meta';
-        const head = document.createElement('div');
-        head.className = 'suggest-item-head';
-        const who = document.createElement('strong');
-        who.textContent = s.author;
-        const when = document.createElement('span');
-        when.textContent = '· ' + s.time + ' · ' + s.file;
-        head.append(who, when);
+
+      // Render suggestion cards
+      for (const s of sugs) {
+        const card = document.createElement('div');
+        card.className = 'rev-card' + (s.status !== 'open' ? ' is-resolved' : '');
+        card.style.setProperty('--rev-c', safeHexColor(s.color) || '#3B82F6');
+
+        const top = document.createElement('div');
+        top.className = 'rev-card-top';
+        const who = document.createElement('div');
+        who.className = 'rev-card-who';
+        if (s.status === 'open') {
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = selectedIds.has(s.id);
+          chk.title = T('Sélectionner pour action en lot', 'Select for batch action');
+          chk.onchange = () => {
+            if (chk.checked) selectedIds.add(s.id); else selectedIds.delete(s.id);
+            renderReviewPanel();
+          };
+          who.appendChild(chk);
+        }
+        const dot = document.createElement('span'); dot.className = 'rev-dot';
+        const auth = document.createElement('span'); auth.className = 'rev-author'; auth.textContent = s.author;
+        const tm = document.createElement('span'); tm.className = 'rev-time'; tm.textContent = fmtTime(s.ts);
+        who.append(dot, auth, tm);
+
+        const lnBtn = document.createElement('button');
+        lnBtn.type = 'button'; lnBtn.className = 'rev-line-btn';
+        lnBtn.textContent = `L.${s.line || 1}`;
+        lnBtn.title = `${s.file || 'main.tex'} — ${T('Aller à la ligne', 'Jump to line')} ${s.line || 1}`;
+        lnBtn.onclick = () => jumpToReviewLine(s.file, s.line);
+        top.append(who, lnBtn);
+
+        const kindLbl = document.createElement('div');
+        kindLbl.style.cssText = 'font-size:10.5px;color:var(--text-3);';
+        const kindTxt = s.type === 'replace' ? T('Remplacement', 'Replaced') : (s.type === 'del' ? T('Suppression', 'Deleted') : T('Ajout', 'Added'));
+        const statusSuffix = s.status === 'accepted' ? ` · ${T('Acceptée', 'Accepted')}` : (s.status === 'rejected' ? ` · ${T('Rejetée', 'Rejected')}` : '');
+        kindLbl.textContent = `${kindTxt} · ${s.file || 'main.tex'}${statusSuffix}`;
+
         const diff = document.createElement('div');
-        diff.className = 'suggest-diff';
+        diff.className = 'rev-diff';
         if (s.removed) {
           const del = document.createElement('span');
-          del.className = 'suggest-del';
+          del.className = 'rev-diff-del';
           del.textContent = s.removed;
           diff.appendChild(del);
-          diff.appendChild(document.createTextNode(' '));
+          if (s.added) diff.appendChild(document.createTextNode(' '));
         }
         if (s.added) {
           const add = document.createElement('span');
-          add.className = 'suggest-add';
+          add.className = 'rev-diff-add';
           add.textContent = s.added;
           diff.appendChild(add);
         }
-        meta.append(head, diff);
-        const acts = document.createElement('div');
-        acts.className = 'suggest-actions';
-        const okBtn = document.createElement('button');
-        okBtn.className = 'suggest-act-btn ok';
-        okBtn.type = 'button';
-        okBtn.title = T('Accepter la suggestion', 'Accept suggestion');
-        okBtn.textContent = '✓';
-        okBtn.onclick = () => {
-          const idx = suggestions.indexOf(s);
-          if (idx >= 0) suggestions.splice(idx, 1);
-          renderSuggestions();
-          toast(T('✓ Suggestion acceptée', '✓ Suggestion accepted'));
-        };
-        const noBtn = document.createElement('button');
-        noBtn.className = 'suggest-act-btn no';
-        noBtn.type = 'button';
-        noBtn.title = T('Refuser la suggestion (restaurer le texte précédent)', 'Reject suggestion (restore previous text)');
-        noBtn.textContent = '✕';
-        noBtn.onclick = () => {
-          if (state.activeFile === s.file && s.added && ed.value.includes(s.added)) {
-            ed.value = ed.value.replace(s.added, s.removed || '');
-            lastSnapshot = ed.value;
-            ed.dispatchEvent(new Event('input', { bubbles: true }));
+
+        card.append(top, kindLbl, diff);
+        if (s.status === 'open') {
+          const acts = document.createElement('div');
+          acts.className = 'rev-card-acts';
+          const ok = document.createElement('button');
+          ok.type = 'button'; ok.className = 'rev-btn-sm ok';
+          ok.textContent = T('✓ Accepter', '✓ Accept');
+          ok.onclick = () => { applySuggestionDecision(s, 'accepted'); toast(T('✓ Suggestion acceptée', '✓ Suggestion accepted')); };
+          const no = document.createElement('button');
+          no.type = 'button'; no.className = 'rev-btn-sm no';
+          no.textContent = T('✕ Rejeter', '✕ Reject');
+          no.onclick = () => { applySuggestionDecision(s, 'rejected'); toast(T('Suggestion rejetée', 'Suggestion rejected')); };
+          acts.append(ok, no);
+          card.appendChild(acts);
+        }
+        cardsBox.appendChild(card);
+      }
+
+      // Render comment threads
+      const me = myLogin();
+      for (const c of cmts) {
+        const card = document.createElement('div');
+        card.className = 'rev-card' + (c.resolved ? ' is-resolved' : '');
+        card.style.setProperty('--rev-c', safeHexColor(c.color) || '#3B82F6');
+
+        const top = document.createElement('div');
+        top.className = 'rev-card-top';
+        const who = document.createElement('div'); who.className = 'rev-card-who';
+        const dot = document.createElement('span'); dot.className = 'rev-dot';
+        const auth = document.createElement('span'); auth.className = 'rev-author'; auth.textContent = c.author;
+        const tm = document.createElement('span'); tm.className = 'rev-time'; tm.textContent = fmtTime(c.ts);
+        who.append(dot, auth, tm);
+        const lnBtn = document.createElement('button');
+        lnBtn.type = 'button'; lnBtn.className = 'rev-line-btn';
+        lnBtn.textContent = `L.${c.line || 1}`;
+        lnBtn.title = `${c.file || 'main.tex'} — ${T('Aller à la ligne', 'Jump to line')} ${c.line || 1}`;
+        lnBtn.onclick = () => jumpToReviewLine(c.file, c.line);
+        top.append(who, lnBtn);
+        card.appendChild(top);
+
+        if (c.quote) {
+          const q = document.createElement('div');
+          q.className = 'rev-composer-quote';
+          q.textContent = c.quote;
+          card.appendChild(q);
+        }
+
+        const bodyEl = document.createElement('div');
+        bodyEl.className = 'rev-cmt-body';
+        bodyEl.textContent = c.text;
+        card.appendChild(bodyEl);
+
+        // Replies
+        if (Array.isArray(c.replies) && c.replies.length) {
+          const repBox = document.createElement('div');
+          repBox.className = 'rev-replies';
+          for (const rep of c.replies) {
+            const rr = document.createElement('div');
+            rr.className = 'rev-reply-row';
+            const rh = document.createElement('div');
+            rh.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:10.5px;color:var(--text-3);';
+            const rLeft = document.createElement('span');
+            const rAuth = document.createElement('strong'); rAuth.style.color = 'var(--text-1)'; rAuth.textContent = rep.author;
+            rLeft.append(rAuth, document.createTextNode(` · ${fmtTime(rep.ts)}`));
+            rh.appendChild(rLeft);
+            if (rep.author === me && !c.resolved) {
+              const eBtn = document.createElement('button');
+              eBtn.type = 'button'; eBtn.className = 'rev-btn-sm'; eBtn.style.height = '18px'; eBtn.style.fontSize = '10px';
+              eBtn.textContent = T('Modifier', 'Edit');
+              eBtn.onclick = () => {
+                const edited = prompt(T('Modifier votre réponse :', 'Edit your reply:'), rep.text);
+                if (edited !== null && edited.trim()) {
+                  rep.text = edited.trim();
+                  saveReviewStore();
+                  broadcastReview({ action: 'comment_update', comment: c });
+                  renderReviewPanel();
+                }
+              };
+              rh.appendChild(eBtn);
+            }
+            const rb = document.createElement('div');
+            rb.className = 'rev-cmt-body';
+            rb.textContent = rep.text;
+            rr.append(rh, rb);
+            repBox.appendChild(rr);
           }
-          const idx = suggestions.indexOf(s);
-          if (idx >= 0) suggestions.splice(idx, 1);
-          renderSuggestions();
-          toast(T('Suggestion refusée', 'Suggestion rejected'));
+          card.appendChild(repBox);
+        }
+
+        // Reply input (when active)
+        if (!c.resolved) {
+          const form = document.createElement('form');
+          form.className = 'rev-reply-form';
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.placeholder = T('Répondre...', 'Reply...');
+          const send = document.createElement('button');
+          send.type = 'submit'; send.className = 'rev-btn-sm';
+          send.textContent = '↳';
+          send.title = T('Envoyer la réponse', 'Send reply');
+          form.onsubmit = (e) => {
+            e.preventDefault();
+            const v = inp.value.trim();
+            if (!v) return;
+            if (!Array.isArray(c.replies)) c.replies = [];
+            c.replies.push({ id: uid(), author: myLogin(), color: authorColor(myLogin()), ts: Date.now(), text: v });
+            saveReviewStore();
+            broadcastReview({ action: 'comment_update', comment: c });
+            renderReviewPanel();
+          };
+          form.append(inp, send);
+          card.appendChild(form);
+        }
+
+        // Actions: Edit own comment + Resolve / Reopen
+        const acts = document.createElement('div');
+        acts.className = 'rev-card-acts';
+        if (c.author === me && !c.resolved) {
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button'; editBtn.className = 'rev-btn-sm';
+          editBtn.textContent = T('Modifier', 'Edit');
+          editBtn.onclick = () => {
+            const edited = prompt(T('Modifier votre commentaire :', 'Edit your comment:'), c.text);
+            if (edited !== null && edited.trim()) {
+              c.text = edited.trim();
+              saveReviewStore();
+              broadcastReview({ action: 'comment_update', comment: c });
+              renderReviewPanel();
+            }
+          };
+          acts.appendChild(editBtn);
+        }
+        const resBtn = document.createElement('button');
+        resBtn.type = 'button'; resBtn.className = 'rev-btn-sm' + (c.resolved ? '' : ' ok');
+        resBtn.textContent = c.resolved ? T('↺ Rouvrir', '↺ Reopen') : T('✓ Résoudre', '✓ Resolve');
+        resBtn.onclick = () => {
+          c.resolved = !c.resolved;
+          saveReviewStore();
+          broadcastReview({ action: 'comment_update', comment: c });
+          renderReviewPanel();
+          toast(c.resolved ? T('✓ Discussion résolue', '✓ Thread resolved') : T('Discussion rouverte', 'Thread reopened'));
         };
-        acts.append(okBtn, noBtn);
-        item.append(meta, acts);
-        drawer.appendChild(item);
+        acts.appendChild(resBtn);
+        card.appendChild(acts);
+        cardsBox.appendChild(card);
       }
     }
-    window.refreshSuggestUi = renderSuggestions;
 
+    function openCommentComposer() {
+      const start = ed.selectionStart || 0;
+      const end = ed.selectionEnd || 0;
+      const line = ed.value.slice(0, start).split('\n').length;
+      const sel = ed.value.slice(start, end).trim();
+      const lineTxt = (ed.value.split('\n')[line - 1] || '').trim();
+      pendingCommentAnchor = { file: state.activeFile || 'main.tex', line, quote: (sel || lineTxt).slice(0, 120) };
+      openPanel(true);
+      activeTab = 'active';
+      if (compQuote) compQuote.textContent = `L.${line} · ${pendingCommentAnchor.quote || '(ligne vide)'}`;
+      if (compTxt) compTxt.value = '';
+      if (composer) composer.classList.add('open');
+      if (selCmtFab) selCmtFab.classList.remove('open');
+      setTimeout(() => { if (compTxt) compTxt.focus(); }, 40);
+    }
+
+    // Wire toolbar & panel controls
     const closeMenu = () => { menu.classList.remove('open'); modeBtn.setAttribute('aria-expanded', 'false'); };
     modeBtn.onclick = (e) => {
       e.stopPropagation();
@@ -6372,17 +6865,111 @@ jobs:
     };
     menu.querySelectorAll('.mode-opt').forEach((o) => {
       o.onclick = () => {
-        suggestOn = o.dataset.mode === 'review';
+        const wantReview = o.dataset.mode === 'review';
+        trackOn = wantReview;
+        if (!wantReview && revStore.trackForAll) {
+          revStore.trackForAll = false;
+          trackScope = 'self';
+          saveReviewStore();
+          broadcastReview({ action: 'track_scope', trackForAll: false });
+        }
         lastSnapshot = ed.value;
         closeMenu();
-        renderSuggestions();
+        if (wantReview) openPanel(true);
+        else renderReviewPanel();
       };
     });
+    if (revBtn) revBtn.onclick = () => openPanel(!panelOpen);
+    if (closeBtn) closeBtn.onclick = () => openPanel(false);
+    if (trackSwitch) {
+      trackSwitch.onclick = () => {
+        trackOn = !isTrackingActive();
+        if (!trackOn && revStore.trackForAll) {
+          revStore.trackForAll = false;
+          saveReviewStore();
+          broadcastReview({ action: 'track_scope', trackForAll: false });
+        } else if (trackOn && trackScope === 'everyone') {
+          revStore.trackForAll = true;
+          saveReviewStore();
+          broadcastReview({ action: 'track_scope', trackForAll: true });
+        }
+        lastSnapshot = ed.value;
+        renderReviewPanel();
+      };
+    }
+    scopeBtns.forEach((b) => {
+      b.onclick = () => {
+        trackScope = b.dataset.scope === 'everyone' ? 'everyone' : 'self';
+        revStore.trackForAll = (trackScope === 'everyone');
+        if (revStore.trackForAll) trackOn = true;
+        saveReviewStore();
+        broadcastReview({ action: 'track_scope', trackForAll: revStore.trackForAll });
+        renderReviewPanel();
+        toast(revStore.trackForAll ? T('Suivi activé pour tous les collaborateurs', 'Track Changes enabled for everyone') : T('Suivi activé pour vous uniquement', 'Track Changes set for you only'));
+      };
+    });
+    tabBtns.forEach((b) => {
+      b.onclick = () => { activeTab = b.dataset.revTab === 'resolved' ? 'resolved' : 'active'; renderReviewPanel(); };
+    });
+    if (addCmtBtn) addCmtBtn.onclick = openCommentComposer;
+    if (selCmtFab) selCmtFab.onclick = openCommentComposer;
+    if (compCancel) compCancel.onclick = () => { if (composer) composer.classList.remove('open'); pendingCommentAnchor = null; };
+    if (compPost) {
+      compPost.onclick = () => {
+        const text = (compTxt && compTxt.value || '').trim();
+        if (!text || !pendingCommentAnchor) return;
+        const me = myLogin();
+        const c = {
+          id: uid(),
+          file: pendingCommentAnchor.file,
+          line: pendingCommentAnchor.line,
+          quote: pendingCommentAnchor.quote,
+          author: me,
+          color: authorColor(me),
+          ts: Date.now(),
+          text,
+          replies: [],
+          resolved: false,
+        };
+        revStore.comments.unshift(c);
+        saveReviewStore();
+        broadcastReview({ action: 'comment_add', comment: c });
+        if (composer) composer.classList.remove('open');
+        pendingCommentAnchor = null;
+        renderReviewPanel();
+      };
+    }
+    const runBatch = (decision) => {
+      const openSugs = revStore.suggestions.filter((s) => s.status === 'open');
+      const targets = selectedIds.size ? openSugs.filter((s) => selectedIds.has(s.id)) : openSugs;
+      if (!targets.length) return;
+      // Apply in reverse offset order so multi-rejection offsets stay valid
+      const ordered = targets.slice().sort((a, b) => (b.offset || 0) - (a.offset || 0));
+      for (const s of ordered) applySuggestionDecision(s, decision, false);
+      toast(decision === 'accepted'
+        ? T(`✓ ${ordered.length} suggestion(s) acceptée(s)`, `✓ ${ordered.length} suggestion(s) accepted`)
+        : T(`${ordered.length} suggestion(s) rejetée(s)`, `${ordered.length} suggestion(s) rejected`));
+    };
+    if (batchOkBtn) batchOkBtn.onclick = () => runBatch('accepted');
+    if (batchNoBtn) batchNoBtn.onclick = () => runBatch('rejected');
+
+    // Show floating "+ Comment" pill when user selects text in the code editor
+    const updateSelFab = () => {
+      if (!selCmtFab) return;
+      const hasSel = document.activeElement === ed && (ed.selectionEnd - ed.selectionStart) >= 2;
+      selCmtFab.classList.toggle('open', hasSel);
+    };
+    ed.addEventListener('select', updateSelFab);
+    ed.addEventListener('mouseup', () => setTimeout(updateSelFab, 10));
+    ed.addEventListener('keyup', updateSelFab);
+    ed.addEventListener('blur', () => setTimeout(() => { if (selCmtFab && document.activeElement !== selCmtFab) selCmtFab.classList.remove('open'); }, 150));
+
     document.addEventListener('click', (e) => { if (!e.target.closest('#mode-menu') && !e.target.closest('#btn-suggest-mode')) closeMenu(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
+    // Record suggestions on input while Track Changes is ON
     ed.addEventListener('input', () => {
-      if (!suggestOn) { lastSnapshot = ed.value; return; }
+      if (suppressTrack || !isTrackingActive()) { lastSnapshot = ed.value; return; }
       clearTimeout(suggestTimer);
       suggestTimer = setTimeout(() => {
         const before = lastSnapshot;
@@ -6393,20 +6980,86 @@ jobs:
         let endB = before.length;
         let endA = after.length;
         while (endB > start && endA > start && before[endB - 1] === after[endA - 1]) { endB--; endA--; }
-        const removed = before.slice(start, endB).slice(0, 120);
-        const added = after.slice(start, endA).slice(0, 120);
+        const removed = before.slice(start, endB).slice(0, 240);
+        const added = after.slice(start, endA).slice(0, 240);
         lastSnapshot = after;
         if (!removed && !added) return;
-        const now = new Date();
-        const hh = String(now.getHours()).padStart(2, '0');
-        const mm = String(now.getMinutes()).padStart(2, '0');
-        const author = ($('user-login') && $('user-login').textContent) || T('Vous', 'You');
-        suggestions.unshift({ author, time: hh + ':' + mm, file: state.activeFile || 'main.tex', removed, added });
-        if (suggestions.length > 30) suggestions.pop();
-        renderSuggestions();
-      }, 650);
+        const line = after.slice(0, start).split('\n').length;
+        const type = removed && added ? 'replace' : (removed ? 'del' : 'add');
+        const me = myLogin();
+        const curFile = state.activeFile || 'main.tex';
+        // Coalesce contiguous typing by same author on same line within 1.4s
+        const top = revStore.suggestions[0];
+        if (top && top.status === 'open' && top.author === me && top.file === curFile && top.line === line && (Date.now() - top.ts) < 1400 && type === 'add' && top.type === 'add' && top.offset + top.added.length === start) {
+          top.added = (top.added + added).slice(0, 240);
+          top.ts = Date.now();
+          saveReviewStore();
+          broadcastReview({ action: 'suggest_upsert', suggestion: top });
+        } else {
+          const item = { id: uid(), file: curFile, line, offset: start, removed, added, type, author: me, color: authorColor(me), ts: Date.now(), status: 'open' };
+          revStore.suggestions.unshift(item);
+          if (revStore.suggestions.length > 120) revStore.suggestions.pop();
+          saveReviewStore();
+          broadcastReview({ action: 'suggest_upsert', suggestion: item });
+        }
+        renderWebEditor();
+        renderReviewPanel();
+      }, 450);
     });
-    renderSuggestions();
+
+    // Realtime & lifecycle hooks
+    window.lncOnReviewProjectOpen = () => {
+      loadReviewStore();
+      lastSnapshot = ed.value;
+      renderReviewPanel();
+      setTimeout(() => broadcastReview({ action: 'request_snapshot' }), 900);
+    };
+    window.lncOnReviewFileSwitch = () => {
+      lastSnapshot = ed.value;
+      if (selCmtFab) selCmtFab.classList.remove('open');
+      renderReviewPanel();
+    };
+    window.lncOnReviewRemote = (msg, peerLogin) => {
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.action === 'track_scope') {
+        revStore.trackForAll = Boolean(msg.trackForAll);
+        if (revStore.trackForAll) { trackOn = true; trackScope = 'everyone'; }
+        saveReviewStore();
+        renderReviewPanel();
+      } else if (msg.action === 'suggest_upsert' && msg.suggestion && msg.suggestion.id) {
+        const s = { ...msg.suggestion, author: `@${peerLogin}`, color: authorColor(`@${peerLogin}`) };
+        const idx = revStore.suggestions.findIndex((x) => x.id === s.id);
+        if (idx >= 0) revStore.suggestions[idx] = s; else revStore.suggestions.unshift(s);
+        saveReviewStore(); renderWebEditor(); renderReviewPanel();
+      } else if (msg.action === 'suggest_decide' && msg.id) {
+        const s = revStore.suggestions.find((x) => x.id === msg.id);
+        if (s) { s.status = msg.status === 'rejected' ? 'rejected' : 'accepted'; saveReviewStore(); renderWebEditor(); renderReviewPanel(); }
+      } else if (msg.action === 'comment_add' && msg.comment && msg.comment.id) {
+        const c = { ...msg.comment, author: `@${peerLogin}`, color: authorColor(`@${peerLogin}`) };
+        if (!revStore.comments.some((x) => x.id === c.id)) revStore.comments.unshift(c);
+        saveReviewStore(); renderReviewPanel();
+      } else if (msg.action === 'comment_update' && msg.comment && msg.comment.id) {
+        const idx = revStore.comments.findIndex((x) => x.id === msg.comment.id);
+        if (idx >= 0) revStore.comments[idx] = msg.comment; else revStore.comments.unshift(msg.comment);
+        saveReviewStore(); renderReviewPanel();
+      } else if (msg.action === 'request_snapshot') {
+        if (revStore.suggestions.length || revStore.comments.length || revStore.trackForAll) {
+          broadcastReview({ action: 'snapshot', store: revStore });
+        }
+      } else if (msg.action === 'snapshot' && msg.store) {
+        const st = msg.store;
+        if (st.trackForAll) { revStore.trackForAll = true; trackOn = true; trackScope = 'everyone'; }
+        if (Array.isArray(st.suggestions)) {
+          for (const s of st.suggestions) if (s && s.id && !revStore.suggestions.some((x) => x.id === s.id)) revStore.suggestions.push(s);
+        }
+        if (Array.isArray(st.comments)) {
+          for (const c of st.comments) if (c && c.id && !revStore.comments.some((x) => x.id === c.id)) revStore.comments.push(c);
+        }
+        saveReviewStore(); renderWebEditor(); renderReviewPanel();
+      }
+    };
+    window.refreshSuggestUi = renderReviewPanel;
+    renderReviewPanel();
   })();
 
   // --- Overleaf Math Preview (Self-Hosted MathJax 3 SVG, Hover + Cursor, Custom Macros) ---
@@ -7424,8 +8077,52 @@ jobs:
       btn.disabled = true;
       try {
         const res = await workerApi(`/api/doi?doi=${encodeURIComponent(raw)}`);
-        const bib = (res.json && res.json.bibtex) || '';
-        if (!bib) throw new Error('BibTeX introuvable pour ce DOI.');
+        const rawBib = (res.json && res.json.bibtex) || '';
+        if (!rawBib) throw new Error('BibTeX introuvable pour ce DOI.');
+        const formatBibClient = (src) => {
+          const s = String(src || '').trim();
+          if (s.includes('\n')) return s;
+          const hdr = s.match(/^(@[a-zA-Z]+)\s*\{\s*([^,\s{}]+)\s*,([\s\S]*)\}\s*$/);
+          if (!hdr) return s;
+          const body = hdr[3];
+          const fields = [];
+          let i = 0;
+          const n = body.length;
+          while (i < n) {
+            while (i < n && /[\s,]/.test(body[i])) i++;
+            if (i >= n) break;
+            const kStart = i;
+            while (i < n && /[A-Za-z0-9_-]/.test(body[i])) i++;
+            const key = body.slice(kStart, i).trim().toLowerCase();
+            while (i < n && /\s/.test(body[i])) i++;
+            if (!key || body[i] !== '=') break;
+            i++;
+            while (i < n && /\s/.test(body[i])) i++;
+            let val = '';
+            if (body[i] === '{') {
+              let d = 0; const vS = i;
+              while (i < n) {
+                if (body[i] === '{' && body[i - 1] !== '\\') d++;
+                else if (body[i] === '}' && body[i - 1] !== '\\') { d--; if (d === 0) { i++; break; } }
+                i++;
+              }
+              val = body.slice(vS, i).replace(/\s+/g, ' ').trim();
+            } else if (body[i] === '"') {
+              const vS = i; i++;
+              while (i < n && !(body[i] === '"' && body[i - 1] !== '\\')) i++;
+              if (i < n) i++;
+              val = '{' + body.slice(vS + 1, i - 1).replace(/\s+/g, ' ').trim() + '}';
+            } else {
+              const vS = i;
+              while (i < n && body[i] !== ',' && body[i] !== '}') i++;
+              val = `{${body.slice(vS, i).trim()}}`;
+            }
+            if (key === 'pages') val = val.replace(/[\u2013\u2014]/g, '--');
+            if (val && val !== '{}') fields.push(`  ${key} = ${val}`);
+          }
+          return fields.length ? `${hdr[1]}{${hdr[2]},\n${fields.join(',\n')}\n}` : s;
+        };
+        const bib = formatBibClient(rawBib);
         const ed = $('code-editor');
         const cur = ed.value || '';
         const sep = cur.trim().length ? (cur.endsWith('\n\n') ? '' : (cur.endsWith('\n') ? '\n' : '\n\n')) : '';
@@ -8092,8 +8789,8 @@ jobs:
 
   // --- UI language (FR / EN native, any language through Google Translate) ---
   const I18N = {
-    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Suggestion', modeReviewingDesc: 'Les modifications deviennent des suggestions', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashInvites: 'Invitations', dashModeration: 'Modération', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section', gtTitle: 'Google Traduction (toutes langues)', gtHint: 'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.' },
-    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', modeEditing: 'Editing', modeEditingDesc: 'Edit content directly', modeReviewing: 'Reviewing', modeReviewingDesc: 'Edits become suggestions', dashAll: 'All projects', dashMine: 'Your projects', dashShared: 'Shared with you', dashInvites: 'Invitations', dashModeration: 'Moderation', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections', gtTitle: 'Google Translate (all languages)', gtHint: 'Translates the interface only — your LaTeX code, formulas and file names stay untouched.' },
+    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Suggestion', modeReviewingDesc: 'Les modifications deviennent des suggestions', reviewPanel: 'Révision', trackChanges: 'Suivi des modifications', trackForYou: 'Pour moi', trackForAll: 'Pour tous', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashInvites: 'Invitations', dashModeration: 'Modération', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section', gtTitle: 'Google Traduction (toutes langues)', gtHint: 'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.' },
+    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', modeEditing: 'Editing', modeEditingDesc: 'Edit content directly', modeReviewing: 'Reviewing', modeReviewingDesc: 'Edits become suggestions', reviewPanel: 'Review', trackChanges: 'Track Changes', trackForYou: 'For you', trackForAll: 'For everyone', dashAll: 'All projects', dashMine: 'Your projects', dashShared: 'Shared with you', dashInvites: 'Invitations', dashModeration: 'Moderation', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections', gtTitle: 'Google Translate (all languages)', gtHint: 'Translates the interface only — your LaTeX code, formulas and file names stay untouched.' },
   };
   let uiLang = 'fr';
   try { uiLang = localStorage.getItem('latexnc_ui_lang') || 'fr'; } catch (_) {}
@@ -8341,7 +9038,29 @@ jobs:
     'Aller à une page du PDF':'Jump to a PDF page','Numéro de page':'Page number','Plein écran PDF':'PDF fullscreen',
     'Compilez d’abord le projet pour télécharger le PDF.':'Compile the project first to download the PDF.',
     '✓ Recompilation auto activée (3 s)':'✓ Auto compile enabled (3 s)','Recompilation auto désactivée':'Auto compile disabled',
-    '✓ Mode rapide activé (sans images)':'✓ Draft mode enabled (skip images)','Mode normal activé (avec images)':'Normal mode enabled (with images)'
+    '✓ Mode rapide activé (sans images)':'✓ Draft mode enabled (skip images)','Mode normal activé (avec images)':'Normal mode enabled (with images)',
+    'Tous les projets':'All projects','Vos projets':'Your projects','Partagés avec vous':'Shared with you','Invitations':'Invitations','Modération':'Moderation',
+    'Vos projets privés personnels, vos projets partagés et vos collaborations.':'Your personal private projects, shared projects and collaborations.',
+    'Rechercher dans tous les projets...':'Search in all projects...',
+    'Changer de thème':'Switch theme','Passer en mode clair':'Switch to light mode','Passer en mode sombre':'Switch to dark mode',
+    'Révision':'Review','Ouvrir le panneau Révision (Suivi des modifications & Commentaires)':'Open Review panel (Track Changes & Comments)',
+    'Suivi des modifications':'Track Changes','Pour moi':'For you','Pour tous':'For everyone',
+    'Mode d\'édition':'Editing mode','Mode édition':'Editing mode','Mode suggestion actif':'Reviewing mode on',
+    'Édition':'Editing','Modifier le contenu directement':'Edit content directly',
+    'Suggestion':'Reviewing','Les modifications deviennent des suggestions':'Edits become suggestions',
+    '+ Commentaire':'+ Add Comment','+ Commenter':'+ Add Comment',
+    'Ajouter un commentaire sur la sélection':'Add comment on selection',
+    'Ajouter un commentaire sur la ligne ou sélection':'Add comment on line or selection',
+    'Écrire un commentaire...':'Write a comment...','Publier':'Post',
+    '✓ Tout accepter':'✓ Accept all','✕ Tout rejeter':'✕ Reject all',
+    'Suggestions':'Suggestions','Couleurs du code':'Code colors','Clair':'Light','Sombre':'Dark',
+    'Paramètres de l\'éditeur':'Editor settings','Paramètres de l’éditeur':'Editor settings',
+    'Paramètres de l\'éditeur (Couleurs du code, Zoom, Aperçu math)':'Editor settings (Code colors, Zoom, Math preview)',
+    'Thème de l\'éditeur de code (indépendant du thème global)':'Code editor theme (independent from site theme)',
+    'Recompilation auto désactivée sur les projets partagés':'Auto-compile is disabled on shared projects',
+    'Désactivée sur les projets partagés':'Disabled on shared projects',
+    'Aucun compilateur disponible pour le moment (vérifiez Render ou réessayez dans quelques secondes).':'No compiler available right now (check Render or try again in a few seconds).',
+    '⚠ Compilateur indisponible':'⚠ Compiler unavailable'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],
@@ -8378,6 +9097,8 @@ jobs:
     [/^✓ Word converti en LaTeX \((\d+) fichier\(s\)\)$/, '✓ Word converted to LaTeX ($1 file(s))'],
     [/^✓ « (.+)\.docx » téléchargé$/, '✓ "$1.docx" downloaded'],
     [/^Ligne (\d+) : (.+)$/, 'Line $1: $2'],
+    [/^Actifs \((\d+)\)$/, 'Active ($1)'],
+    [/^Résolus \((\d+)\)$/, 'Resolved ($1)'],
     [/^Erreur ([^:]+) : (.+)$/, 'Error ($1): $2'],
   ];
   const ATTRS = ['title', 'placeholder', 'aria-label'];

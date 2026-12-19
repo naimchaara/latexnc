@@ -622,11 +622,8 @@
   }
   .tree-row:hover { background: var(--bg-surface-hover); color: var(--text-1); }
   .tree-row.active {
-    background: var(--bg-surface-hover); color: var(--text-1);
-    font-weight: var(--fw-semibold);
-  }
-  html[data-theme="light"] .tree-row.active {
     background: var(--tree-selected-bg); color: var(--tree-selected-text);
+    font-weight: var(--fw-semibold);
   }
   .tree-row.multi-sel:not(.active) {
     background: var(--tree-multi-bg); border-color: var(--tree-multi-border); color: var(--text-1);
@@ -634,7 +631,8 @@
   .tree-row.drop-target {
     background: var(--tree-drop-bg) !important; border-color: var(--tree-drop-border) !important; color: var(--text-1) !important;
   }
-  .tree-row.kb-focus { box-shadow: inset 0 0 0 1.5px var(--focus-ring); }
+  .tree-row.kb-focus { box-shadow: none; background: var(--tree-selected-bg); color: var(--tree-selected-text); }
+  #side-files:focus, #side-files:focus-visible { outline: none; }
   .tree-row .fname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tree-row .folder-chev {
     width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center;
@@ -714,8 +712,7 @@
     transition: background var(--tr-fast), color var(--tr-fast);
   }
   .ol-out-child:hover { background: var(--bg-surface-hover); color: var(--text-1); }
-  .ol-out-child.active, .ol-out-sec.active { background: var(--bg-surface-hover); color: var(--text-1); font-weight: var(--fw-semibold); }
-  html[data-theme="light"] .ol-out-child.active, html[data-theme="light"] .ol-out-sec.active { background: var(--tree-selected-bg); color: var(--tree-selected-text); }
+  .ol-out-child.active, .ol-out-sec.active { background: var(--tree-selected-bg); color: var(--tree-selected-text); font-weight: var(--fw-semibold); }
 
   /* Overleaf-style Context Menu */
   .ctx-menu {
@@ -858,9 +855,9 @@
     border-right: 1px solid var(--ed-gutter-border);
     font-family: var(--font-mono); font-size: var(--ed-size); line-height: var(--ed-lh);
   }
-  .code-gutter .gl { height: calc(var(--ed-size) * var(--ed-lh)); position: relative; padding-left: 14px; }
+  .code-gutter .gl { min-height: calc(var(--ed-size) * var(--ed-lh)); line-height: var(--ed-lh); position: relative; padding-left: 14px; box-sizing: border-box; }
   .code-gutter .gl .fold-btn {
-    position: absolute; left: 1px; top: 50%; transform: translateY(-50%);
+    position: absolute; left: 1px; top: calc(var(--ed-size) * var(--ed-lh) * 0.5); transform: translateY(-50%);
     width: 13px; height: 13px; padding: 0; border: none; background: transparent;
     color: var(--text-3); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
     font-size: 9px; line-height: 1; opacity: 0.45; border-radius: 3px;
@@ -874,7 +871,7 @@
     color: var(--danger); font-weight: var(--fw-bold); cursor: pointer;
   }
   .code-gutter .gl.has-err::before {
-    content: ""; position: absolute; left: 4px; top: 50%; transform: translateY(-50%);
+    content: ""; position: absolute; left: 4px; top: calc(var(--ed-size) * var(--ed-lh) * 0.5); transform: translateY(-50%);
     width: 6px; height: 6px; border-radius: 50%; background: var(--danger);
   }
   .code-gutter .gl.active-jump {
@@ -937,18 +934,23 @@
     position: absolute; inset: 0; width: 100%; height: 100%;
     margin: 0; padding: 12px 16px 48px 14px; border: none; border-radius: 0;
     font-family: var(--font-mono); font-size: var(--ed-size); line-height: var(--ed-lh);
-    tab-size: 2; white-space: pre; overflow: auto;
+    tab-size: 2; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
     letter-spacing: 0; word-spacing: 0; font-variant-ligatures: none;
+    box-sizing: border-box;
   }
   .code-highlight {
     pointer-events: none; z-index: 1; color: var(--ed-text); background: var(--ed-bg);
-    overflow: hidden;
+    overflow: hidden; right: auto;
+  }
+  .hl-line {
+    display: block; min-height: calc(var(--ed-size) * var(--ed-lh));
+    white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
   }
   .code-area {
     z-index: 2; resize: none; background: transparent;
     color: transparent; caret-color: var(--ed-text);
     -webkit-text-fill-color: transparent; outline: none;
-    overflow-y: scroll; overflow-x: auto;
+    overflow-y: scroll; overflow-x: hidden;
     scrollbar-width: thin;
     scrollbar-color: var(--border-2) transparent;
   }
@@ -980,14 +982,14 @@
   .tok-special { color: var(--syn-special); font-weight: var(--fw-semibold); }
   .tok-num { color: var(--syn-num); }
   .tok-invalid { color: var(--syn-invalid); text-decoration: wavy underline var(--syn-invalid); }
-  .code-line-active { display: inline-block; min-width: 100%; background: var(--ed-active-line); }
+  .code-line-active { background: var(--ed-active-line); }
   @keyframes webSyncFade {
     0% { background: var(--ed-synctex-jump); }
     75% { background: var(--ed-synctex-jump); }
     100% { background: transparent; }
   }
   .code-line-flash {
-    display: inline-block; min-width: 100%; border-radius: var(--rad-xs);
+    border-radius: var(--rad-xs);
     animation: webSyncFade 1.5s ease-out forwards;
   }
   .img-view {
@@ -1011,10 +1013,41 @@
     background: var(--bg-pdf-toolbar); border-bottom: 1px solid var(--border-1);
     flex-wrap: wrap;
   }
+  .code-gutter, .code-highlight, .code-area, .remote-cursors-layer {
+    will-change: transform;
+  }
+  .code-shell.elastic-pull .code-gutter,
+  .code-shell.elastic-pull .code-highlight,
+  .code-shell.elastic-pull .code-area,
+  .code-shell.elastic-pull .remote-cursors-layer {
+    transform: translate3d(0, var(--overscroll-y, 0px), 0);
+  }
+  .code-shell.elastic-rebound .code-gutter,
+  .code-shell.elastic-rebound .code-highlight,
+  .code-shell.elastic-rebound .code-area,
+  .code-shell.elastic-rebound .remote-cursors-layer {
+    transform: translate3d(0, 0, 0);
+    transition: transform 280ms var(--ease-out-strong, cubic-bezier(0.23, 1, 0.32, 1));
+  }
   .pdf-pages-wrap {
     flex: 1; display: none; flex-direction: column; align-items: center;
     gap: 16px; padding: 18px 16px; overflow: auto; background: var(--pdf-canvas-bg);
     user-select: none; -webkit-user-select: none;
+    overscroll-behavior: contain;
+  }
+  .pdf-pages-wrap.elastic-pull .pdf-page-card {
+    transform: translate3d(var(--overscroll-x, 0px), var(--overscroll-y, 0px), 0);
+  }
+  .pdf-pages-wrap.elastic-rebound .pdf-page-card {
+    transform: translate3d(0, 0, 0);
+    transition: transform 280ms var(--ease-out-strong, cubic-bezier(0.23, 1, 0.32, 1));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .code-shell.elastic-rebound .code-gutter,
+    .code-shell.elastic-rebound .code-highlight,
+    .code-shell.elastic-rebound .code-area,
+    .code-shell.elastic-rebound .remote-cursors-layer,
+    .pdf-pages-wrap.elastic-rebound .pdf-page-card { transition: none !important; transform: none !important; }
   }
   .pdf-pages-wrap.busy { cursor: wait; }
   .pdf-pages-wrap.zooming .pdf-text-layer { visibility: hidden; pointer-events: none; }
@@ -1483,52 +1516,160 @@
   .side-ws-badge { cursor: pointer; border-radius: 6px; transition: background 150ms ease, color 150ms ease; }
   .side-ws-badge:hover { background: var(--bg-surface-hover); color: var(--text-1); }
 
-  /* --- Overleaf-style Suggestion (Reviewing / Track Changes) --- */
-  .suggest-toggle-btn {
-    display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px;
-    border-radius: var(--rad-md); border: 1px solid var(--border-1);
-    background: transparent; color: var(--text-2); font-size: 11.5px; font-weight: 600;
-    cursor: pointer; white-space: nowrap;
-    transition: transform var(--tr-fast), background var(--tr-fast), border-color var(--tr-fast), color var(--tr-fast);
+  /* --- Overleaf-exact Review / Track Changes / Comments Margin --- */
+  .ed-body-split { flex: 1; min-height: 0; display: flex; overflow: hidden; position: relative; }
+  .ed-body-split > .code-shell { flex: 1; min-width: 0; }
+  .review-pane {
+    display: none; width: 276px; flex-shrink: 0; flex-direction: column;
+    background: var(--bg-2); border-left: 1px solid var(--border-1);
+    overflow: hidden; font-family: var(--font-ui);
   }
-  .suggest-toggle-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); }
-  .suggest-toggle-btn:active { transform: scale(0.97); }
-  .suggest-toggle-btn.on {
-    background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border);
+  .review-pane.open { display: flex; animation: emilPopIn 180ms var(--ease-out-strong, ease) both; transform-origin: right center; }
+  .rev-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 8px 10px; border-bottom: 1px solid var(--border-1); background: var(--bg-surface);
   }
-  .suggest-toggle-btn .dot {
-    width: 6px; height: 6px; border-radius: 99px; background: currentColor; opacity: 0.55;
+  .rev-head-title { font-size: 12.5px; font-weight: 700; color: var(--text-1); display: inline-flex; align-items: center; gap: 6px; }
+  .rev-track-box {
+    padding: 8px 10px; border-bottom: 1px solid var(--border-1);
+    display: flex; flex-direction: column; gap: 7px; background: var(--bg-surface);
   }
-  .suggest-toggle-btn.on .dot { opacity: 1; background: var(--ol-green); }
-  .suggest-drawer {
-    display: none; flex-direction: column; gap: 6px; padding: 8px 10px;
-    background: var(--bg-surface); border-bottom: 1px solid var(--border-1);
-    max-height: 175px; overflow-y: auto;
+  .rev-track-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--text-1); }
+  .rev-switch {
+    position: relative; width: 34px; height: 19px; border-radius: 9999px;
+    border: 1px solid var(--border-2); background: var(--bg-3); cursor: pointer;
+    padding: 0; transition: background 150ms ease, border-color 150ms ease; flex-shrink: 0;
   }
-  .suggest-drawer.open { display: flex; animation: emilPopIn var(--tr-fast) both; transform-origin: top center; }
-  .suggest-item {
-    display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
-    padding: 7px 9px; border-radius: var(--rad-md); border: 1px solid var(--border-1);
-    background: var(--bg-1); font-size: 12px;
+  .rev-switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px;
+    border-radius: 50%; background: var(--text-2); transition: transform 160ms var(--ease-out-strong, ease), background 150ms ease;
   }
-  .suggest-item-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
-  .suggest-item-head { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 11px; }
-  .suggest-item-head strong { color: var(--text-1); }
-  .suggest-diff { font-family: var(--font-mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-word; line-height: 1.4; }
-  .suggest-del { background: rgba(239, 68, 68, 0.16); color: #f87171; text-decoration: line-through; padding: 0 3px; border-radius: 3px; }
-  html[data-theme="light"] .suggest-del { color: #b91c1c; }
-  .suggest-add { background: rgba(43, 125, 233, 0.18); color: #93c5fd; padding: 0 3px; border-radius: 3px; }
-  html[data-theme="light"] .suggest-add { color: #1d4ed8; }
-  .suggest-actions { display: inline-flex; gap: 4px; flex-shrink: 0; }
-  .suggest-act-btn {
-    width: 24px; height: 24px; border-radius: var(--rad-sm); border: 1px solid var(--border-1);
-    background: var(--bg-surface); color: var(--text-2); cursor: pointer;
-    display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700;
-    transition: transform var(--tr-fast), background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
+  .rev-switch.on { background: var(--accent); border-color: var(--accent); }
+  .rev-switch.on::after { transform: translateX(15px); background: #fff; }
+  .rev-scope-row { display: flex; gap: 4px; }
+  .rev-scope-btn {
+    flex: 1; height: 24px; border-radius: 6px; border: 1px solid var(--border-1);
+    background: transparent; color: var(--text-2); font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
   }
-  .suggest-act-btn:active { transform: scale(0.92); }
-  .suggest-act-btn.ok:hover { background: var(--ol-green); border-color: var(--ol-green); color: #fff; }
-  .suggest-act-btn.no:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .rev-scope-btn.active { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
+  .rev-toolbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 6px 10px; border-bottom: 1px solid var(--border-1);
+  }
+  .rev-tabs { display: inline-flex; gap: 3px; }
+  .rev-tab {
+    height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid transparent;
+    background: transparent; color: var(--text-2); font-size: 11.5px; font-weight: 600; cursor: pointer;
+    transition: background 150ms ease, color 150ms ease;
+  }
+  .rev-tab.active { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
+  .rev-batch-bar {
+    display: none; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 5px 10px; border-bottom: 1px solid var(--border-1); background: var(--bg-1); font-size: 11px;
+  }
+  .rev-batch-bar.open { display: flex; }
+  .rev-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .rev-composer {
+    display: none; flex-direction: column; gap: 6px; padding: 8px;
+    border-radius: 8px; border: 1px solid var(--ol-green-border); background: var(--bg-surface);
+  }
+  .rev-composer.open { display: flex; animation: emilPopIn 150ms var(--ease-out-strong, ease) both; }
+  .rev-composer-quote {
+    font-family: var(--font-mono); font-size: 11px; color: var(--text-2);
+    background: var(--bg-1); padding: 4px 6px; border-radius: 4px;
+    border-left: 2px solid var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .rev-composer textarea {
+    width: 100%; min-height: 54px; resize: vertical; padding: 6px 8px;
+    font-size: 12px; font-family: var(--font-ui); background: var(--bg-input);
+    border: 1px solid var(--border-1); border-radius: 6px; color: var(--text-1);
+  }
+  .rev-card {
+    display: flex; flex-direction: column; gap: 6px; padding: 8px 9px;
+    border-radius: 8px; border: 1px solid var(--border-1); background: var(--bg-surface);
+    border-left: 3px solid var(--rev-c, var(--accent)); font-size: 12px;
+    transition: border-color 150ms ease, background 150ms ease;
+  }
+  .rev-card:hover { border-color: var(--border-2); border-left-color: var(--rev-c, var(--accent)); }
+  .rev-card.is-resolved { opacity: 0.75; }
+  .rev-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .rev-card-who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; }
+  .rev-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rev-c, var(--accent)); flex-shrink: 0; }
+  .rev-author { font-weight: 600; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rev-time { color: var(--text-3); font-size: 10.5px; white-space: nowrap; }
+  .rev-line-btn {
+    height: 19px; padding: 0 6px; border-radius: 9999px; border: 1px solid var(--border-1);
+    background: var(--bg-1); color: var(--text-2); font-family: var(--font-mono);
+    font-size: 10.5px; cursor: pointer; flex-shrink: 0;
+  }
+  .rev-line-btn:hover { border-color: var(--accent); color: var(--ol-green-text); }
+  .rev-diff {
+    font-family: var(--font-mono); font-size: 11.5px; line-height: 1.45;
+    white-space: pre-wrap; word-break: break-word; padding: 5px 7px;
+    border-radius: 6px; background: var(--bg-1);
+  }
+  .rev-diff-del {
+    text-decoration: line-through;
+    color: var(--rev-c, #ef4444);
+    background: color-mix(in srgb, var(--rev-c, #ef4444) 14%, transparent);
+    padding: 0 3px; border-radius: 3px;
+  }
+  .rev-diff-add {
+    text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 2px;
+    color: var(--text-1);
+    background: color-mix(in srgb, var(--rev-c, #3B82F6) 20%, transparent);
+    padding: 0 3px; border-radius: 3px;
+  }
+  .rev-card-acts { display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
+  .rev-btn-sm {
+    height: 23px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-1);
+    background: var(--bg-1); color: var(--text-2); font-size: 11px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+    transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 140ms var(--ease-out-strong, ease);
+  }
+  .rev-btn-sm:active { transform: scale(0.96); }
+  .rev-btn-sm.ok:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .rev-btn-sm.no:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .rev-btn-sm:hover { background: var(--bg-surface-hover); color: var(--text-1); }
+  .rev-cmt-body { font-size: 12px; color: var(--text-1); line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+  .rev-replies { display: flex; flex-direction: column; gap: 5px; padding-left: 8px; border-left: 2px solid var(--border-1); margin-top: 2px; }
+  .rev-reply-row { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; }
+  .rev-reply-form { display: flex; gap: 4px; margin-top: 2px; }
+  .rev-reply-form input { flex: 1; height: 26px; padding: 0 7px; font-size: 11.5px; background: var(--bg-input); border: 1px solid var(--border-1); border-radius: 6px; color: var(--text-1); }
+  /* Inline code highlights for Track Changes (0 character width shift!) */
+  .rev-add {
+    background: color-mix(in srgb, var(--rev-c, #3B82F6) 22%, transparent);
+    border-bottom: 1.5px solid var(--rev-c, #3B82F6);
+    color: inherit; border-radius: 2px;
+  }
+  .rev-del-pin {
+    display: inline-block; width: 0; position: relative; vertical-align: baseline;
+  }
+  .rev-del-pin::after {
+    content: ""; position: absolute; left: -1px; bottom: -2px; top: -1.1em;
+    width: 2px; background: var(--rev-c, #ef4444); border-radius: 2px; opacity: 0.9;
+  }
+  .sel-comment-fab {
+    display: none; position: absolute; right: 16px; top: 10px; z-index: 25;
+    height: 26px; padding: 0 10px; border-radius: 9999px;
+    border: 1px solid var(--ol-green-border); background: var(--bg-surface);
+    color: var(--ol-green-text); font-family: var(--font-ui); font-size: 11.5px; font-weight: 600;
+    cursor: pointer; box-shadow: var(--shadow-md); align-items: center; gap: 5px;
+    transition: background 150ms ease, color 150ms ease, transform 140ms var(--ease-out-strong, ease);
+  }
+  .sel-comment-fab.open { display: inline-flex; animation: emilPopIn 140ms var(--ease-out-strong, ease) both; }
+  .sel-comment-fab:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .rev-toggle-btn {
+    display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px;
+    border-radius: 6px; border: 1px solid var(--border-1); background: transparent;
+    color: var(--text-2); font-size: 11.5px; font-weight: 600; cursor: pointer;
+    transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 140ms var(--ease-out-strong, ease);
+  }
+  .rev-toggle-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); }
+  .rev-toggle-btn.active { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
+  .rev-toggle-btn svg { width: 14px; height: 14px; }
+  @media (max-width: 960px) { .review-pane { width: 230px; } }
 
   @media (max-width: 860px) {
     .studio { flex-direction: column; overflow-y: auto; }
@@ -1671,9 +1812,6 @@
             <button class="btn btn-ol" id="btn-new-shared-proj">+ Nouveau projet</button>
             <button class="btn" id="btn-refresh-projects">↻ Actualiser</button>
           </div>
-          <button class="fmt-btn" id="btn-ed-settings" title="Paramètres de l'éditeur (Couleurs du code, Zoom, Aperçu math)">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          </button>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
           <input type="text" id="proj-search" placeholder="Rechercher dans tous les projets..." style="flex:1;max-width:460px;height:34px;padding:0 12px;" />
@@ -1881,6 +2019,11 @@
             <button class="fmt-btn notranslate" translate="no" id="wfmt-cmt" title="Commenter / décommenter (Ctrl+/)">%</button>
           </div>
           <div class="spacer"></div>
+          <button class="rev-toggle-btn" id="btn-review-panel" type="button" title="Ouvrir le panneau Révision (Suivi des modifications & Commentaires)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span data-i18n="reviewPanel">Révision</span>
+            <span id="review-open-badge" style="display:none;background:var(--accent);color:#fff;border-radius:99px;padding:0 5px;font-size:10px;line-height:16px;">0</span>
+          </button>
           <div class="mode-wrap">
             <button class="mode-btn" id="btn-suggest-mode" type="button" aria-haspopup="menu" aria-expanded="false" title="Mode d'édition">
               <span id="mode-ico" style="display:inline-flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></span>
@@ -1892,8 +2035,10 @@
               <button class="mode-opt" type="button" role="menuitem" data-mode="review"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 11l2 2 5-5"/></svg><span><span class="mode-opt-title" data-i18n="modeReviewing">Suggestion</span><span class="mode-opt-desc" data-i18n="modeReviewingDesc">Les modifications deviennent des suggestions</span></span></button>
             </div>
           </div>
+          <button class="fmt-btn" id="btn-ed-settings" title="Paramètres de l'éditeur (Couleurs du code, Zoom, Aperçu math)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
         </div>
-        <div class="suggest-drawer" id="suggest-drawer" aria-live="polite"></div>
         <div class="ed-settings-pop" id="ed-settings-pop">
           <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:6px;border-bottom:1px solid var(--border-1);">
             <strong style="font-size:12.5px;display:inline-flex;align-items:center;gap:6px;"><svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Paramètres de l’éditeur</strong>
@@ -1933,19 +2078,63 @@
         <div class="web-sym-pop notranslate" translate="no" id="web-sym-pop">
           <div class="web-sym-grid" id="web-sym-grid"></div>
         </div>
-        <div class="code-shell ed-theme-light notranslate" translate="no" id="code-shell">
-          <div class="code-gutter" id="code-gutter" aria-hidden="true"></div>
-          <div class="code-stage" id="code-stage">
-            <pre class="code-highlight" id="code-highlight" aria-hidden="true"></pre>
-            <textarea class="code-area" id="code-editor" spellcheck="false"></textarea>
-            <div class="remote-cursors-layer" id="remote-cursors-layer" aria-hidden="true"></div>
-            <div class="ed-ac-pop" id="ed-ac-pop" role="listbox"></div>
-            <div class="paste-table-bar" id="paste-table-bar">
-              <span id="paste-table-msg"></span>
-              <button class="btn btn-ol" id="btn-paste-table-conv" style="height:24px;padding:0 9px;font-size:11.5px;">Convertir en tableau LaTeX</button>
-              <button class="btn btn-ghost" id="btn-paste-table-dismiss" style="height:24px;padding:0 6px;font-size:12px;">✕</button>
+        <div class="ed-body-split">
+          <div class="code-shell ed-theme-light notranslate" translate="no" id="code-shell">
+            <div class="code-gutter" id="code-gutter" aria-hidden="true"></div>
+            <div class="code-stage" id="code-stage">
+              <pre class="code-highlight" id="code-highlight" aria-hidden="true"></pre>
+              <textarea class="code-area" id="code-editor" spellcheck="false"></textarea>
+              <div class="remote-cursors-layer" id="remote-cursors-layer" aria-hidden="true"></div>
+              <button class="sel-comment-fab" id="btn-sel-comment" type="button" title="Ajouter un commentaire sur la sélection">+ Commenter</button>
+              <div class="ed-ac-pop" id="ed-ac-pop" role="listbox"></div>
+              <div class="paste-table-bar" id="paste-table-bar">
+                <span id="paste-table-msg"></span>
+                <button class="btn btn-ol" id="btn-paste-table-conv" style="height:24px;padding:0 9px;font-size:11.5px;">Convertir en tableau LaTeX</button>
+                <button class="btn btn-ghost" id="btn-paste-table-dismiss" style="height:24px;padding:0 6px;font-size:12px;">✕</button>
+              </div>
             </div>
           </div>
+          <aside class="review-pane" id="review-pane" aria-label="Révision">
+            <div class="rev-head">
+              <span class="rev-head-title" data-i18n="reviewPanel">Révision</span>
+              <button class="btn btn-ghost" id="btn-review-close" type="button" style="height:22px;padding:0 6px;font-size:12px;" title="Fermer">✕</button>
+            </div>
+            <div class="rev-track-box">
+              <div class="rev-track-row">
+                <span data-i18n="trackChanges">Suivi des modifications</span>
+                <button class="rev-switch" id="btn-track-switch" type="button" role="switch" aria-checked="false" aria-label="Suivi des modifications"></button>
+              </div>
+              <div class="rev-scope-row" id="rev-scope-row">
+                <button class="rev-scope-btn active" type="button" data-scope="self" data-i18n="trackForYou">Pour moi</button>
+                <button class="rev-scope-btn" type="button" data-scope="everyone" data-i18n="trackForAll">Pour tous</button>
+              </div>
+            </div>
+            <div class="rev-toolbar">
+              <div class="rev-tabs">
+                <button class="rev-tab active" type="button" data-rev-tab="active" id="rev-tab-active">Actifs (0)</button>
+                <button class="rev-tab" type="button" data-rev-tab="resolved" id="rev-tab-resolved">Résolus (0)</button>
+              </div>
+              <button class="rev-btn-sm" id="btn-add-comment" type="button" title="Ajouter un commentaire sur la ligne ou sélection">+ Commentaire</button>
+            </div>
+            <div class="rev-batch-bar" id="rev-batch-bar">
+              <span id="rev-batch-lbl" style="color:var(--text-2);font-weight:600;">Suggestions</span>
+              <div style="display:inline-flex;gap:4px;">
+                <button class="rev-btn-sm ok" id="btn-rev-batch-ok" type="button">✓ Tout accepter</button>
+                <button class="rev-btn-sm no" id="btn-rev-batch-no" type="button">✕ Tout rejeter</button>
+              </div>
+            </div>
+            <div class="rev-list" id="rev-list">
+              <div class="rev-composer" id="rev-composer">
+                <div class="rev-composer-quote" id="rev-composer-quote"></div>
+                <textarea id="rev-composer-txt" placeholder="Écrire un commentaire..."></textarea>
+                <div style="display:flex;justify-content:flex-end;gap:5px;">
+                  <button class="rev-btn-sm" id="btn-rev-cmt-cancel" type="button">Annuler</button>
+                  <button class="rev-btn-sm ok" id="btn-rev-cmt-post" type="button" style="background:var(--accent);color:#fff;border-color:var(--accent);">Publier</button>
+                </div>
+              </div>
+              <div id="rev-cards-box" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+          </aside>
         </div>
         <div class="img-view" id="img-view">
           <img id="img-preview" alt="Aperçu" />
