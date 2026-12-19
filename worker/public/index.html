@@ -1021,20 +1021,11 @@
     background: var(--bg-pdf-toolbar); border-bottom: 1px solid var(--border-1);
     flex-wrap: wrap;
   }
-  .code-shell.elastic-active { will-change: transform; }
   .pdf-pages-wrap {
     flex: 1; display: none; flex-direction: column; align-items: center;
     gap: 16px; padding: 18px 16px; overflow: auto; background: var(--pdf-canvas-bg);
     user-select: none; -webkit-user-select: none;
-    overscroll-behavior: contain;
-  }
-  .pdf-pages-wrap.elastic-active .pdf-page-card { will-change: transform; }
-  .pdf-pages-wrap.elastic-active .pdf-page-card {
-    transform: translate3d(var(--overscroll-x, 0px), var(--overscroll-y, 0px), 0);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .code-shell.elastic-active,
-    .pdf-pages-wrap.elastic-active .pdf-page-card { transform: none !important; }
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   }
   .pdf-pages-wrap.busy { cursor: wait; }
   .pdf-pages-wrap.zooming .pdf-text-layer { visibility: hidden; pointer-events: none; }
