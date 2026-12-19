@@ -7161,7 +7161,6 @@ jobs:
         try { localStorage.setItem('latexnc_math_preview', enabled ? '1' : '0'); } catch (_) {}
         syncToggleUi();
         if (!enabled) hideMathTip();
-        else scheduleCursorPreview(0);
       };
     }
 
@@ -7435,14 +7434,13 @@ jobs:
       return off + Math.min(lines[lineIdx].length, colIdx);
     }
 
-    ed.addEventListener('input', () => scheduleCursorPreview(200));
-    ed.addEventListener('click', () => scheduleCursorPreview(80));
-    ed.addEventListener('keyup', (e) => {
-      if (e.key === 'Escape') { hideMathTip(); return; }
-      scheduleCursorPreview(160);
-    });
+    // Hover-only math preview: hide immediately on click, typing, or keyboard navigation so editing stays unobstructed
+    ed.addEventListener('input', hideMathTip);
+    ed.addEventListener('mousedown', hideMathTip);
+    ed.addEventListener('click', hideMathTip);
+    ed.addEventListener('keydown', hideMathTip);
     ed.addEventListener('blur', () => { hideTimer = setTimeout(() => { if (!pointerInTip) hideMathTip(); }, 180); });
-    ed.addEventListener('scroll', hideMathTip);
+    ed.addEventListener('scroll', hideMathTip, { passive: true });
     ed.addEventListener('contextmenu', hideMathTip);
     ed.addEventListener('mousemove', (ev) => {
       if (!enabled || ev.buttons) { hideMathTip(); return; }
