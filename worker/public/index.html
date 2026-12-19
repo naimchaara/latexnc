@@ -860,6 +860,7 @@
     background: var(--ed-gutter); color: var(--ed-gutter-text);
     border-right: 1px solid var(--ed-gutter-border);
     font-family: var(--font-mono); font-size: var(--ed-size); line-height: var(--ed-lh);
+    contain: strict;
   }
   .code-gutter .gl { min-height: calc(var(--ed-size) * var(--ed-lh)); line-height: var(--ed-lh); position: relative; padding-left: 14px; box-sizing: border-box; }
   .code-gutter .gl .fold-btn {
@@ -935,7 +936,7 @@
   .psearch-ln { color: var(--text-3); font-size: 11px; flex-shrink: 0; min-width: 30px; text-align: right; }
   .psearch-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .psearch-txt mark { background: var(--ol-green-soft); color: var(--ol-green-text); border-radius: 2px; padding: 0 2px; }
-  .code-stage { flex: 1; min-width: 0; position: relative; overflow: hidden; background: var(--ed-bg); }
+  .code-stage { flex: 1; min-width: 0; position: relative; overflow: hidden; background: var(--ed-bg); contain: strict; }
   .code-highlight, .code-area {
     position: absolute; inset: 0; width: 100%; height: 100%;
     margin: 0; padding: 12px 16px 48px 14px; border: none; border-radius: 0;
@@ -946,11 +947,12 @@
   }
   .code-highlight {
     pointer-events: none; z-index: 1; color: var(--ed-text); background: var(--ed-bg);
-    overflow: hidden; right: auto;
+    overflow: hidden; right: auto; contain: strict;
   }
   .hl-line {
     display: block; min-height: calc(var(--ed-size) * var(--ed-lh));
     white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
+    contain: layout style;
   }
   .code-area {
     z-index: 2; resize: none; background: transparent;

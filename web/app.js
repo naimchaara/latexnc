@@ -2224,15 +2224,67 @@ jobs:
     new ResizeObserver(() => syncGutterWrapHeights()).observe($('code-stage'));
   }
 
-  function renderWebEditor() {
+  function highlightInlineLatexLine(line) {
+    let codePart = line, commentPart = '';
+    for (let j = 0; j < line.length; j++) {
+      if (line[j] === '%' && (j === 0 || line[j - 1] !== '\\')) {
+        codePart = line.slice(0, j); commentPart = line.slice(j); break;
+      }
+    }
+    let html = esc(codePart);
+    html = html.replace(/(\\verb\*?)([^a-zA-Z\s])(.*?)(\2)/g, '<span class="tok-cmd">$1</span><span class="tok-verb">$2$3$4</span>');
+    html = html.replace(/(\$[^$]+\$|\\\([^)]*\\\))/g, '<span class="tok-math">$1</span>');
+    html = html.replace(/(\\(?:part|chapter|(?:sub)*section|paragraph|frametitle)\*?)(\{)([^}]*)(\})/g, '<span class="tok-cmd">$1</span><span class="tok-brace">$2</span><span class="tok-heading">$3</span><span class="tok-brace">$4</span>');
+    html = html.replace(/(\\(?:begin|end))(\{)([^}]*)(\})/g, '<span class="tok-env">$1</span><span class="tok-brace">$2</span><span class="tok-env-name">$3</span><span class="tok-brace">$4</span>');
+    html = html.replace(/(\\(?:url|href))(\{)([^}]*)(\})/g, '<span class="tok-cmd">$1</span><span class="tok-brace">$2</span><span class="tok-url">$3</span><span class="tok-brace">$4</span>');
+    html = html.replace(/(\\(?:label|ref|eqref|pageref|cite[a-z]*))(\{[^}]*\})/g, '<span class="tok-cmd">$1</span><span class="tok-label">$2</span>');
+    html = html.replace(/(\\[a-zA-Z@]+\*?)/g, '<span class="tok-cmd">$1</span>');
+    html = html.replace(/(\[[^\]]*\])/g, '<span class="tok-opt">$1</span>');
+    html = html.replace(/(&amp;|\\\\|[~^_])/g, '<span class="tok-special">$1</span>');
+    if (commentPart) html += `<span class="tok-comment">${esc(commentPart)}</span>`;
+    return html;
+  }
+
+  let outlineDebounceTimer = null;
+  function scheduleWebOutline() {
+    clearTimeout(outlineDebounceTimer);
+    outlineDebounceTimer = setTimeout(() => { renderWebOutline(); }, 220);
+  }
+
+  function renderWebEditor(fastSingleLine = false) {
     const ed = $('code-editor');
     const src = ed.value || '';
     const isBib = Boolean(state.activeFile && state.activeFile.toLowerCase().endsWith('.bib'));
     const hl = $('code-highlight');
-    if (ed.clientWidth > 0) hl.style.width = `${ed.clientWidth}px`;
-    hl.innerHTML = highlightLatex(src, state.jumpHighlightLine, state.activeLineNum, isBib);
+    const gut = $('code-gutter');
     const srcLines = src.split('\n');
     const n = srcLines.length;
+
+    // 120fps fast path: patch ONLY the single edited line when line count didn't change
+    if (fastSingleLine && hl && gut && hl.children.length === n && gut.children.length === n) {
+      const ln = state.activeLineNum || 1;
+      const lineTxt = srcLines[ln - 1] || '';
+      const hlRow = hl.children[ln - 1];
+      const gutRow = gut.children[ln - 1];
+      const togglesBlock = /\\(?:begin|end)\{(?:verbatim|equation|align|gather|multline|eqnarray)\*?\}|\\\[|\\\]/.test(lineTxt);
+      const isInMathOrVerb = hlRow && (hlRow.firstElementChild && (hlRow.firstElementChild.className === 'tok-math' || hlRow.firstElementChild.className === 'tok-verb') && !lineTxt.includes('$'));
+      if (hlRow && gutRow && !togglesBlock && !isInMathOrVerb) {
+        let html = isBib ? highlightBibLine(lineTxt) : highlightInlineLatexLine(lineTxt);
+        if (typeof window.lncDecorateReviewLine === 'function') {
+          html = window.lncDecorateReviewLine(ln, lineTxt, html);
+        }
+        hlRow.innerHTML = html || ' ';
+        const lineH = codeFontSize * 1.55;
+        const h = hlRow.offsetHeight;
+        gutRow.style.height = h > lineH + 2 ? `${h}px` : '';
+        scheduleWebOutline();
+        scheduleWordPageCount();
+        return;
+      }
+    }
+
+    if (ed.clientWidth > 0) hl.style.width = `${ed.clientWidth}px`;
+    hl.innerHTML = highlightLatex(src, state.jumpHighlightLine, state.activeLineNum, isBib);
     const errMap = state.compileErrors instanceof Map ? state.compileErrors : null;
     const curFile = state.activeFile || '';
     const g = [];
@@ -2253,10 +2305,11 @@ jobs:
         ? `<div class="${cls}" data-err-line="${i}" title="${esc(errMsg)}">${foldBtn}${i}</div>`
         : `<div class="${cls}">${foldBtn}${i}</div>`);
     }
-    $('code-gutter').innerHTML = g.join('');
+    gut.innerHTML = g.join('');
     syncGutterWrapHeights();
     syncWebScroll();
-    renderWebOutline();
+    if (fastSingleLine) scheduleWebOutline();
+    else renderWebOutline();
     scheduleWordPageCount();
   }
 
@@ -4221,13 +4274,15 @@ jobs:
 
   $('code-editor').oninput = () => {
     updateWebActiveLine();
-    renderWebEditor();
+    renderWebEditor(true);
     updateEditorAutocomplete();
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     recordUndoSnapshot();
-    state.dirty = true;
-    updateDirtyUi(true);
-    $('save-status').textContent = 'Modification…';
+    if (!state.dirty) {
+      state.dirty = true;
+      updateDirtyUi(true);
+      $('save-status').textContent = 'Modification…';
+    }
     scheduleRealtimeBroadcast(true);
     scheduleAutoSave();
     scheduleAutoCompile();
@@ -4238,7 +4293,11 @@ jobs:
     updateWebActiveLine();
     scheduleRealtimeBroadcast(false);
   });
-  $('code-editor').addEventListener('scroll', () => { syncWebScroll(); hideEditorAutocomplete(); });
+  $('code-editor').addEventListener('scroll', () => {
+    syncWebScroll();
+    const ac = $('ed-ac-pop');
+    if (ac && ac.classList.contains('open')) hideEditorAutocomplete();
+  }, { passive: true });
 
   $('code-editor').addEventListener('keydown', (e) => {
     if (handleAutocompleteKeydown(e)) return;
