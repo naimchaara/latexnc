@@ -8,9 +8,9 @@ import { execFile } from 'node:child_process';
 
 const PORT = parseInt(process.env.PORT || '7860', 10);
 const API_KEY = String(process.env.COMPILER_API_KEY || '').trim();
-const MAX_BODY_BYTES = 24 * 1024 * 1024; // 24 MB JSON max
-const MAX_FILES = 80;
-const COMPILE_TIMEOUT_MS = 55_000;
+const MAX_BODY_BYTES = 64 * 1024 * 1024; // 64 MB JSON max (supports large multi-figure projects)
+const MAX_FILES = 400;
+const COMPILE_TIMEOUT_MS = 120_000;
 const MAX_QUEUE_LEN = 12;
 const MAX_CACHE_ENTRIES = 8;
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 min
@@ -173,12 +173,12 @@ async function runFastPdflatex(cwd, mainRelPath, { hasBibFiles, bibChanged, isWa
     if (!isWarmCache || bibChanged || !hasBbl) {
       const hasBcf = await fs.access(bcfPath).then(() => true).catch(() => false);
       if (hasBcf) {
-        await execSafe('biber', ['--output-safechars', safeStem], cwd, 25_000);
+        await execSafe('biber', ['--output-safechars', safeStem], cwd, 45_000);
         ranBib = true;
       } else {
         const auxTxt = await fs.readFile(auxPath, 'utf8').catch(() => '');
         if (/\\bibdata\{/.test(auxTxt)) {
-          await execSafe('bibtex', [safeStem], cwd, 20_000);
+          await execSafe('bibtex', [safeStem], cwd, 35_000);
           ranBib = true;
         }
       }

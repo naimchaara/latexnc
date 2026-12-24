@@ -126,6 +126,119 @@
     return { status: res.status, json, headers: res.headers };
   }
 
+  // Rate-limit-aware GitHub wrapper (reads Retry-After / exponential backoff on 403 secondary limit & 429)
+  async function ghWithRetry(path, opts = {}, onWait = null) {
+    const baseOk = Array.isArray(opts.okStatuses) ? opts.okStatuses : [];
+    const backoffs = [12, 25, 45, 65];
+    for (let attempt = 0; attempt <= backoffs.length; attempt++) {
+      const r = await gh(path, { ...opts, okStatuses: [...baseOk, 403, 429] });
+      const msg = String((r.json && (r.json.message || r.json.error)) || '');
+      const isRateLimit = r.status === 429 || (r.status === 403 && /rate limit|secondary|abuse|retry/i.test(msg));
+      if (!isRateLimit) {
+        if (r.status >= 400 && !baseOk.includes(r.status)) {
+          throw new Error(msg || `GitHub HTTP ${r.status}`);
+        }
+        return r;
+      }
+      if (attempt >= backoffs.length) {
+        throw new Error(msg || `GitHub HTTP ${r.status}`);
+      }
+      const raHdr = Number(r.headers && r.headers.get && r.headers.get('retry-after'));
+      const waitSec = Number.isFinite(raHdr) && raHdr > 0 ? Math.min(70, Math.max(5, Math.ceil(raHdr))) : backoffs[attempt];
+      if (typeof onWait === 'function') onWait(waitSec, attempt + 1);
+      await new Promise((res) => setTimeout(res, waitSec * 1000));
+    }
+  }
+
+  const INLINE_TEXT_EXT_RE = /\.(tex|ltx|sty|cls|bib|bst|bbx|cbx|def|cfg|clo|fd|dtx|ins|yml|yaml|md|txt|json|csv|tsv|py|m|c|h|cpp|hpp|js|mjs|ts|css|html|xml|svg|sh|bat|gitignore|latexmkrc)$/i;
+  function tryExtractInlineUtf8(fileObj) {
+    if (!fileObj || !fileObj.path) return null;
+    if (typeof fileObj.text === 'string') {
+      if (fileObj.text.length <= 1_500_000 && !fileObj.text.includes('\0')) return fileObj.text;
+      return null;
+    }
+    if (!INLINE_TEXT_EXT_RE.test(fileObj.path) && !/(^|\/)(Makefile|README|LICENSE|\.gitignore|\.latexmkrc)$/i.test(fileObj.path)) {
+      return null;
+    }
+    try {
+      const bytes = fileObj.bytes instanceof Uint8Array
+        ? fileObj.bytes
+        : (typeof fileObj.b64 === 'string' ? b64ToBytes(fileObj.b64) : null);
+      if (!bytes || bytes.length > 1_500_000) return null;
+      for (let i = 0; i < bytes.length; i++) if (bytes[i] === 0) return null;
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Single atomic Git commit for 1..400+ files:
+  // - Text files are sent inline in POST /git/trees (0 blob API calls!)
+  // - Binary files use throttled POST /git/blobs (~820ms spacing when > 35 files) + automatic Retry-After backoff
+  async function commitFilesAtomically(repoRef, filesList, { commitMsg, baseTreeSha = null, parentSha, onProgress = null } = {}) {
+    const inlineEntries = [];
+    const binaryFiles = [];
+    for (const f of filesList) {
+      const inlineText = tryExtractInlineUtf8(f);
+      if (inlineText !== null) {
+        inlineEntries.push({ path: f.path, mode: '100644', type: 'blob', content: inlineText });
+      } else {
+        const b64 = typeof f.b64 === 'string'
+          ? f.b64
+          : (f.bytes instanceof Uint8Array ? bytesToBase64(f.bytes) : utf8ToB64(String(f.text || '')));
+        binaryFiles.push({ path: f.path, b64 });
+      }
+    }
+
+    const binEntries = [];
+    const needThrottle = binaryFiles.length > 35;
+    const pacingMs = needThrottle ? 820 : (binaryFiles.length > 12 ? 90 : 0);
+    let lastToastAt = 0;
+
+    for (let i = 0; i < binaryFiles.length; i++) {
+      const bf = binaryFiles[i];
+      if (i > 0 && pacingMs > 0) await new Promise((r) => setTimeout(r, pacingMs));
+      const now = Date.now();
+      if (typeof onProgress === 'function' && (i === 0 || i === binaryFiles.length - 1 || now - lastToastAt > 900)) {
+        lastToastAt = now;
+        onProgress(`Envoi des médias ${i + 1}/${binaryFiles.length}…`);
+      }
+      const blobRes = await ghWithRetry(
+        `${repoApi(repoRef)}/git/blobs`,
+        { method: 'POST', body: { content: bf.b64, encoding: 'base64' } },
+        (waitSec) => { if (typeof onProgress === 'function') onProgress(`Limite GitHub — reprise auto dans ${waitSec} s (${i + 1}/${binaryFiles.length})…`); },
+      );
+      binEntries.push({ path: bf.path, mode: '100644', type: 'blob', sha: blobRes.json.sha });
+    }
+
+    const allEntries = [...inlineEntries, ...binEntries];
+    if (!allEntries.length) return null;
+
+    // Chunk POST /git/trees in batches of 140 entries so even 300+ text files never exceed payload limits
+    let curTreeSha = baseTreeSha || null;
+    const CHUNK = 140;
+    for (let i = 0; i < allEntries.length; i += CHUNK) {
+      const slice = allEntries.slice(i, i + CHUNK);
+      const treeBody = curTreeSha ? { base_tree: curTreeSha, tree: slice } : { tree: slice };
+      const treeRes = await ghWithRetry(
+        `${repoApi(repoRef)}/git/trees`,
+        { method: 'POST', body: treeBody },
+        (waitSec) => { if (typeof onProgress === 'function') onProgress(`Limite GitHub — reprise auto dans ${waitSec} s…`); },
+      );
+      curTreeSha = treeRes.json.sha;
+    }
+
+    const commitRes = await ghWithRetry(`${repoApi(repoRef)}/git/commits`, {
+      method: 'POST',
+      body: { message: commitMsg || 'Mise à jour via LaTeXNC Web', tree: curTreeSha, parents: [parentSha] },
+    });
+    await ghWithRetry(`${repoApi(repoRef)}/git/refs/heads/main`, {
+      method: 'PATCH',
+      body: { sha: commitRes.json.sha, force: false },
+    });
+    return commitRes.json.sha;
+  }
+
   async function workerApi(path, { method = 'GET', body } = {}) {
     const headers = { Accept: 'application/json' };
     if (state.csrfToken && !['GET', 'HEAD'].includes(method.toUpperCase())) {
@@ -1967,28 +2080,13 @@ jobs:
         body: { names: ['latexnc'] },
       });
 
-      // Atomic Git Data API commit for all files & folders
-      const refRes = await gh(`${repoApi(createdRef)}/git/ref/heads/main`);
+      // Atomic Git Data API commit for all files & folders (inline text + throttled/retry binary blobs)
+      const refRes = await ghWithRetry(`${repoApi(createdRef)}/git/ref/heads/main`);
       const headSha = refRes.json.object.sha;
-      const treeEntries = [];
-      for (const f of filesToPush) {
-        const blobRes = await gh(`${repoApi(createdRef)}/git/blobs`, {
-          method: 'POST',
-          body: { content: f.b64, encoding: 'base64' },
-        });
-        treeEntries.push({ path: f.path, mode: '100644', type: 'blob', sha: blobRes.json.sha });
-      }
-      const treeRes = await gh(`${repoApi(createdRef)}/git/trees`, {
-        method: 'POST',
-        body: { tree: treeEntries },
-      });
-      const commitRes = await gh(`${repoApi(createdRef)}/git/commits`, {
-        method: 'POST',
-        body: { message: `Création du projet ${rawName} via LaTeXNC Web`, tree: treeRes.json.sha, parents: [headSha] },
-      });
-      await gh(`${repoApi(createdRef)}/git/refs/heads/main`, {
-        method: 'PATCH',
-        body: { sha: commitRes.json.sha, force: false },
+      await commitFilesAtomically(createdRef, filesToPush, {
+        commitMsg: `Création du projet ${rawName} via LaTeXNC Web`,
+        parentSha: headSha,
+        onProgress: (m) => { btn.textContent = m; toast(m, 3000); },
       });
 
       $('new-proj-modal').classList.remove('open');
@@ -4471,7 +4569,7 @@ jobs:
     if (!list.length || !state.activeRepo || !state.activeRepo.canWrite) return;
     const prefix = state.uploadTargetFolder ? `${state.uploadTargetFolder}/` : '';
     state.uploadTargetFolder = '';
-    let importedCount = 0;
+    const staged = [];
     for (const file of list) {
       if (!useRelativePath && file.name.toLowerCase().endsWith('.zip')) {
         try {
@@ -4480,36 +4578,38 @@ jobs:
           const zFiles = await extractWebZip(ab);
           for (const zf of zFiles) {
             const destPath = `${prefix}${zf.path}`;
-            const existing = state.files.find((x) => x.path === destPath);
-            await gh(`${repoApi(state.activeRepo)}/contents/${destPath.split('/').map(encodeURIComponent).join('/')}`, {
-              method: 'PUT',
-              body: { message: `Import .zip : ${destPath}`, content: bytesToBase64(zf.bytes), sha: existing ? existing.sha : undefined },
-            });
+            staged.push({ path: destPath, bytes: zf.bytes });
             expandParentsOf(destPath);
-            importedCount++;
           }
         } catch (e) { toast(`Erreur .zip ${file.name} : ${e.message}`, 4500); }
         continue;
       }
       const rel = sanitizeUploadRelPath(useRelativePath ? (file.webkitRelativePath || file.name) : file.name);
       if (!rel) continue;
-      const b64 = await new Promise((res) => {
-        const r = new FileReader(); r.onload = () => res(String(r.result || '').split(',')[1] || ''); r.readAsDataURL(file);
-      });
+      const ab = await file.arrayBuffer();
       const destPath = `${prefix}${rel}`;
-      const existing = state.files.find((x) => x.path === destPath);
-      try {
-        await gh(`${repoApi(state.activeRepo)}/contents/${destPath.split('/').map(encodeURIComponent).join('/')}`, {
-          method: 'PUT',
-          body: { message: `Import de ${destPath}`, content: b64, sha: existing ? existing.sha : undefined },
-        });
-        expandParentsOf(destPath);
-        importedCount++;
-      } catch (e) { toast(`Erreur ${rel} : ${e.message}`, 4000); }
+      staged.push({ path: destPath, bytes: new Uint8Array(ab) });
+      expandParentsOf(destPath);
     }
-    await refreshProjectFiles(false);
-    rtBroadcast({ type: 'tree_changed' });
-    toast(`✓ ${importedCount} fichier(s) importé(s)${prefix ? ` dans ${prefix}` : ''}`);
+    if (!staged.length) return;
+    try {
+      toast(`Import de ${staged.length} fichier(s)...`, 3500);
+      const refRes = await ghWithRetry(`${repoApi(state.activeRepo)}/git/ref/heads/main`);
+      const headSha = refRes.json.object.sha;
+      const headCommit = await ghWithRetry(`${repoApi(state.activeRepo)}/git/commits/${headSha}`);
+      const baseTreeSha = headCommit.json && headCommit.json.tree && headCommit.json.tree.sha;
+      await commitFilesAtomically(state.activeRepo, staged, {
+        commitMsg: staged.length === 1 ? `Import de ${staged[0].path}` : `Import groupé de ${staged.length} fichier(s) via LaTeXNC Web`,
+        baseTreeSha,
+        parentSha: headSha,
+        onProgress: (m) => toast(m, 3000),
+      });
+      await refreshProjectFiles(false);
+      rtBroadcast({ type: 'tree_changed' });
+      toast(`✓ ${staged.length} fichier(s) importé(s)${prefix ? ` dans ${prefix}` : ''}`);
+    } catch (e) {
+      toast(`Erreur import : ${e.message}`, 5000);
+    }
   }
 
   $('hidden-upload').onchange = async (ev) => {
@@ -5263,8 +5363,10 @@ jobs:
 
       // Build flat-name mapping (supports up to 80 files / 35 MB for instant ~2-4s compile; larger projects route to GitHub Actions TeX Live with NO Overleaf timeout!)
       const flatEntries = [];
-      const filesToSend = [mainFile, ...allProjectFiles.filter((f) => f !== mainFile)].slice(0, 80);
-      const tooManyFiles = allProjectFiles.length > 80;
+      const MAX_INSTANT_FILES = 350;
+      const MAX_INSTANT_BYTES = 45 * 1024 * 1024;
+      const filesToSend = [mainFile, ...allProjectFiles.filter((f) => f !== mainFile)].slice(0, MAX_INSTANT_FILES);
+      const tooManyFiles = allProjectFiles.length > MAX_INSTANT_FILES;
       for (const f of filesToSend) {
         const flat = f.path === mainFile.path ? 'document.tex' : toFlatSafeName(f.path);
         const orig = f.path;
@@ -5304,41 +5406,69 @@ jobs:
 
       let totalBytes = 0;
       let tooLargeForInstant = tooManyFiles;
+      const buildFormForTexlive = !tooManyFiles && allProjectFiles.length <= 35;
 
       if (!tooLargeForInstant) {
+        // Prefetch missing blobs in parallel (concurrency 4 + rate-limit retry) so 100-300 file projects load fast
+        const missingToFetch = flatEntries.filter(({ file: f }) => {
+          if (f.isText) {
+            if (f.path === state.activeFile && !f.isImage) return false;
+            const c = state.fileCache.get(f.path);
+            return !c || c.sha !== f.sha;
+          }
+          return !state.compileDraftMode && !binBlobCache.get(f.sha);
+        });
+        if (missingToFetch.length > 0) {
+          let fetchedCnt = 0;
+          let nextIdx = 0;
+          const worker = async () => {
+            while (nextIdx < missingToFetch.length) {
+              const idx = nextIdx++;
+              const f = missingToFetch[idx].file;
+              const b = await ghWithRetry(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
+              if (f.isText) {
+                state.fileCache.set(f.path, { sha: f.sha, text: b64ToUtf8(b.json.content || '') });
+              } else {
+                const bytes = b64ToBytes(b.json.content || '');
+                if (binBlobCache.size > 450) binBlobCache.delete(binBlobCache.keys().next().value);
+                binBlobCache.set(f.sha, bytes);
+              }
+              fetchedCnt++;
+              if (missingToFetch.length > 12 && (fetchedCnt === missingToFetch.length || fetchedCnt % 8 === 0)) {
+                $('pdf-status').textContent = `Chargement des fichiers ${fetchedCnt}/${missingToFetch.length}…`;
+              }
+            }
+          };
+          await Promise.all(Array.from({ length: Math.min(4, missingToFetch.length) }, worker));
+        }
+
         for (const entry of flatEntries) {
           const f = entry.file;
           if (f.isText) {
             let text = '';
             if (f.path === state.activeFile && !f.isImage) text = getEditorFullText();
             else {
-              let c = state.fileCache.get(f.path);
-              if (!c || c.sha !== f.sha) {
-                const b = await gh(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
-                c = { sha: f.sha, text: b64ToUtf8(b.json.content || '') };
-                state.fileCache.set(f.path, c);
-              }
-              text = c.text || '';
-            }
-            text = rewriteForFlatTeX(text, flatEntries);
-            if (f.path === mainFile.path && (missingGfx.length || state.compileDraftMode)) {
-              text = `\\PassOptionsToPackage{draft}{graphicx}\n${text}`;
+              const c = state.fileCache.get(f.path);
+              text = (c && c.text) || '';
             }
             totalBytes += text.length;
-            addTextField('filename[]', entry.flat);
-            addTextField('filecontents[]', text);
-          } else if (canUseDataTransfer && !state.compileDraftMode) {
-            let bytes = binBlobCache.get(f.sha);
-            if (!bytes) {
-              const b = await gh(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
-              bytes = b64ToBytes(b.json.content || '');
-              if (binBlobCache.size > 120) binBlobCache.delete(binBlobCache.keys().next().value);
-              binBlobCache.set(f.sha, bytes);
+            if (buildFormForTexlive) {
+              let flatTxt = rewriteForFlatTeX(text, flatEntries);
+              if (f.path === mainFile.path && (missingGfx.length || state.compileDraftMode)) {
+                flatTxt = `\\PassOptionsToPackage{draft}{graphicx}\n${flatTxt}`;
+              }
+              addTextField('filename[]', entry.flat);
+              addTextField('filecontents[]', flatTxt);
             }
+          } else if (!state.compileDraftMode) {
+            const bytes = binBlobCache.get(f.sha);
+            if (!bytes) continue;
             totalBytes += bytes.length;
-            if (totalBytes > 35 * 1024 * 1024) { tooLargeForInstant = true; break; }
-            addTextField('filename[]', entry.flat);
-            addBinaryField(entry.flat, bytes);
+            if (totalBytes > MAX_INSTANT_BYTES) { tooLargeForInstant = true; break; }
+            if (buildFormForTexlive && canUseDataTransfer) {
+              addTextField('filename[]', entry.flat);
+              addBinaryField(entry.flat, bytes);
+            }
           }
         }
       }
@@ -5370,15 +5500,16 @@ jobs:
         setTimeout(() => waitAndLoadGitHubPdf(ghT0), 2500);
       };
 
-      // Massive projects (> 35 MB or > 80 files) -> full GitHub Actions TeX Live (NO Overleaf timeout, 14 GB RAM)
-      if ((tooLargeForInstant || (!canUseDataTransfer && allProjectFiles.some((f) => !f.isText))) && state.activeRepo.canWrite) {
+      // Truly massive projects (> 45 MB or > 350 files) -> full GitHub Actions TeX Live (14 GB RAM)
+      if (tooLargeForInstant && state.activeRepo.canWrite) {
         await compileViaGitHubActions('Gros projet : compilation TeX Live complète…');
         return;
       }
 
-      // 0 & 1) Fast JSON compilers: Tier 0 (Dedicated private /api/compile) -> Tier 1 (latex.ytotech.com)
+      // 0 & 1) Fast JSON compilers with generous non-premature timeouts:
+      //    YtoTech (up to 180 files / 25 MB, 45s timeout) -> Dedicated private Render (up to 350 files / 45 MB, 135s timeout)
       let fetchedPdfOk = false;
-      if (totalBytes <= 20 * 1024 * 1024 && allProjectFiles.length <= 75) {
+      if (totalBytes <= MAX_INSTANT_BYTES && allProjectFiles.length <= MAX_INSTANT_FILES) {
         const ytoResources = [];
         for (const entry of flatEntries) {
           const f = entry.file;
@@ -5411,13 +5542,13 @@ jobs:
         }
         const jsonPayload = JSON.stringify({ compiler: 'pdflatex', resources: ytoResources });
         const compileEndpoints = [];
-        // Fastest-first compilation tree:
-        // 1) YtoTech (fast multi-core, per-user IP quota; auto-skipped for 10 min if 429)
-        if (totalBytes <= 14 * 1024 * 1024 && allProjectFiles.length <= 60 && Date.now() >= (state.ytotechCooldownUntil || 0)) {
+        // 1) YtoTech (fast multi-core; 45s timeout so larger projects finish instead of switching early!)
+        if (totalBytes <= 25 * 1024 * 1024 && allProjectFiles.length <= 180 && Date.now() >= (state.ytotechCooldownUntil || 0)) {
           compileEndpoints.push({
             id: 'ytotech',
+            label: 'Compilation rapide (YtoTech)…',
             url: 'https://latex.ytotech.com/builds/sync',
-            timeoutMs: 12000,
+            timeoutMs: 45000,
             init: {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -5425,12 +5556,13 @@ jobs:
             },
           });
         }
-        // 2) Dedicated private compiler (Render Frankfurt, direct-pdflatex + warm cache, zero quota/ban)
+        // 2) Dedicated private compiler (Render Frankfurt, direct-pdflatex + warm cache, up to 350 files / 45 MB, 135s timeout)
         if (state.useWorkerSession) {
           compileEndpoints.push({
             id: 'private',
+            label: 'Compilation serveur privé (Render)…',
             url: '/api/compile',
-            timeoutMs: 75000,
+            timeoutMs: 135000,
             init: {
               method: 'POST',
               credentials: 'same-origin',
@@ -5445,6 +5577,7 @@ jobs:
 
         for (const ep of compileEndpoints) {
           if (fetchedPdfOk) break;
+          $('pdf-status').textContent = ep.label || 'Compilation en cours…';
           try {
             const ac = new AbortController();
             const timer = setTimeout(() => ac.abort(), ep.timeoutMs);
@@ -5508,10 +5641,10 @@ jobs:
         return;
       }
 
-      // 2) Tier 2 fallback: Worker /compile (texlive.net -> rendered in PDF.js, no native browser sidebar!)
-      //    Note: skip texlive.net only when raw .png files are present (texlive.net CGI corrupts PNG headers via CRLF).
+      // 2) Tier 2 fallback: Worker /compile (texlive.net) — ONLY for small text/JPG projects (<= 35 files, <= 8 MB, no PNGs)
+      //    Big projects skip texlive.net completely so they never hang on CGI and go straight to full GitHub Actions TeX Live!
       const hasPngAssets = !state.compileDraftMode && allProjectFiles.some((f) => /\.png$/i.test(f.path));
-      if (state.useWorkerSession && !hasPngAssets) {
+      if (state.useWorkerSession && buildFormForTexlive && totalBytes <= 8 * 1024 * 1024 && !hasPngAssets) {
         try {
           const fd = new FormData(form);
           const cResp = await fetch('/compile', {
@@ -9139,7 +9272,8 @@ jobs:
     'Nom du nouveau dossier (ex: images, figures, chapitres) :':'New folder name (e.g. images, figures, chapters):',
     'Chemin du nouveau fichier (ex: chapitres/intro.tex) :':'New file path (e.g. chapters/intro.tex):',
     'Restaurer cette version antérieure ? Un nouveau commit de restauration sera créé (aucun historique perdu).':'Restore this earlier version? A new restore commit will be created (no history lost).',
-    'Compilation en cours...':'Compiling...','Enregistrement...':'Saving...','Modifications non enregistrées':'Unsaved changes'
+    'Compilation en cours...':'Compiling...','Enregistrement...':'Saving...','Modifications non enregistrées':'Unsaved changes',
+    'Compilation rapide (YtoTech)…':'Fast compile (YtoTech)…','Compilation serveur privé (Render)…':'Private server compile (Render)…'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],
@@ -9187,6 +9321,9 @@ jobs:
     [/^(\d+) mots$/, '$1 words'],
     [/^Renommer « (.+) » en :$/, 'Rename "$1" to:'],
     [/^Supprimer définitivement « (.+) » \?$/, 'Permanently delete "$1"?'],
+    [/^Envoi des médias (\d+)\/(\d+)…$/, 'Uploading assets $1/$2…'],
+    [/^Limite GitHub — reprise auto dans (\d+) s(.*)$/, 'GitHub rate limit — auto-retrying in $1s$2'],
+    [/^Chargement des fichiers (\d+)\/(\d+)…$/, 'Loading files $1/$2…'],
     [/^Erreur ([^:]+) : (.+)$/, 'Error ($1): $2'],
   ];
   const ATTRS = ['title', 'placeholder', 'aria-label'];

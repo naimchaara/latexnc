@@ -1369,6 +1369,8 @@ export async function handleRequest(request, env) {
     const respHeaders = new Headers(getSecurityHeaders(request, env));
     respHeaders.set('Content-Type', ghRes.headers.get('Content-Type') || 'application/json');
     if (ghRes.headers.get('Link')) respHeaders.set('Link', ghRes.headers.get('Link'));
+    if (ghRes.headers.get('Retry-After')) respHeaders.set('Retry-After', ghRes.headers.get('Retry-After'));
+    if (ghRes.headers.get('X-RateLimit-Reset')) respHeaders.set('X-RateLimit-Reset', ghRes.headers.get('X-RateLimit-Reset'));
     return new Response(outBody, { status: ghRes.status, headers: respHeaders });
   }
 
