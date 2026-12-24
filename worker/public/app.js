@@ -121,40 +121,62 @@
     let json = null;
     try { json = text ? JSON.parse(text) : null; } catch (_) {}
     if (res.status >= 400 && !okStatuses.includes(res.status)) {
-      throw new Error((json && json.message) || `GitHub HTTP ${res.status}`);
+      const detail = (json && Array.isArray(json.errors) && json.errors[0] && (json.errors[0].message || json.errors[0].code)) || '';
+      const baseMsg = (json && (json.message || json.error)) || `GitHub HTTP ${res.status}`;
+      throw new Error(detail ? `${baseMsg} (${detail})` : baseMsg);
     }
     return { status: res.status, json, headers: res.headers };
   }
 
-  // Rate-limit-aware GitHub wrapper (reads Retry-After / exponential backoff on 403 secondary limit & 429)
+  // Rate-limit & transient-error-aware GitHub wrapper (reads Retry-After / backoff on 403, 429, 5xx, or fresh-repo 404/409)
   async function ghWithRetry(path, opts = {}, onWait = null) {
     const baseOk = Array.isArray(opts.okStatuses) ? opts.okStatuses : [];
+    const retryNotFound = Boolean(opts.retryNotFound);
     const backoffs = [12, 25, 45, 65];
-    for (let attempt = 0; attempt <= backoffs.length; attempt++) {
-      const r = await gh(path, { ...opts, okStatuses: [...baseOk, 403, 429] });
-      const msg = String((r.json && (r.json.message || r.json.error)) || '');
-      const isRateLimit = r.status === 429 || (r.status === 403 && /rate limit|secondary|abuse|retry/i.test(msg));
-      if (!isRateLimit) {
+    const transientBackoffs = [2, 4, 8, 12];
+    let transientAttempt = 0;
+    for (let attempt = 0; attempt <= backoffs.length; ) {
+      const extraOk = [403, 429, 500, 502, 503, 504];
+      if (retryNotFound) extraOk.push(404, 409);
+      const r = await gh(path, { ...opts, okStatuses: [...baseOk, ...extraOk] });
+      const detail = (r.json && Array.isArray(r.json.errors) && r.json.errors[0] && (r.json.errors[0].message || r.json.errors[0].code)) || '';
+      const rawMsg = String((r.json && (r.json.message || r.json.error)) || '');
+      const fullMsg = detail ? `${rawMsg} (${detail})` : rawMsg;
+      const isRateLimit = r.status === 429 || (r.status === 403 && /rate limit|secondary|abuse|retry/i.test(rawMsg));
+      const isTransient = r.status >= 500 || (retryNotFound && (r.status === 404 || r.status === 409));
+
+      if (!isRateLimit && !isTransient) {
         if (r.status >= 400 && !baseOk.includes(r.status)) {
-          throw new Error(msg || `GitHub HTTP ${r.status}`);
+          throw new Error(fullMsg || `GitHub HTTP ${r.status}`);
         }
         return r;
       }
+      if (isTransient && !isRateLimit) {
+        if (transientAttempt >= transientBackoffs.length) {
+          throw new Error(fullMsg || `GitHub HTTP ${r.status}`);
+        }
+        const waitSec = retryNotFound && (r.status === 404 || r.status === 409) ? 1.5 : transientBackoffs[transientAttempt];
+        transientAttempt++;
+        await new Promise((res) => setTimeout(res, waitSec * 1000));
+        continue;
+      }
       if (attempt >= backoffs.length) {
-        throw new Error(msg || `GitHub HTTP ${r.status}`);
+        throw new Error(fullMsg || `GitHub HTTP ${r.status}`);
       }
       const raHdr = Number(r.headers && r.headers.get && r.headers.get('retry-after'));
       const waitSec = Number.isFinite(raHdr) && raHdr > 0 ? Math.min(70, Math.max(5, Math.ceil(raHdr))) : backoffs[attempt];
-      if (typeof onWait === 'function') onWait(waitSec, attempt + 1);
+      attempt++;
+      if (typeof onWait === 'function') onWait(waitSec, attempt);
       await new Promise((res) => setTimeout(res, waitSec * 1000));
     }
   }
 
   const INLINE_TEXT_EXT_RE = /\.(tex|ltx|sty|cls|bib|bst|bbx|cbx|def|cfg|clo|fd|dtx|ins|yml|yaml|md|txt|json|csv|tsv|py|m|c|h|cpp|hpp|js|mjs|ts|css|html|xml|svg|sh|bat|gitignore|latexmkrc)$/i;
+  const MAX_INLINE_TEXT_BYTES = 65_536; // 64 KB cap per inline git/tree entry (keeps Worker JSON.parse < 1ms)
   function tryExtractInlineUtf8(fileObj) {
     if (!fileObj || !fileObj.path) return null;
     if (typeof fileObj.text === 'string') {
-      if (fileObj.text.length <= 1_500_000 && !fileObj.text.includes('\0')) return fileObj.text;
+      if (fileObj.text.length <= MAX_INLINE_TEXT_BYTES && !fileObj.text.includes('\0')) return fileObj.text;
       return null;
     }
     if (!INLINE_TEXT_EXT_RE.test(fileObj.path) && !/(^|\/)(Makefile|README|LICENSE|\.gitignore|\.latexmkrc)$/i.test(fileObj.path)) {
@@ -164,7 +186,7 @@
       const bytes = fileObj.bytes instanceof Uint8Array
         ? fileObj.bytes
         : (typeof fileObj.b64 === 'string' ? b64ToBytes(fileObj.b64) : null);
-      if (!bytes || bytes.length > 1_500_000) return null;
+      if (!bytes || bytes.length > MAX_INLINE_TEXT_BYTES) return null;
       for (let i = 0; i < bytes.length; i++) if (bytes[i] === 0) return null;
       return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     } catch (_) {
@@ -172,13 +194,40 @@
     }
   }
 
-  // Single atomic Git commit for 1..400+ files:
-  // - Text files are sent inline in POST /git/trees (0 blob API calls!)
-  // - Binary files use throttled POST /git/blobs (~820ms spacing when > 35 files) + automatic Retry-After backoff
-  async function commitFilesAtomically(repoRef, filesList, { commitMsg, baseTreeSha = null, parentSha, onProgress = null } = {}) {
+  function normalizeCommitPath(raw) {
+    const clean = String(raw || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').replace(/\/+/g, '/');
+    if (!clean) return '';
+    const segs = clean.split('/').filter(Boolean);
+    if (!segs.length || segs.some((s) => s === '.' || s === '..' || s.includes('\0'))) return '';
+    return segs.join('/');
+  }
+
+  // Single atomic Git commit for 1..600+ files:
+  // - Deduplicates paths & resolves file/folder collisions
+  // - Small UTF-8 text files (<= 64 KB) sent inline in size-bounded POST /git/trees chunks (0 blob calls)
+  // - Binary/large files uploaded via throttled POST /git/blobs (~820ms when > 35) + automatic Retry-After backoff
+  // - Fetches fresh HEAD SHA AFTER blob uploads (prevents 422 fast-forward errors after long uploads)
+  async function commitFilesAtomically(repoRef, filesList, { commitMsg, keepExistingTree = false, onProgress = null } = {}) {
+    // 1) Normalize & deduplicate paths (last entry wins) + remove blob/tree prefix collisions
+    const dedupMap = new Map();
+    for (const f of (filesList || [])) {
+      const normPath = normalizeCommitPath(f && f.path);
+      if (!normPath) continue;
+      dedupMap.set(normPath, { ...f, path: normPath });
+    }
+    const dirPrefixes = new Set();
+    for (const p of dedupMap.keys()) {
+      const parts = p.split('/');
+      for (let i = 1; i < parts.length; i++) dirPrefixes.add(parts.slice(0, i).join('/'));
+    }
+    for (const dp of dirPrefixes) dedupMap.delete(dp);
+    const cleanList = Array.from(dedupMap.values());
+    if (!cleanList.length) return null;
+
+    // 2) Partition into small inline UTF-8 entries vs binary/large blobs
     const inlineEntries = [];
     const binaryFiles = [];
-    for (const f of filesList) {
+    for (const f of cleanList) {
       const inlineText = tryExtractInlineUtf8(f);
       if (inlineText !== null) {
         inlineEntries.push({ path: f.path, mode: '100644', type: 'blob', content: inlineText });
@@ -190,6 +239,7 @@
       }
     }
 
+    // 3) Upload binary/large blobs first (throttled when > 35 to stay under GitHub secondary limit)
     const binEntries = [];
     const needThrottle = binaryFiles.length > 35;
     const pacingMs = needThrottle ? 820 : (binaryFiles.length > 12 ? 90 : 0);
@@ -214,29 +264,59 @@
     const allEntries = [...inlineEntries, ...binEntries];
     if (!allEntries.length) return null;
 
-    // Chunk POST /git/trees in batches of 140 entries so even 300+ text files never exceed payload limits
-    let curTreeSha = baseTreeSha || null;
-    const CHUNK = 140;
-    for (let i = 0; i < allEntries.length; i += CHUNK) {
-      const slice = allEntries.slice(i, i + CHUNK);
-      const treeBody = curTreeSha ? { base_tree: curTreeSha, tree: slice } : { tree: slice };
-      const treeRes = await ghWithRetry(
-        `${repoApi(repoRef)}/git/trees`,
-        { method: 'POST', body: treeBody },
-        (waitSec) => { if (typeof onProgress === 'function') onProgress(`Limite GitHub — reprise auto dans ${waitSec} s…`); },
-      );
-      curTreeSha = treeRes.json.sha;
+    // 4) Build size-bounded git/trees chunks (<= 80 entries AND <= 280 KB JSON payload per request)
+    const chunks = [];
+    let curChunk = [];
+    let curBytes = 0;
+    for (const entry of allEntries) {
+      const estBytes = entry.path.length + (typeof entry.content === 'string' ? entry.content.length * 1.2 : 64) + 80;
+      if (curChunk.length > 0 && (curChunk.length >= 80 || curBytes + estBytes > 280_000)) {
+        chunks.push(curChunk);
+        curChunk = [];
+        curBytes = 0;
+      }
+      curChunk.push(entry);
+      curBytes += estBytes;
     }
+    if (curChunk.length) chunks.push(curChunk);
 
-    const commitRes = await ghWithRetry(`${repoApi(repoRef)}/git/commits`, {
-      method: 'POST',
-      body: { message: commitMsg || 'Mise à jour via LaTeXNC Web', tree: curTreeSha, parents: [parentSha] },
-    });
-    await ghWithRetry(`${repoApi(repoRef)}/git/refs/heads/main`, {
-      method: 'PATCH',
-      body: { sha: commitRes.json.sha, force: false },
-    });
-    return commitRes.json.sha;
+    // 5) Fetch FRESH HEAD SHA after blobs finish, build tree, commit & fast-forward main (auto-retry once on 422 race)
+    for (let ffTry = 0; ffTry < 2; ffTry++) {
+      if (typeof onProgress === 'function') onProgress('Finalisation du commit…');
+      const refRes = await ghWithRetry(`${repoApi(repoRef)}/git/ref/heads/main`, { retryNotFound: true });
+      const headSha = refRes.json.object.sha;
+      let curTreeSha = null;
+      if (keepExistingTree) {
+        const headCommit = await ghWithRetry(`${repoApi(repoRef)}/git/commits/${headSha}`);
+        curTreeSha = (headCommit.json && headCommit.json.tree && headCommit.json.tree.sha) || null;
+      }
+      for (const slice of chunks) {
+        const treeBody = curTreeSha ? { base_tree: curTreeSha, tree: slice } : { tree: slice };
+        const treeRes = await ghWithRetry(
+          `${repoApi(repoRef)}/git/trees`,
+          { method: 'POST', body: treeBody },
+          (waitSec) => { if (typeof onProgress === 'function') onProgress(`Limite GitHub — reprise auto dans ${waitSec} s…`); },
+        );
+        curTreeSha = treeRes.json.sha;
+      }
+      const commitRes = await ghWithRetry(`${repoApi(repoRef)}/git/commits`, {
+        method: 'POST',
+        body: { message: commitMsg || 'Mise à jour via LaTeXNC Web', tree: curTreeSha, parents: [headSha] },
+      });
+      try {
+        await ghWithRetry(`${repoApi(repoRef)}/git/refs/heads/main`, {
+          method: 'PATCH',
+          body: { sha: commitRes.json.sha, force: false },
+        });
+        return commitRes.json.sha;
+      } catch (patchErr) {
+        if (ffTry === 0 && /fast forward|422|Reference update failed/i.test(String(patchErr && patchErr.message))) {
+          continue;
+        }
+        throw patchErr;
+      }
+    }
+    return null;
   }
 
   async function workerApi(path, { method = 'GET', body } = {}) {
@@ -576,6 +656,7 @@
           const oL = r.owner.login.toLowerCase();
           const isOwner = oL === myL || adminOrgSet.has(oL) || (state.isSiteAdmin && oL === orgL);
           const fullName = `${r.owner.login}/${r.name}`;
+          const topics = Array.isArray(r.topics) ? [...r.topics] : ['latexnc'];
           return {
             owner: r.owner.login,
             ownerType: (r.owner && r.owner.type) || (adminOrgSet.has(oL) ? 'Organization' : 'User'),
@@ -585,6 +666,8 @@
             isOwner,
             isAdmin: Boolean(r.permissions && r.permissions.admin) || isOwner,
             canWrite: Boolean(r.permissions && r.permissions.push) || isOwner,
+            topics,
+            isTrashed: topics.includes('latexnc-trash'),
             updatedAt: r.pushed_at || r.updated_at || '',
             collabCount: typeof cachedCounts[fullName] === 'number' ? cachedCounts[fullName] : 0,
             lastAuthor: cachedAuthors[fullName] || '',
@@ -682,12 +765,18 @@
   function showProjRowMenu(x, y, r) {
     if (!r.isOwner) return;
     const menu = $('tree-ctx-menu');
-    const items = [
-      { label: 'Collaborateurs', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>', fn: () => openProjectCollabsModal(r) },
-      { label: 'Renommer', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>', fn: () => renameWebProject(r) },
-      { sep: true },
-      { label: 'Supprimer', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>', danger: true, fn: () => openDeleteProjectsModal([r]) },
-    ];
+    const items = r.isTrashed
+      ? [
+          { label: 'Restaurer', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>', fn: () => restoreProjectsFromTrash([r]) },
+          { sep: true },
+          { label: 'Supprimer définitivement', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>', danger: true, fn: () => openDeleteProjectsModal([r]) },
+        ]
+      : [
+          { label: 'Collaborateurs', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>', fn: () => openProjectCollabsModal(r) },
+          { label: 'Renommer', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>', fn: () => renameWebProject(r) },
+          { sep: true },
+          { label: 'Mettre à la corbeille', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>', danger: true, fn: () => moveProjectsToTrash([r]) },
+        ];
     menu.innerHTML = '';
     for (const it of items) {
       if (it.sep) { const s = document.createElement('div'); s.className = 'ctx-sep'; menu.appendChild(s); continue; }
@@ -705,9 +794,19 @@
 
   function updateProjBulkBar(filtered) {
     $('proj-bulk-bar').style.display = 'none';
+    const isTrash = projFilterMode === 'trash';
+    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
     const cnt = state.selectedRepos ? state.selectedRepos.size : 0;
     $('proj-sel-count').textContent = String(cnt);
+    if ($('proj-restore-count')) $('proj-restore-count').textContent = String(cnt);
+    if ($('proj-del-lbl')) {
+      $('proj-del-lbl').textContent = isTrash
+        ? (isEn ? 'Delete permanently' : 'Supprimer définitivement')
+        : (isEn ? 'Move to trash' : 'Corbeille');
+    }
+    if ($('proj-restore-lbl')) $('proj-restore-lbl').textContent = isEn ? 'Restore' : 'Restaurer';
     $('btn-proj-bulk-del').style.display = cnt > 0 ? 'inline-flex' : 'none';
+    if ($('btn-proj-bulk-restore')) $('btn-proj-bulk-restore').style.display = (isTrash && cnt > 0) ? 'inline-flex' : 'none';
     const thChk = $('proj-th-check-all');
     if (thChk) {
       const owned = filtered.filter((r) => r.isOwner);
@@ -734,21 +833,32 @@
     const isEnBadge = typeof uiLang !== 'undefined' && uiLang === 'en';
     const privLbl = isEnBadge ? 'Private' : 'Privé';
     const sharedLbl = isEnBadge ? 'Shared' : 'Partagé';
+    const trashLbl = isEnBadge ? 'In trash' : 'Corbeille';
+    const restoreLbl = isEnBadge ? 'Restore' : 'Restaurer';
+    const permDelLbl = isEnBadge ? 'Delete permanently' : 'Supprimer définitivement';
     const sharedRoleLbl = r.canWrite
       ? (isEnBadge ? 'Shared · Edit' : 'Partagé · Édition')
       : (isEnBadge ? 'Shared · Read' : 'Partagé · Lecture');
 
-    row.innerHTML = `
-      <div>${r.isOwner ? `<input type="checkbox" class="proj-chk" ${checked ? 'checked' : ''} title="Sélectionner" />` : ''}</div>
-      <div class="proj-title-link" title="${esc(label)}">
-        <span class="notranslate" translate="no" style="overflow:hidden;text-overflow:ellipsis;">${esc(label)}</span>
+    const badgeHtml = r.isTrashed
+      ? `<span class="pill" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;background:var(--danger-bg);color:var(--danger);border-color:var(--danger-border);">${trashLbl}</span>`
+      : `
         ${r.isOwner && r.collabCount === 0 ? `<span class="pill pill-priv" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>${privLbl}</span>` : ''}
         ${r.isOwner && r.collabCount > 0 ? `<span class="pill pill-write" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>${sharedLbl}</span>` : ''}
         ${!r.isOwner ? `<span class="pill ${r.canWrite ? 'pill-write' : 'pill-read'}" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>${sharedRoleLbl}</span>` : ''}
-      </div>
-      <div class="proj-owner-cell notranslate" translate="no">${esc(ownerTxt)}</div>
-      <div class="proj-mod-cell" title="${esc(exactDt)}">${esc(relTime)} ${byWord} <span class="notranslate" translate="no">${esc(lastWho)}</span></div>
-      <div class="proj-acts">
+      `;
+
+    const actsHtml = r.isTrashed
+      ? `
+        <button class="btn" data-pact="restore" title="${restoreLbl}" style="height:26px;padding:0 9px;font-size:12px;">
+          <svg class="ui-ico" style="width:13px;height:13px;" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>${restoreLbl}</span>
+        </button>
+        <button class="proj-ico-btn" data-pact="perm-del" title="${permDelLbl}" style="color:var(--danger);">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+        </button>
+      `
+      : `
         <button class="proj-ico-btn" data-pact="zip" title="Télécharger le fichier .zip">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>
         </button>
@@ -756,7 +866,17 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
         </button>
         ${r.isOwner ? '<button class="proj-ico-btn fmore" data-pact="more" title="Plus d’options">⋮</button>' : ''}
+      `;
+
+    row.innerHTML = `
+      <div>${r.isOwner ? `<input type="checkbox" class="proj-chk" ${checked ? 'checked' : ''} title="Sélectionner" />` : ''}</div>
+      <div class="proj-title-link" title="${esc(label)}">
+        <span class="notranslate" translate="no" style="overflow:hidden;text-overflow:ellipsis;">${esc(label)}</span>
+        ${badgeHtml}
       </div>
+      <div class="proj-owner-cell notranslate" translate="no">${esc(ownerTxt)}</div>
+      <div class="proj-mod-cell" title="${esc(exactDt)}">${esc(relTime)} ${byWord} <span class="notranslate" translate="no">${esc(lastWho)}</span></div>
+      <div class="proj-acts">${actsHtml}</div>
     `;
     const chk = row.querySelector('.proj-chk');
     if (chk) {
@@ -768,39 +888,74 @@
         updateProjBulkBar(filtered);
       };
     }
-    row.querySelector('.proj-title-link').onclick = () => openProject(r);
-    row.querySelector('[data-pact="zip"]').onclick = (e) => { e.stopPropagation(); downloadProjectZip(r); };
-    row.querySelector('[data-pact="pdf"]').onclick = (e) => { e.stopPropagation(); downloadProjectPdf(r); };
-    const mBtn = row.querySelector('[data-pact="more"]');
-    if (mBtn) mBtn.onclick = (e) => {
-      e.stopPropagation();
-      const rect = e.currentTarget.getBoundingClientRect();
-      showProjRowMenu(rect.right, rect.bottom + 4, r);
-    };
+    if (r.isTrashed) {
+      row.querySelector('.proj-title-link').onclick = () => toast('Restaurez ce projet pour l’ouvrir.', 3200);
+      const rBtn = row.querySelector('[data-pact="restore"]');
+      if (rBtn) rBtn.onclick = (e) => { e.stopPropagation(); restoreProjectsFromTrash([r]); };
+      const dBtn = row.querySelector('[data-pact="perm-del"]');
+      if (dBtn) dBtn.onclick = (e) => { e.stopPropagation(); openDeleteProjectsModal([r]); };
+    } else {
+      row.querySelector('.proj-title-link').onclick = () => openProject(r);
+      const zBtn = row.querySelector('[data-pact="zip"]');
+      if (zBtn) zBtn.onclick = (e) => { e.stopPropagation(); downloadProjectZip(r); };
+      const pBtn = row.querySelector('[data-pact="pdf"]');
+      if (pBtn) pBtn.onclick = (e) => { e.stopPropagation(); downloadProjectPdf(r); };
+      const mBtn = row.querySelector('[data-pact="more"]');
+      if (mBtn) mBtn.onclick = (e) => {
+        e.stopPropagation();
+        const rect = e.currentTarget.getBoundingClientRect();
+        showProjRowMenu(rect.right, rect.bottom + 4, r);
+      };
+    }
     return row;
   }
 
-  let projFilterMode = 'all'; // 'all' | 'yours' | 'shared_with_you'
+  let projFilterMode = 'all'; // 'all' | 'yours' | 'shared_with_you' | 'trash'
+
+  function updateTrashBadge() {
+    const trashedCount = (state.repos || []).filter((r) => r.isTrashed && r.isOwner).length;
+    const badge = $('dash-trash-badge');
+    if (badge) {
+      badge.style.display = trashedCount ? 'inline-flex' : 'none';
+      badge.textContent = String(trashedCount);
+    }
+    const emptyBtn = $('btn-empty-trash');
+    if (emptyBtn) {
+      emptyBtn.style.display = (projFilterMode === 'trash' && trashedCount > 0) ? 'inline-flex' : 'none';
+    }
+    const newBtn = $('btn-new-shared-proj');
+    if (newBtn) {
+      newBtn.style.display = projFilterMode === 'trash' ? 'none' : 'inline-flex';
+    }
+    const invCard = $('pending-invitations-card');
+    if (invCard) {
+      if (projFilterMode === 'trash') invCard.style.display = 'none';
+      else if ((state.pendingInvitations || []).length) invCard.style.display = 'flex';
+    }
+    return trashedCount;
+  }
 
   function renderProjectsList() {
     const box = $('projects-list');
     const q = ($('proj-search') ? $('proj-search').value : '').trim().toLowerCase();
+    const isTrash = projFilterMode === 'trash';
+    updateTrashBadge();
+
     const baseList = (state.repos || [])
       .filter((r) => !q || (r.displayName || r.repo).toLowerCase().includes(q) || r.repo.toLowerCase().includes(q) || r.owner.toLowerCase().includes(q))
       .sort((a, b) => projSortDir * String(a.updatedAt || '').localeCompare(String(b.updatedAt || '')));
     box.innerHTML = '';
-    if (!state.repos || !state.repos.length) {
+
+    const activeRepos = (state.repos || []).filter((r) => !r.isTrashed);
+    if (!isTrash && !activeRepos.length) {
       updateProjBulkBar([]);
       box.innerHTML = '<div class="card" style="color:var(--text-2);">Aucun projet pour l’instant. Cliquez sur <strong>+ Nouveau projet</strong> pour créer votre premier projet LaTeX privé (ou importez un <code>.zip</code> Overleaf).</div>';
       return;
     }
 
-    const cntAll = baseList.length;
-    const cntYours = baseList.filter((r) => r.isOwner).length;
-    const cntWithYou = baseList.filter((r) => !r.isOwner).length;
-
-
     const filtered = baseList.filter((r) => {
+      if (isTrash) return r.isTrashed && r.isOwner;
+      if (r.isTrashed) return false;
       if (projFilterMode === 'yours') return r.isOwner;
       if (projFilterMode === 'shared_with_you') return !r.isOwner;
       return true;
@@ -811,7 +966,7 @@
       const empty = document.createElement('div');
       empty.className = 'card';
       empty.style.color = 'var(--text-3)';
-      empty.textContent = 'Aucun projet dans cette catégorie.';
+      empty.textContent = isTrash ? 'La corbeille est vide.' : 'Aucun projet dans cette catégorie.';
       box.appendChild(empty);
       return;
     }
@@ -852,7 +1007,8 @@
   if ($('proj-check-all')) {
     $('proj-check-all').onchange = () => {
       const q = ($('proj-search') ? $('proj-search').value : '').trim().toLowerCase();
-      const filtered = (state.repos || []).filter((r) => r.isOwner && (!q || (r.displayName || r.repo).toLowerCase().includes(q)));
+      const isTrash = projFilterMode === 'trash';
+      const filtered = (state.repos || []).filter((r) => r.isOwner && Boolean(r.isTrashed) === isTrash && (!q || (r.displayName || r.repo).toLowerCase().includes(q)));
       if (!state.selectedRepos) state.selectedRepos = new Set();
       if ($('proj-check-all').checked) filtered.forEach((r) => state.selectedRepos.add(r.fullName));
       else filtered.forEach((r) => state.selectedRepos.delete(r.fullName));
@@ -861,8 +1017,23 @@
   }
   if ($('btn-proj-bulk-del')) {
     $('btn-proj-bulk-del').onclick = () => {
-      const list = (state.repos || []).filter((r) => r.isOwner && state.selectedRepos && state.selectedRepos.has(r.fullName));
-      if (list.length) openDeleteProjectsModal(list);
+      const isTrash = projFilterMode === 'trash';
+      const list = (state.repos || []).filter((r) => r.isOwner && Boolean(r.isTrashed) === isTrash && state.selectedRepos && state.selectedRepos.has(r.fullName));
+      if (!list.length) return;
+      if (isTrash) openDeleteProjectsModal(list);
+      else moveProjectsToTrash(list);
+    };
+  }
+  if ($('btn-proj-bulk-restore')) {
+    $('btn-proj-bulk-restore').onclick = () => {
+      const list = (state.repos || []).filter((r) => r.isOwner && r.isTrashed && state.selectedRepos && state.selectedRepos.has(r.fullName));
+      if (list.length) restoreProjectsFromTrash(list);
+    };
+  }
+  if ($('btn-empty-trash')) {
+    $('btn-empty-trash').onclick = () => {
+      const list = (state.repos || []).filter((r) => r.isOwner && r.isTrashed);
+      if (list.length) openDeleteProjectsModal(list, { isEmptyTrash: true });
     };
   }
 
@@ -906,17 +1077,76 @@
     } catch (e) { toast(`Erreur renommage : ${e.message}`, 4500); }
   }
 
+  // Soft-delete: move project(s) into Trash via repo topic (NO GitHub delete_repo authorization needed!)
+  async function moveProjectsToTrash(list) {
+    const ownedOnly = (list || []).filter((r) => r && r.isOwner && !r.isTrashed);
+    if (!ownedOnly.length) { toast('Seul le propriétaire peut supprimer ce projet.', 3500); return; }
+    let moved = 0;
+    for (const r of ownedOnly) {
+      try {
+        const nextTopics = Array.from(new Set([...(r.topics || ['latexnc']), 'latexnc', 'latexnc-trash']));
+        await ghWithRetry(`${repoApi(r)}/topics`, { method: 'PUT', body: { names: nextTopics } });
+        r.topics = nextTopics;
+        r.isTrashed = true;
+        if (state.selectedRepos) state.selectedRepos.delete(r.fullName);
+        if (state.activeRepo && state.activeRepo.fullName === r.fullName) {
+          disconnectRealtime();
+          state.activeRepo = null;
+          $('tab-btn-editor').style.display = 'none';
+        }
+        moved++;
+      } catch (e) {
+        toast(`Erreur corbeille ${r.displayName || r.repo} : ${e.message}`, 4500);
+      }
+    }
+    if (moved) {
+      renderProjectsList();
+      toast(moved === 1 ? '✓ Projet déplacé dans la corbeille' : `✓ ${moved} projets déplacés dans la corbeille`);
+    }
+  }
+
+  async function restoreProjectsFromTrash(list) {
+    const trashedOnly = (list || []).filter((r) => r && r.isOwner && r.isTrashed);
+    if (!trashedOnly.length) return;
+    let restored = 0;
+    for (const r of trashedOnly) {
+      try {
+        const nextTopics = Array.from(new Set([...(r.topics || []).filter((t) => t !== 'latexnc-trash'), 'latexnc']));
+        await ghWithRetry(`${repoApi(r)}/topics`, { method: 'PUT', body: { names: nextTopics } });
+        r.topics = nextTopics;
+        r.isTrashed = false;
+        if (state.selectedRepos) state.selectedRepos.delete(r.fullName);
+        restored++;
+      } catch (e) {
+        toast(`Erreur restauration ${r.displayName || r.repo} : ${e.message}`, 4500);
+      }
+    }
+    if (restored) {
+      renderProjectsList();
+      toast(restored === 1 ? '✓ Projet restauré' : `✓ ${restored} projets restaurés`);
+    }
+  }
+
   let pendingDelRepos = [];
-  function openDeleteProjectsModal(list) {
+  function openDeleteProjectsModal(list, { isEmptyTrash = false } = {}) {
     const ownedOnly = (list || []).filter((r) => r && r.isOwner);
     if (!ownedOnly.length) { toast('Seul le propriétaire peut supprimer ce projet.', 3500); return; }
     pendingDelRepos = ownedOnly;
+    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+    if ($('del-proj-title')) {
+      $('del-proj-title').textContent = isEmptyTrash
+        ? (isEn ? 'Empty trash' : 'Vider la corbeille')
+        : (isEn ? 'Delete permanently' : 'Supprimer définitivement');
+    }
     $('del-proj-body').innerHTML = `
-      <div style="margin-bottom:8px;">Voulez-vous supprimer définitivement ${ownedOnly.length > 1 ? `ces <strong>${ownedOnly.length} projets</strong>` : 'ce projet'} sur GitHub ?</div>
+      <div style="margin-bottom:8px;">${isEmptyTrash
+        ? (isEn ? `Permanently delete all <strong>${ownedOnly.length} project(s)</strong> in the trash from GitHub?` : `Voulez-vous vider la corbeille et supprimer définitivement ${ownedOnly.length > 1 ? `ces <strong>${ownedOnly.length} projets</strong>` : 'ce projet'} sur GitHub ?`)
+        : (isEn ? `Permanently delete ${ownedOnly.length > 1 ? `these <strong>${ownedOnly.length} projects</strong>` : 'this project'} from GitHub?` : `Voulez-vous supprimer définitivement ${ownedOnly.length > 1 ? `ces <strong>${ownedOnly.length} projets</strong>` : 'ce projet'} sur GitHub ?`)
+      }</div>
       <div style="background:var(--bg-2);border:1px solid var(--border-1);border-radius:var(--rad-md);padding:8px 10px;max-height:180px;overflow-y:auto;">
-        ${ownedOnly.map((r) => `<div style="padding:3px 0;font-weight:600;font-size:13px;">📁 ${esc(r.displayName || r.repo)} <span style="font-weight:400;font-size:11px;color:var(--text-3);">(${esc(r.repo)})</span></div>`).join('')}
+        ${ownedOnly.map((r) => `<div style="padding:3px 0;font-weight:600;font-size:13px;">${esc(r.displayName || r.repo)} <span style="font-weight:400;font-size:11px;color:var(--text-3);">(${esc(r.repo)})</span></div>`).join('')}
       </div>
-      <div style="margin-top:8px;color:var(--danger);font-size:12px;">⚠ Cette action est irréversible : tous les fichiers et l’historique GitHub du dépôt seront supprimés.</div>
+      <div style="margin-top:8px;color:var(--danger);font-size:12px;">⚠ ${isEn ? 'This action is irreversible: all files and GitHub history will be permanently deleted (GitHub authorization required).' : 'Action irréversible : tous les fichiers et l’historique GitHub seront définitivement supprimés (autorisation GitHub requise).'}</div>
     `;
     $('btn-dp-confirm').style.display = 'inline-flex';
     $('del-proj-modal').classList.add('open');
@@ -974,7 +1204,10 @@
     if (permFailed.length) {
       const elevState = rtRandomHex(16);
       if (oauthClientId) {
-        try { sessionStorage.setItem('latexnc_oauth_state', elevState); } catch (_) {}
+        try {
+          sessionStorage.setItem('latexnc_oauth_state', elevState);
+          sessionStorage.setItem('latexnc_post_oauth_view', 'trash');
+        } catch (_) {}
       }
       const oauthUrl = oauthClientId
         ? `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(oauthClientId)}&redirect_uri=${encodeURIComponent(location.origin + '/')}&scope=repo%20delete_repo%20read:org%20workflow&state=${encodeURIComponent(elevState)}`
@@ -1163,26 +1396,45 @@ jobs:
     return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
   }
 
+  async function fetchBlobsParallel(repoObj, blobs, onProgress = null) {
+    const entries = new Array(blobs.length);
+    let done = 0;
+    let cursor = 0;
+    const workers = Array.from({ length: Math.min(4, blobs.length) }, async () => {
+      while (cursor < blobs.length) {
+        const idx = cursor++;
+        const b = blobs[idx];
+        let bytes = binBlobCache.get(b.sha);
+        if (!bytes) {
+          const br = await ghWithRetry(`${repoApi(repoObj)}/git/blobs/${b.sha}`);
+          bytes = b64ToBytes(br.json.content || '');
+          if (binBlobCache.size > 450) binBlobCache.delete(binBlobCache.keys().next().value);
+          binBlobCache.set(b.sha, bytes);
+        }
+        entries[idx] = { path: b.zipPath || b.path, bytes };
+        done++;
+        if (typeof onProgress === 'function' && (done === blobs.length || done % 10 === 0)) {
+          onProgress(done, blobs.length);
+        }
+      }
+    });
+    await Promise.all(workers);
+    return entries.filter(Boolean);
+  }
+
   async function downloadProjectZip(r) {
     if (!r) return;
     const label = r.displayName || r.repo;
     toast(`📦 Préparation de « ${label}.zip »…`, 4000);
     try {
-      const refRes = await gh(`${repoApi(r)}/git/ref/heads/main`);
-      const cRes = await gh(`${repoApi(r)}/git/commits/${refRes.json.object.sha}`);
-      const tRes = await gh(`${repoApi(r)}/git/trees/${cRes.json.tree.sha}?recursive=1`);
+      const refRes = await ghWithRetry(`${repoApi(r)}/git/ref/heads/main`);
+      const cRes = await ghWithRetry(`${repoApi(r)}/git/commits/${refRes.json.object.sha}`);
+      const tRes = await ghWithRetry(`${repoApi(r)}/git/trees/${cRes.json.tree.sha}?recursive=1`);
       const blobs = (tRes.json.tree || []).filter((x) => x.type === 'blob' && !x.path.startsWith('.github/') && !x.path.endsWith('/.gitkeep') && x.path !== 'README.md' && x.path !== '.latexnc-rt-key.json');
       if (!blobs.length) { toast('Projet vide.', 3000); return; }
-      const entries = [];
-      for (const b of blobs) {
-        let bytes = binBlobCache.get(b.sha);
-        if (!bytes) {
-          const br = await gh(`${repoApi(r)}/git/blobs/${b.sha}`);
-          bytes = b64ToBytes(br.json.content || '');
-          if (binBlobCache.size < 120) binBlobCache.set(b.sha, bytes);
-        }
-        entries.push({ path: b.path, bytes });
-      }
+      const entries = await fetchBlobsParallel(r, blobs, (d, tot) => {
+        if (tot > 15) toast(`📦 Préparation de « ${label}.zip » (${d}/${tot})…`, 2500);
+      });
       const zipBlob = buildWebZip(entries);
       const url = URL.createObjectURL(zipBlob);
       const a = document.createElement('a');
@@ -1192,6 +1444,31 @@ jobs:
       setTimeout(() => URL.revokeObjectURL(url), 6000);
       toast(`✓ « ${slugifyRepoName(label)}.zip » téléchargé (${entries.length} fichier(s))`);
     } catch (e) { toast(`Erreur export .zip : ${e.message}`, 4500); }
+  }
+
+  async function downloadFolderZip(folderPath) {
+    if (!state.activeRepo || !folderPath) return;
+    const cleanDir = String(folderPath).replace(/^\/+|\/+$/g, '');
+    const prefix = `${cleanDir}/`;
+    const folderName = cleanDir.split('/').pop() || 'dossier';
+    const blobs = (state.files || [])
+      .filter((f) => f.path.startsWith(prefix) && !f.path.endsWith('/.gitkeep'))
+      .map((f) => ({ ...f, zipPath: f.path.slice(prefix.length) }));
+    if (!blobs.length) { toast('Dossier vide.', 3000); return; }
+    toast(`📦 Préparation de « ${folderName}.zip »…`, 4000);
+    try {
+      const entries = await fetchBlobsParallel(state.activeRepo, blobs, (d, tot) => {
+        if (tot > 15) toast(`📦 Préparation de « ${folderName}.zip » (${d}/${tot})…`, 2500);
+      });
+      const zipBlob = buildWebZip(entries);
+      const url = URL.createObjectURL(zipBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${slugifyRepoName(folderName)}.zip`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 6000);
+      toast(`✓ « ${slugifyRepoName(folderName)}.zip » téléchargé (${entries.length} fichier(s))`);
+    } catch (e) { toast(`Erreur téléchargement : ${e.message}`, 4500); }
   }
   if ($('btn-dl-proj-zip')) $('btn-dl-proj-zip').onclick = () => { if (state.activeRepo) downloadProjectZip(state.activeRepo); };
 
@@ -1830,9 +2107,11 @@ jobs:
         if (!$('np-name').value.trim()) $('np-name').value = file.name.replace(/\.zip$/i, '');
         return;
       }
+      const safeRel = sanitizeUploadRelPath(relPath);
+      if (!safeRel) return;
       const ab = await file.arrayBuffer();
-      collected.push({ path: relPath.replace(/^\/+/, ''), b64: bytesToBase64(new Uint8Array(ab)) });
-      if (!$('np-name').value.trim()) $('np-name').value = relPath.split('/')[0].replace(/\.[^.]+$/, '');
+      collected.push({ path: safeRel, b64: bytesToBase64(new Uint8Array(ab)) });
+      if (!$('np-name').value.trim()) $('np-name').value = safeRel.split('/')[0].replace(/\.[^.]+$/, '');
     };
 
     if (isDataTransferItems) {
@@ -2080,25 +2359,25 @@ jobs:
         body: { names: ['latexnc'] },
       });
 
-      // Atomic Git Data API commit for all files & folders (inline text + throttled/retry binary blobs)
-      const refRes = await ghWithRetry(`${repoApi(createdRef)}/git/ref/heads/main`);
-      const headSha = refRes.json.object.sha;
+      // Atomic Git Data API commit for all files & folders (inline text + throttled/retry binary blobs + fresh HEAD)
       await commitFilesAtomically(createdRef, filesToPush, {
         commitMsg: `Création du projet ${rawName} via LaTeXNC Web`,
-        parentSha: headSha,
+        keepExistingTree: false,
         onProgress: (m) => { btn.textContent = m; toast(m, 3000); },
       });
 
       $('new-proj-modal').classList.remove('open');
       const createdObj = {
         owner: createdOwner,
-        ownerType: chosenOrg ? 'Organization' : 'User',
+        ownerType: (repoRes.json && repoRes.json.owner && repoRes.json.owner.type) || 'User',
         repo: createdSlug,
         fullName: `${createdOwner}/${createdSlug}`,
         displayName: rawName,
         isOwner: true,
         isAdmin: true,
         canWrite: true,
+        isTrashed: false,
+        topics: ['latexnc'],
         updatedAt: new Date().toISOString(),
         collabCount: 0,
       };
@@ -3480,42 +3759,48 @@ jobs:
     const menu = $('tree-ctx-menu');
     const canWrite = Boolean(state.activeRepo && state.activeRepo.canWrite);
     const items = [];
+    const ICO_FILE_PLUS = '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>';
+    const ICO_DIR_PLUS = '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>';
+    const ICO_UPLOAD = '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>';
+    const ICO_EDIT = '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>';
+    const ICO_DL = '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>';
+    const ICO_TRASH = '<svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+
     const multiItems = state.selectedPaths.size > 1 && targetItem && state.selectedPaths.has(targetItem.path)
       ? state.visibleTreeItems.filter((v) => state.selectedPaths.has(v.path))
       : null;
 
     if (multiItems && multiItems.length > 1) {
       if (canWrite) {
-        items.push({ label: `🗑 Supprimer la sélection (${multiItems.length})`, danger: true, fn: () => openDeleteConfirmModal(multiItems) });
+        items.push({ label: `Supprimer (${multiItems.length})`, ico: ICO_TRASH, danger: true, fn: () => openDeleteConfirmModal(multiItems) });
       }
     } else if (!targetItem) {
       if (canWrite) {
-        items.push({ label: '📄 Nouveau fichier', fn: () => createNewFileInFolder('') });
-        items.push({ label: '📁 Nouveau dossier', fn: () => createNewFolderIn('') });
-        items.push({ label: '⬆ Importer des fichiers…', fn: () => triggerFilePicker($('hidden-upload'), '') });
-        items.push({ label: '📂 Importer un dossier…', fn: () => triggerFilePicker($('hidden-upload-folder'), '') });
+        items.push({ label: 'Nouveau fichier', ico: ICO_FILE_PLUS, fn: () => createNewFileInFolder('') });
+        items.push({ label: 'Nouveau dossier', ico: ICO_DIR_PLUS, fn: () => createNewFolderIn('') });
+        items.push({ label: 'Importer', ico: ICO_UPLOAD, fn: () => openUploadModal('') });
       }
     } else if (targetItem.isDir) {
       if (canWrite) {
-        items.push({ label: '📄 Nouveau fichier dans ce dossier', fn: () => createNewFileInFolder(targetItem.path) });
-        items.push({ label: '📁 Nouveau dossier dans ce dossier', fn: () => createNewFolderIn(targetItem.path) });
-        items.push({ label: '⬆ Importer des fichiers dans ce dossier…', fn: () => triggerFilePicker($('hidden-upload'), targetItem.path) });
-        items.push({ label: '📂 Importer un dossier dans ce dossier…', fn: () => triggerFilePicker($('hidden-upload-folder'), targetItem.path) });
+        items.push({ label: 'Nouveau fichier', ico: ICO_FILE_PLUS, fn: () => createNewFileInFolder(targetItem.path) });
+        items.push({ label: 'Nouveau dossier', ico: ICO_DIR_PLUS, fn: () => createNewFolderIn(targetItem.path) });
+        items.push({ label: 'Importer', ico: ICO_UPLOAD, fn: () => openUploadModal(targetItem.path) });
         items.push({ sep: true });
-        items.push({ label: '✎ Renommer le dossier', fn: () => renameTreeItem(targetItem) });
-        items.push({ label: '↗ Déplacer vers…', fn: () => { const dst = prompt('Dossier de destination (vide = racine) :', ''); if (dst !== null) moveTreeItems([targetItem], dst); } });
+        items.push({ label: 'Renommer', ico: ICO_EDIT, fn: () => renameTreeItem(targetItem) });
+      }
+      items.push({ label: 'Télécharger', ico: ICO_DL, fn: () => downloadFolderZip(targetItem.path) });
+      if (canWrite) {
         items.push({ sep: true });
-        items.push({ label: '🗑 Supprimer le dossier', danger: true, fn: () => openDeleteConfirmModal([targetItem]) });
+        items.push({ label: 'Supprimer', ico: ICO_TRASH, danger: true, fn: () => openDeleteConfirmModal([targetItem]) });
       }
     } else {
       if (canWrite) {
-        items.push({ label: '✎ Renommer', fn: () => renameTreeItem(targetItem) });
-        items.push({ label: '↗ Déplacer vers…', fn: () => { const dst = prompt('Dossier de destination (vide = racine) :', ''); if (dst !== null) moveTreeItems([targetItem], dst); } });
+        items.push({ label: 'Renommer', ico: ICO_EDIT, fn: () => renameTreeItem(targetItem) });
       }
-      items.push({ label: '⬇ Télécharger', fn: () => downloadSingleRepoFile(targetItem) });
+      items.push({ label: 'Télécharger', ico: ICO_DL, fn: () => downloadSingleRepoFile(targetItem) });
       if (canWrite) {
         items.push({ sep: true });
-        items.push({ label: '🗑 Supprimer', danger: true, fn: () => openDeleteConfirmModal([targetItem]) });
+        items.push({ label: 'Supprimer', ico: ICO_TRASH, danger: true, fn: () => openDeleteConfirmModal([targetItem]) });
       }
     }
     if (!items.length) return;
@@ -3526,12 +3811,12 @@ jobs:
       }
       const b = document.createElement('button');
       b.className = 'ctx-item' + (it.danger ? ' danger' : '');
-      b.textContent = it.label;
+      b.innerHTML = `${it.ico || ''}<span>${esc(it.label)}</span>`;
       b.onclick = () => { closeTreeCtxMenu(); it.fn(); };
       menu.appendChild(b);
     }
     menu.classList.add('open');
-    const mw = menu.offsetWidth || 220, mh = menu.offsetHeight || 180;
+    const mw = menu.offsetWidth || 180, mh = menu.offsetHeight || 160;
     menu.style.left = `${Math.max(6, Math.min(window.innerWidth - mw - 8, x))}px`;
     menu.style.top = `${Math.max(6, Math.min(window.innerHeight - mh - 8, y))}px`;
   }
@@ -3658,7 +3943,6 @@ jobs:
 
     const CHEV_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>';
     const FOLDER_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
-    const PLUS_SM_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
 
     const renderNode = (node, depth) => {
       const cmpTree = (a, b) => {
@@ -3688,18 +3972,10 @@ jobs:
         row.innerHTML = `
           <span class="mono-ico">${FOLDER_SVG}</span>
           <span class="fname" title="${esc(d.path)}">${esc(d.name)}</span>
-          ${canWrite ? `<button class="fadd" title="Ajouter dans ce dossier">${PLUS_SM_SVG}</button>` : ''}
           <span class="folder-chev ${collapsed ? '' : 'open'}">${CHEV_SVG}</span>
-          ${canWrite ? '<button class="fmore" title="Options">⋮</button>' : ''}
+          <button class="fmore" title="Options">⋮</button>
         `;
         row.onclick = (e) => {
-          if (e.target.closest('.fadd')) {
-            e.stopPropagation();
-            state.selectedFolder = d.path;
-            const r = e.target.closest('.fadd').getBoundingClientRect();
-            showTreeCtxMenu(r.right, r.bottom + 2, flatItem);
-            return;
-          }
           if (e.target.closest('.fmore')) {
             e.stopPropagation();
             const r = e.target.getBoundingClientRect();
@@ -3875,23 +4151,42 @@ jobs:
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     const files = await collectDroppedFiles(dataTransferItems, targetFolder);
     if (!files.length) return;
-    toast(`Import de ${files.length} fichier(s)...`);
-    let ok = 0;
+    const prefix = targetFolder ? `${targetFolder}/` : '';
+    const staged = [];
     for (const { file, destPath } of files) {
-      const b64 = await new Promise((res) => {
-        const r = new FileReader(); r.onload = () => res(String(r.result || '').split(',')[1] || ''); r.readAsDataURL(file);
-      });
-      const existing = state.files.find((x) => x.path === destPath);
-      try {
-        await gh(`${repoApi(state.activeRepo)}/contents/${destPath.split('/').map(encodeURIComponent).join('/')}`, {
-          method: 'PUT',
-          body: { message: `Import de ${destPath}`, content: b64, sha: existing ? existing.sha : undefined },
-        });
-        ok++;
-      } catch (e) { toast(`Erreur ${destPath} : ${e.message}`, 4000); }
+      if (file.name.toLowerCase().endsWith('.zip')) {
+        try {
+          toast(`📦 Extraction de ${file.name}…`);
+          const ab = await file.arrayBuffer();
+          const zFiles = await extractWebZip(ab);
+          for (const zf of zFiles) {
+            const p = `${prefix}${zf.path}`;
+            staged.push({ path: p, bytes: zf.bytes });
+            expandParentsOf(p);
+          }
+        } catch (e) { toast(`Erreur .zip ${file.name} : ${e.message}`, 4500); }
+        continue;
+      }
+      const cleanPath = sanitizeUploadRelPath(destPath);
+      if (!cleanPath) continue;
+      const ab = await file.arrayBuffer();
+      staged.push({ path: cleanPath, bytes: new Uint8Array(ab) });
+      expandParentsOf(cleanPath);
     }
-    await refreshProjectFiles(false);
-    toast(`✓ ${ok} fichier(s) importé(s)`);
+    if (!staged.length) return;
+    try {
+      toast(`Import de ${staged.length} fichier(s)...`, 3500);
+      await commitFilesAtomically(state.activeRepo, staged, {
+        commitMsg: staged.length === 1 ? `Import de ${staged[0].path}` : `Import groupé de ${staged.length} fichier(s) via LaTeXNC Web`,
+        keepExistingTree: true,
+        onProgress: (m) => toast(m, 3000),
+      });
+      await refreshProjectFiles(false);
+      rtBroadcast({ type: 'tree_changed' });
+      toast(`✓ ${staged.length} fichier(s) importé(s)`);
+    } catch (e) {
+      toast(`Erreur import : ${e.message}`, 5000);
+    }
   }
 
   const edSide = $('ed-sidebar');
@@ -4537,6 +4832,62 @@ jobs:
     }
   }
 
+  let uploadModalFolder = '';
+  function closeUploadModal() {
+    if ($('upload-modal')) $('upload-modal').classList.remove('open');
+  }
+  function openUploadModal(targetFolder = '') {
+    if (!state.activeRepo || !state.activeRepo.canWrite) return;
+    closePlusMenu();
+    uploadModalFolder = targetFolder || '';
+    const destPill = $('upload-modal-dest');
+    if (destPill) {
+      if (uploadModalFolder) {
+        destPill.textContent = `${uploadModalFolder}/`;
+        destPill.style.display = 'inline-flex';
+      } else {
+        destPill.style.display = 'none';
+      }
+    }
+    if ($('upload-modal')) $('upload-modal').classList.add('open');
+  }
+  if ($('btn-upm-close')) $('btn-upm-close').onclick = closeUploadModal;
+  if ($('upload-modal')) {
+    $('upload-modal').addEventListener('click', (e) => { if (e.target === $('upload-modal')) closeUploadModal(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('upload-modal').classList.contains('open')) closeUploadModal(); });
+  }
+  if ($('btn-upm-files')) {
+    $('btn-upm-files').onclick = () => {
+      const dst = uploadModalFolder;
+      closeUploadModal();
+      triggerFilePicker($('hidden-upload'), dst);
+    };
+  }
+  if ($('btn-upm-folder')) {
+    $('btn-upm-folder').onclick = () => {
+      const dst = uploadModalFolder;
+      closeUploadModal();
+      triggerFilePicker($('hidden-upload-folder'), dst);
+    };
+  }
+  if ($('upload-modal-dropzone')) {
+    const dz = $('upload-modal-dropzone');
+    dz.ondragover = (e) => { e.preventDefault(); dz.style.borderColor = 'var(--accent)'; dz.style.background = 'var(--ol-green-soft)'; };
+    dz.ondragleave = () => { dz.style.borderColor = 'var(--border-2)'; dz.style.background = 'var(--bg-2)'; };
+    dz.ondrop = async (e) => {
+      e.preventDefault(); e.stopPropagation();
+      dz.style.borderColor = 'var(--border-2)'; dz.style.background = 'var(--bg-2)';
+      const dst = uploadModalFolder;
+      closeUploadModal();
+      if (e.dataTransfer && e.dataTransfer.items && e.dataTransfer.items.length) {
+        await uploadDroppedItems(e.dataTransfer.items, dst);
+      } else if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        state.uploadTargetFolder = dst;
+        await uploadSelectedFiles(Array.from(e.dataTransfer.files), false);
+      }
+    };
+  }
+
   $('btn-add-file').onclick = () => {
     closePlusMenu();
     createNewFileInFolder(state.selectedFolder || '');
@@ -4547,10 +4898,7 @@ jobs:
     createNewFolderIn(state.selectedFolder || '');
   };
 
-  $('btn-upload-files').onclick = () => triggerFilePicker($('hidden-upload'), state.selectedFolder || '');
-  if ($('btn-upload-folder')) {
-    $('btn-upload-folder').onclick = () => triggerFilePicker($('hidden-upload-folder'), state.selectedFolder || '');
-  }
+  $('btn-upload-files').onclick = () => openUploadModal(state.selectedFolder || '');
 
   function sanitizeUploadRelPath(raw) {
     const clean = String(raw || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+/g, '/');
@@ -4594,14 +4942,9 @@ jobs:
     if (!staged.length) return;
     try {
       toast(`Import de ${staged.length} fichier(s)...`, 3500);
-      const refRes = await ghWithRetry(`${repoApi(state.activeRepo)}/git/ref/heads/main`);
-      const headSha = refRes.json.object.sha;
-      const headCommit = await ghWithRetry(`${repoApi(state.activeRepo)}/git/commits/${headSha}`);
-      const baseTreeSha = headCommit.json && headCommit.json.tree && headCommit.json.tree.sha;
       await commitFilesAtomically(state.activeRepo, staged, {
         commitMsg: staged.length === 1 ? `Import de ${staged[0].path}` : `Import groupé de ${staged.length} fichier(s) via LaTeXNC Web`,
-        baseTreeSha,
-        parentSha: headSha,
+        keepExistingTree: true,
         onProgress: (m) => toast(m, 3000),
       });
       await refreshProjectFiles(false);
@@ -5740,7 +6083,7 @@ jobs:
       if ($('tree-sort-menu')) $('tree-sort-menu').classList.remove('open');
       if (open) {
         menu.innerHTML = '';
-        const list = state.repos || [];
+        const list = (state.repos || []).filter((r) => !r.isTrashed);
         for (const r of list) {
           const b = document.createElement('button');
           const isCur = state.activeRepo && state.activeRepo.fullName === r.fullName;
@@ -6533,26 +6876,39 @@ jobs:
   applyWebTheme((() => { try { return localStorage.getItem('latexnc_web_theme') || 'light'; } catch (_) { return 'light'; } })());
   if ($('btn-theme-toggle')) $('btn-theme-toggle').onclick = toggleWebTheme;
 
-  // Overleaf-style Dashboard sidebar navigation (filters + Invitations + Moderation)
+  // Overleaf-style Dashboard sidebar navigation (filters + Trash + Invitations + Moderation)
+  function activateDashFilter(filter) {
+    projFilterMode = filter || 'all';
+    state.selectedRepos = new Set();
+    const titleEl = $('proj-view-title') || document.querySelector('#panel-projects h2');
+    const subEl = $('proj-view-sub');
+    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+    if (titleEl) {
+      if (projFilterMode === 'yours') titleEl.textContent = isEn ? 'Your projects' : 'Vos projets';
+      else if (projFilterMode === 'shared_with_you') titleEl.textContent = isEn ? 'Shared with you' : 'Partagés avec vous';
+      else if (projFilterMode === 'trash') titleEl.textContent = isEn ? 'Trash' : 'Corbeille';
+      else titleEl.textContent = isEn ? 'All projects' : 'Tous les projets';
+    }
+    if (subEl) {
+      subEl.textContent = projFilterMode === 'trash'
+        ? (isEn ? 'Deleted projects stay here until you restore them or empty the trash.' : 'Les projets supprimés restent ici jusqu’à ce que vous les restauriez ou vidiez la corbeille.')
+        : (isEn ? 'Your personal private projects, shared projects and collaborations.' : 'Vos projets privés personnels, vos projets partagés et vos collaborations.');
+    }
+    document.querySelectorAll('.dash-nav-btn[data-dash-view]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.dashView === 'projects' && (b.dataset.dashFilter || 'all') === projFilterMode);
+    });
+    switchTab('projects');
+    renderProjectsList();
+  }
   document.querySelectorAll('.dash-nav-btn[data-dash-view]').forEach((btn) => {
     btn.onclick = () => {
       const view = btn.dataset.dashView || 'projects';
       if (view === 'admin' && !state.isSiteAdmin) return;
-      document.querySelectorAll('.dash-nav-btn[data-dash-view]').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
       if (view === 'projects') {
-        const filter = btn.dataset.dashFilter || 'all';
-        projFilterMode = filter;
-        const titleEl = document.querySelector('#panel-projects h2');
-        const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
-        if (titleEl) {
-          if (filter === 'yours') titleEl.textContent = isEn ? 'Your projects' : 'Vos projets';
-          else if (filter === 'shared_with_you') titleEl.textContent = isEn ? 'Shared with you' : 'Partagés avec vous';
-          else titleEl.textContent = isEn ? 'All projects' : 'Tous les projets';
-        }
-        switchTab('projects');
-        renderProjectsList();
+        activateDashFilter(btn.dataset.dashFilter || 'all');
       } else {
+        document.querySelectorAll('.dash-nav-btn[data-dash-view]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
         switchTab(view);
       }
     };
@@ -8984,8 +9340,8 @@ jobs:
 
   // --- UI language (FR / EN native, any language through Google Translate) ---
   const I18N = {
-    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Suggestion', modeReviewingDesc: 'Les modifications deviennent des suggestions', reviewPanel: 'Révision', trackChanges: 'Suivi des modifications', trackForYou: 'Pour moi', trackForAll: 'Pour tous', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashInvites: 'Invitations', dashModeration: 'Modération', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section', gtTitle: 'Google Traduction (toutes langues)', gtHint: 'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.' },
-    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', modeEditing: 'Editing', modeEditingDesc: 'Edit content directly', modeReviewing: 'Reviewing', modeReviewingDesc: 'Edits become suggestions', reviewPanel: 'Review', trackChanges: 'Track Changes', trackForYou: 'For you', trackForAll: 'For everyone', dashAll: 'All projects', dashMine: 'Your projects', dashShared: 'Shared with you', dashInvites: 'Invitations', dashModeration: 'Moderation', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections', gtTitle: 'Google Translate (all languages)', gtHint: 'Translates the interface only — your LaTeX code, formulas and file names stay untouched.' },
+    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Suggestion', modeReviewingDesc: 'Les modifications deviennent des suggestions', reviewPanel: 'Révision', trackChanges: 'Suivi des modifications', trackForYou: 'Pour moi', trackForAll: 'Pour tous', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashInvites: 'Invitations', dashTrash: 'Corbeille', dashModeration: 'Modération', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section', gtTitle: 'Google Traduction (toutes langues)', gtHint: 'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.' },
+    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', modeEditing: 'Editing', modeEditingDesc: 'Edit content directly', modeReviewing: 'Reviewing', modeReviewingDesc: 'Edits become suggestions', reviewPanel: 'Review', trackChanges: 'Track Changes', trackForYou: 'For you', trackForAll: 'For everyone', dashAll: 'All projects', dashMine: 'Your projects', dashShared: 'Shared with you', dashInvites: 'Invitations', dashTrash: 'Trash', dashModeration: 'Moderation', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections', gtTitle: 'Google Translate (all languages)', gtHint: 'Translates the interface only — your LaTeX code, formulas and file names stay untouched.' },
   };
   let uiLang = 'fr';
   try { uiLang = localStorage.getItem('latexnc_ui_lang') || 'fr'; } catch (_) {}
@@ -9077,7 +9433,16 @@ jobs:
       })
         .then((r) => r.json())
         .then((d) => {
-          if (d && d.ok && d.user) return loginWithWorkerSession(d.user, d.isSiteAdmin, d.csrfToken, d.adminIds);
+          if (d && d.ok && d.user) {
+            return loginWithWorkerSession(d.user, d.isSiteAdmin, d.csrfToken, d.adminIds).then(() => {
+              try {
+                if (sessionStorage.getItem('latexnc_post_oauth_view') === 'trash') {
+                  sessionStorage.removeItem('latexnc_post_oauth_view');
+                  activateDashFilter('trash');
+                }
+              } catch (_) {}
+            });
+          }
           throw new Error((d && (d.message || d.error_description || d.error)) || 'Échec connexion OAuth');
         })
         .catch((e) => {
@@ -9273,7 +9638,14 @@ jobs:
     'Chemin du nouveau fichier (ex: chapitres/intro.tex) :':'New file path (e.g. chapters/intro.tex):',
     'Restaurer cette version antérieure ? Un nouveau commit de restauration sera créé (aucun historique perdu).':'Restore this earlier version? A new restore commit will be created (no history lost).',
     'Compilation en cours...':'Compiling...','Enregistrement...':'Saving...','Modifications non enregistrées':'Unsaved changes',
-    'Compilation rapide (YtoTech)…':'Fast compile (YtoTech)…','Compilation serveur privé (Render)…':'Private server compile (Render)…'
+    'Compilation rapide (YtoTech)…':'Fast compile (YtoTech)…','Compilation serveur privé (Render)…':'Private server compile (Render)…',
+    'Corbeille':'Trash','Vider la corbeille':'Empty trash','Mettre à la corbeille':'Move to trash','Restaurer':'Restore','Supprimer définitivement':'Delete permanently',
+    'La corbeille est vide.':'Trash is empty.','Restaurez ce projet pour l’ouvrir.':'Restore this project to open it.',
+    'Les projets supprimés restent ici jusqu’à ce que vous les restauriez ou vidiez la corbeille.':'Deleted projects stay here until you restore them or empty the trash.',
+    '✓ Projet déplacé dans la corbeille':'✓ Project moved to trash','✓ Projet restauré':'✓ Project restored',
+    'Glissez vos fichiers, dossiers ou .zip ici':'Drag files, folders or .zip archives here',
+    'ou choisissez depuis votre appareil':'or choose from your device',
+    'Fichiers / .zip':'Files / .zip','Dossier':'Folder','Dossier vide.':'Empty folder.','Finalisation du commit…':'Finalizing commit…'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],
@@ -9324,6 +9696,9 @@ jobs:
     [/^Envoi des médias (\d+)\/(\d+)…$/, 'Uploading assets $1/$2…'],
     [/^Limite GitHub — reprise auto dans (\d+) s(.*)$/, 'GitHub rate limit — auto-retrying in $1s$2'],
     [/^Chargement des fichiers (\d+)\/(\d+)…$/, 'Loading files $1/$2…'],
+    [/^✓ (\d+) projets déplacés dans la corbeille$/, '✓ $1 projects moved to trash'],
+    [/^✓ (\d+) projets restaurés$/, '✓ $1 projects restored'],
+    [/^📦 Préparation de « (.+)\.zip » \((\d+)\/(\d+)\)…$/, '📦 Preparing "$1.zip" ($2/$3)…'],
     [/^Erreur ([^:]+) : (.+)$/, 'Error ($1): $2'],
   ];
   const ATTRS = ['title', 'placeholder', 'aria-label'];
