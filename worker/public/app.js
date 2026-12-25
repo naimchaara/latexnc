@@ -5316,15 +5316,15 @@ jobs:
     const isPdfAsset = /\.pdf$/i.test(filePath);
     try {
       let cached = state.fileCache.get(filePath);
-      if (!cached || cached.sha !== f.sha) {
+      if (!cached || cached.sha !== f.sha || (isPdfAsset && !cached.pdfBytes)) {
         const blob = await gh(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
         const rawB64 = String(blob.json.content || '').replace(/\s+/g, '');
-        if (f.isImage) {
+        if (isPdfAsset) {
+          cached = { sha: f.sha, pdfBytes: b64ToBytes(rawB64) };
+        } else if (f.isImage) {
           const ext = filePath.split('.').pop().toLowerCase().replace('jpg', 'jpeg');
           const mime = ext === 'svg' ? 'image/svg+xml' : `image/${ext}`;
           cached = { sha: f.sha, dataUrl: `data:${mime};base64,${rawB64}` };
-        } else if (isPdfAsset) {
-          cached = { sha: f.sha, pdfBytes: b64ToBytes(rawB64) };
         } else {
           cached = { sha: f.sha, text: b64ToUtf8(rawB64) };
         }
@@ -5354,6 +5354,7 @@ jobs:
                   cMapUrl: '/vendor/pdfjs-6.2.108/cmaps/',
                   cMapPacked: true,
                   standardFontDataUrl: '/vendor/pdfjs-6.2.108/standard_fonts/',
+                  wasmUrl: '/vendor/pdfjs-6.2.108/wasm/',
                 }).promise;
                 if (state.activeFile !== filePath) return;
                 pdfBox.innerHTML = '';
