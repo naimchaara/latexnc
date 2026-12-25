@@ -2399,6 +2399,25 @@ jobs:
     }
   };
 
+  // Instant stale-while-revalidate file tree cache (per repo) so sidebar appears in 0ms on reopen
+  const TREE_CACHE_PREFIX = 'lnc_tree_cache_v1:';
+  function readTreeCache(repoObj) {
+    try {
+      const key = TREE_CACHE_PREFIX + (repoObj.fullName || `${repoObj.owner}/${repoObj.repo}`);
+      const raw = localStorage.getItem(key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.files)) return null;
+      return parsed;
+    } catch (_) { return null; }
+  }
+  function writeTreeCache(repoObj, files, shas) {
+    try {
+      const key = TREE_CACHE_PREFIX + (repoObj.fullName || `${repoObj.owner}/${repoObj.repo}`);
+      localStorage.setItem(key, JSON.stringify({ files, shas, ts: Date.now() }));
+    } catch (_) {}
+  }
+
   // --- Open Shared Project in 3-Pane Studio ---
   async function openProject(repoObj) {
     state.activeRepo = { ...repoObj, headSha: '', shas: {} };
@@ -2426,10 +2445,25 @@ jobs:
     $('ed-proj-name').textContent = repoObj.displayName || repoObj.repo;
     updateSidebarWorkspaceLabel();
     applyReadOnlyState();
+
+    // Hydrate sidebar instantly from localStorage cache (0 ms) or show lightweight loading state
+    const cachedTree = readTreeCache(repoObj);
+    if (cachedTree && cachedTree.files.length) {
+      state.files = cachedTree.files;
+      state.activeRepo.shas = cachedTree.shas || {};
+      renderFilesList();
+    } else {
+      state.files = [];
+      const treeEl = $('files-list');
+      if (treeEl) treeEl.innerHTML = `<div style="padding:10px 12px;font-size:12px;color:var(--text-3);">${T('Chargement des fichiers…', 'Loading files…')}</div>`;
+    }
+
     switchTab('editor');
-    await refreshProjectFiles(true);
     connectRealtimeForRepo(repoObj);
-    await loadCompiledPdf();
+    await Promise.all([
+      refreshProjectFiles(true),
+      loadCompiledPdf(),
+    ]);
   }
 
   function applyReadOnlyState() {
@@ -2444,18 +2478,25 @@ jobs:
 
   async function refreshProjectFiles(openMain = false) {
     if (!state.activeRepo) return;
-    const repo = state.activeRepo.repo;
+    const targetRepo = state.activeRepo;
     try {
-      const refRes = await gh(`${repoApi(state.activeRepo)}/git/ref/heads/main`);
-      const headSha = refRes.json.object.sha;
-      const cRes = await gh(`${repoApi(state.activeRepo)}/git/commits/${headSha}`);
-      const tRes = await gh(`${repoApi(state.activeRepo)}/git/trees/${cRes.json.tree.sha}?recursive=1`);
-      state.activeRepo.headSha = headSha;
-      state.activeRepo.shas = {};
+      // Single round-trip via branch name (3x faster than ref -> commit -> tree)
+      let tRes;
+      try {
+        tRes = await gh(`${repoApi(targetRepo)}/git/trees/main?recursive=1`);
+      } catch (_) {
+        const refRes = await gh(`${repoApi(targetRepo)}/git/ref/heads/main`);
+        const headSha = refRes.json.object.sha;
+        const cRes = await gh(`${repoApi(targetRepo)}/git/commits/${headSha}`);
+        tRes = await gh(`${repoApi(targetRepo)}/git/trees/${cRes.json.tree.sha}?recursive=1`);
+        targetRepo.headSha = headSha;
+      }
+      if (state.activeRepo !== targetRepo) return;
+      targetRepo.shas = {};
       state.files = [];
       for (const item of (tRes.json.tree || [])) {
         if (item.type !== 'blob') continue;
-        state.activeRepo.shas[item.path] = item.sha;
+        targetRepo.shas[item.path] = item.sha;
         if (item.path.startsWith('.github/') || item.path === 'README.md' || item.path === '.latexnc-rt-key.json') continue;
         state.files.push({
           path: item.path,
@@ -2465,6 +2506,7 @@ jobs:
         });
       }
       state.files.sort((a, b) => a.path.localeCompare(b.path));
+      writeTreeCache(targetRepo, state.files, targetRepo.shas);
       const existingPaths = new Set(state.files.map((f) => f.path));
       state.openTabs = state.openTabs.filter((p) => existingPaths.has(p));
       if (state.activeFile && !existingPaths.has(state.activeFile)) state.activeFile = null;

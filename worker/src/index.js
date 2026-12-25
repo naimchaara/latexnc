@@ -536,7 +536,7 @@ const WHITELIST_RULES = [
   { methods: ['POST'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/blobs$`) },
   { methods: ['GET'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/blobs/[0-9a-fA-F]{40}$`) },
   { methods: ['POST'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/trees$`) },
-  { methods: ['GET'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/trees/[0-9a-fA-F]{40}$`) },
+  { methods: ['GET'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/trees/(?:[0-9a-fA-F]{40}|main|master)$`) },
   { methods: ['POST'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/commits$`) },
   { methods: ['GET'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/commits/[0-9a-fA-F]{40}$`) },
   { methods: ['GET'], re: new RegExp(`^/repos/${SEG}/${SEG}/git/ref/heads/${SEG}$`) },
