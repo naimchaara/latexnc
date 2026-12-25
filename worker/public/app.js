@@ -9530,7 +9530,7 @@ jobs:
       let i = startIdx;
       const MATH_ENV_RE = /^\\begin\{(equation|align|alignat|flalign|gather|multline|eqnarray|displaymath|split|cases)\*?\}/;
       const HEAD_RE = /^(\s*)\\(part|chapter|section|subsection|subsubsection|paragraph|frametitle|framesubtitle|title)(\*?)(\[[^\]]*\])?\{/;
-      const SINGLE_IMG_RE = /^\\(?:includegraphics|sceau|logo)(?:\[[^\]]*\])?\{([^}]+)\}/;
+      const SINGLE_IMG_RE = /^\\(?:includegraphics\*?|insererImage|includesvg|includeinkscape|overpic|sceau|logo)\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/;
 
       const findEnvEnd = (fromIdx, envName) => {
         const escEnv = envName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -9800,52 +9800,87 @@ jobs:
       visualDirtyLock = false;
     }
 
-    // Universal Image + PDF figure resolver (supports \graphicspath, relative dir, extensionless & .pdf via PDF.js!)
-    const IMG_EXT_RE = /\.(png|jpe?g|gif|webp|svg|bmp)$/i;
+    // Universal Image + PDF figure resolver (supports PNG, JPG, JPEG, WEBP, GIF, SVG, BMP, AVIF, ICO & PDF via PDF.js, \graphicspath, relative dir & extensionless paths)
+    const IMG_EXT_RE = /\.(png|jpe?g|gif|webp|svg|bmp|avif|ico)$/i;
     const PDF_EXT_RE = /\.pdf$/i;
+    const IMG_MIME_MAP = {
+      png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+      webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', avif: 'image/avif', ico: 'image/x-icon',
+    };
+    const COMMON_MEDIA_DIRS = ['Pictures', 'pictures', 'figures', 'Figures', 'images', 'Images', 'img', 'assets'];
     async function resolveProjectMedia(imgPath) {
       if (!imgPath || !state.files || !state.activeRepo) return null;
-      const clean = String(imgPath).trim().replace(/^["']|["']$/g, '').replace(/^\.\//, '');
+      let clean = String(imgPath).trim();
+      const detok = clean.match(/^\\detokenize\{([\s\S]+)\}$/);
+      if (detok) clean = detok[1].trim();
+      clean = clean.replace(/^["']|["']$/g, '').replace(/\\/g, '/').replace(/^(?:\.\/|\/)+/, '');
       if (!clean) return null;
       const curDir = state.activeFile && state.activeFile.includes('/') ? state.activeFile.slice(0, state.activeFile.lastIndexOf('/')) : '';
       const candidates = [clean];
       if (curDir) candidates.push(`${curDir}/${clean}`);
       for (const gp of (docMeta.graphicsPaths || [])) candidates.push(`${gp}/${clean}`);
-      const candLower = candidates.map((c) => c.toLowerCase());
+      if (!clean.includes('/')) {
+        for (const d of COMMON_MEDIA_DIRS) candidates.push(`${d}/${clean}`);
+      }
+      const candLower = Array.from(new Set(candidates.map((c) => c.toLowerCase())));
       const baseLower = clean.split('/').pop().toLowerCase();
       const baseNoExt = baseLower.replace(/\.[^.]+$/, '');
+      const hasExplicitExt = /\.[a-z0-9]{2,5}$/i.test(baseLower);
 
       const mediaFiles = state.files.filter((f) => f.isImage || IMG_EXT_RE.test(f.path) || PDF_EXT_RE.test(f.path));
       let hit = null;
-      // 1) Exact path or extensionless path match against candidates
+      // 1) Exact path match FIRST (so explicit .png never matches .pdf or vice versa)
       for (const cl of candLower) {
-        hit = mediaFiles.find((f) => {
-          const fl = f.path.toLowerCase();
-          return fl === cl || fl.replace(/\.[^.]+$/, '') === cl;
-        });
+        hit = mediaFiles.find((f) => f.path.toLowerCase() === cl);
         if (hit) break;
       }
-      // 2) Suffix / basename fallback
+      // 2) Extensionless match against candidates (prefer PNG/JPG/WEBP/SVG/GIF then PDF)
+      if (!hit && !hasExplicitExt) {
+        const extOrder = ['.png', '.jpg', '.jpeg', '.webp', '.svg', '.gif', '.bmp', '.avif', '.pdf'];
+        for (const cl of candLower) {
+          for (const ex of extOrder) {
+            hit = mediaFiles.find((f) => f.path.toLowerCase() === cl + ex);
+            if (hit) break;
+          }
+          if (hit) break;
+        }
+      }
+      // 3) Suffix / basename fallback
       if (!hit) {
         hit = mediaFiles.find((f) => {
           const fl = f.path.toLowerCase();
           const fb = fl.split('/').pop();
-          return fl.endsWith(`/${clean.toLowerCase()}`) || fb === baseLower || fb.replace(/\.[^.]+$/, '') === baseNoExt;
+          return fl.endsWith(`/${clean.toLowerCase()}`) || fb === baseLower;
         });
+      }
+      if (!hit && !hasExplicitExt) {
+        hit = mediaFiles.find((f) => f.path.toLowerCase().split('/').pop().replace(/\.[^.]+$/, '') === baseNoExt);
       }
       if (!hit) return null;
 
       const isPdf = PDF_EXT_RE.test(hit.path);
       const cached = state.fileCache.get(hit.path);
-      if (isPdf && cached && cached.pdfThumbUrl) return { url: cached.pdfThumbUrl, path: hit.path, isPdf: true };
-      if (!isPdf && cached && cached.dataUrl) return { url: cached.dataUrl, path: hit.path, isPdf: false };
+      const cacheFresh = Boolean(cached && (!hit.sha || cached.sha === hit.sha));
+      if (isPdf && cacheFresh && cached.pdfThumbUrl) return { url: cached.pdfThumbUrl, path: hit.path, isPdf: true };
+      if (!isPdf && cacheFresh && cached.dataUrl) return { url: cached.dataUrl, path: hit.path, isPdf: false };
+
+      const fetchBase64 = async () => {
+        if (hit.sha) {
+          const blob = await ghWithRetry(`${repoApi(state.activeRepo)}/git/blobs/${hit.sha}`);
+          const b64 = String((blob && blob.json && blob.json.content) || '').replace(/\s+/g, '');
+          if (b64) return b64;
+        }
+        const encPath = hit.path.split('/').map(encodeURIComponent).join('/');
+        const res = await ghWithRetry(`${repoApi(state.activeRepo)}/contents/${encPath}`);
+        return String((res && res.json && res.json.content) || '').replace(/\s+/g, '');
+      };
 
       try {
         if (isPdf) {
-          let bytes = cached && cached.pdfBytes ? cached.pdfBytes.slice() : null;
+          let bytes = cacheFresh && cached.pdfBytes ? cached.pdfBytes.slice() : null;
           if (!bytes) {
-            const blob = await ghWithRetry(`${repoApi(state.activeRepo)}/git/blobs/${hit.sha}`);
-            const rawB64 = String(blob.json.content || '').replace(/\s+/g, '');
+            const rawB64 = await fetchBase64();
+            if (!rawB64) return null;
             bytes = b64ToBytes(rawB64);
           }
           const pdfjsLib = window.pdfjsLib || await import('/vendor/pdfjs-6.2.108/build/pdf.mjs').catch(() => null);
@@ -9860,17 +9895,20 @@ jobs:
           const canvas = document.createElement('canvas');
           canvas.width = Math.max(1, Math.round(vp.width));
           canvas.height = Math.max(1, Math.round(vp.height));
-          await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
           const thumbUrl = canvas.toDataURL('image/png');
           try { await doc.destroy(); } catch (_) {}
           const prev = state.fileCache.get(hit.path) || {};
           state.fileCache.set(hit.path, { ...prev, sha: hit.sha, pdfThumbUrl: thumbUrl });
           return { url: thumbUrl, path: hit.path, isPdf: true };
         }
-        const blob = await ghWithRetry(`${repoApi(state.activeRepo)}/git/blobs/${hit.sha}`);
-        const rawB64 = String(blob.json.content || '').replace(/\s+/g, '');
-        const ext = hit.path.split('.').pop().toLowerCase().replace('jpg', 'jpeg');
-        const mime = ext === 'svg' ? 'image/svg+xml' : `image/${ext}`;
+        const rawB64 = await fetchBase64();
+        if (!rawB64) return null;
+        const ext = hit.path.split('.').pop().toLowerCase();
+        const mime = IMG_MIME_MAP[ext] || 'image/png';
         const dataUrl = `data:${mime};base64,${rawB64}`;
         const prev = state.fileCache.get(hit.path) || {};
         state.fileCache.set(hit.path, { ...prev, sha: hit.sha, dataUrl });
@@ -9979,8 +10017,8 @@ jobs:
           }
         }
         if (str[i] === '\\') {
-          // Inline \includegraphics[...]{...}
-          const incM = str.slice(i).match(/^\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/);
+          // Inline \includegraphics / \insererImage / \includesvg / \sceau / \logo
+          const incM = str.slice(i).match(/^\\(?:includegraphics\*?|insererImage|includesvg|includeinkscape|overpic|sceau|logo)\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/);
           if (incM) {
             const imgPath = incM[1].trim();
             const rawCmd = incM[0];
@@ -10543,10 +10581,11 @@ jobs:
         if (blk.kind === 'figure') {
           const card = document.createElement('div');
           card.className = 'vis-fig-card';
-          const incRe = /\\(?:includegraphics|sceau)(?:\[[^\]]*\])?\{([^}]+)\}/g;
+          const noCmtRaw = blk.raw.replace(/(^|[^\\])%[^\n]*/g, '$1');
+          const incRe = /\\(?:includegraphics\*?|insererImage|includesvg|includeinkscape|overpic|sceau|logo)\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/g;
           const incMatches = [];
           let im;
-          while ((im = incRe.exec(blk.raw)) !== null) incMatches.push({ full: im[0], path: im[1].trim() });
+          while ((im = incRe.exec(noCmtRaw)) !== null) incMatches.push({ full: im[0], path: im[1].trim() });
           // Extract outer caption (last \caption in figure if subfigures also have captions)
           const capMatches = [...blk.raw.matchAll(/\\caption(?:\[[^\]]*\])?\{/g)];
           const lastCapM = capMatches.length ? capMatches[capMatches.length - 1] : null;
