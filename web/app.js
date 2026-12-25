@@ -3466,21 +3466,45 @@ jobs:
   }
 
   let pdfZoomRaf = 0;
+  let pdfIsZooming = false;
   let pdfZoomTarget = state.pdfZoom;
+  let pdfZoomBase = state.pdfZoom;
+  let pdfZoomVisual = state.pdfZoom;
+  let pdfZoomUseGpu = false;
+  let pdfZoomStartTop = 0;
+  let pdfZoomStartLeft = 0;
+  let pdfZoomViewW = 600;
+  let pdfZoomViewH = 600;
+  let pdfZoomAnchorIdx = 0;
+  let pdfZoomRelX = 0.5;
+  let pdfZoomRelY = 0.5;
+  let pdfZoomOriginX = 0;
+  let pdfZoomOriginY = 0;
   let pdfZoomCrispTimer = null;
   let pdfZoomSaveTimer = null;
   let pdfScrollRenderTimer = null;
+  let pdfTextIdleHandle = 0;
   let pdfCrispSeq = 0;
   let activePdfRenderTask = null;
+  let activePdfRenderIdx = -1;
+  let pdfRenderRunning = false;
+  let pdfRenderRescan = false;
   let pdfZoomAnchorX = null;
   let pdfZoomAnchorY = null;
 
   function cancelActivePdfRenders() {
     ++pdfCrispSeq;
+    pdfRenderRescan = false;
+    if (pdfTextIdleHandle) {
+      if (typeof cancelIdleCallback === 'function') cancelIdleCallback(pdfTextIdleHandle);
+      else clearTimeout(pdfTextIdleHandle);
+      pdfTextIdleHandle = 0;
+    }
     if (activePdfRenderTask) {
       try { activePdfRenderTask.cancel(); } catch (_) {}
       activePdfRenderTask = null;
     }
+    activePdfRenderIdx = -1;
   }
 
   function recomputePdfPrefixSums() {
@@ -3567,221 +3591,344 @@ jobs:
     } catch (_) {}
   }
 
-  // Virtualized crisp canvas renderer: renders visible pages (+-2 buffer) offscreen then swaps atomically (zero flash!),
-  // cancels stale renders immediately on new zoom, and evicts distant canvases on large PDFs (>16 pages)
+  // Two-Phase Virtualized PDF Renderer:
+  // Phase 1: Canvases only (visible pages center-out, then buffer) — offscreen swap = zero flash, never cancels a still-visible page mid-scroll!
+  // Phase 2: Idle text-layer pass (requestIdleCallback) — zero DOM stutter spikes while scrolling!
+  function scheduleIdlePdfTextLayers(seq) {
+    if (pdfTextIdleHandle) {
+      if (typeof cancelIdleCallback === 'function') cancelIdleCallback(pdfTextIdleHandle);
+      else clearTimeout(pdfTextIdleHandle);
+      pdfTextIdleHandle = 0;
+    }
+    const run = async () => {
+      pdfTextIdleHandle = 0;
+      const pdf = state.pdfDoc;
+      const wrap = $('pdf-pages-wrap');
+      const cards = state.pdfCards || [];
+      if (!pdf || !wrap || wrap.style.display === 'none' || !cards.length) return;
+      if (seq !== pdfCrispSeq || pdfIsZooming || wrap.classList.contains('zooming')) return;
+      const { first, last, center } = getVisiblePdfRange(state.pdfZoom);
+      const lo = Math.max(0, first - 1);
+      const hi = Math.min(cards.length - 1, last + 1);
+      const order = [];
+      for (let i = lo; i <= hi; i++) order.push(i);
+      order.sort((a, b) => Math.abs(a - center) - Math.abs(b - center));
+      for (const idx of order) {
+        if (seq !== pdfCrispSeq || pdfIsZooming || wrap.classList.contains('zooming')) return;
+        const card = cards[idx];
+        if (!card || card._textBuilt || !card._pageNum) continue;
+        try {
+          const page = await pdf.getPage(card._pageNum);
+          if (seq !== pdfCrispSeq || pdfIsZooming || wrap.classList.contains('zooming')) return;
+          const curScale = (card._fitBase || 1) * state.pdfZoom;
+          card._curScale = curScale;
+          const vp = page.getViewport({ scale: curScale });
+          await ensurePdfCardTextLayer(card, page, vp);
+        } catch (_) {}
+        if (seq !== pdfCrispSeq || pdfIsZooming) return;
+        await new Promise((r) => setTimeout(r, 8));
+      }
+    };
+    if (typeof requestIdleCallback === 'function') {
+      pdfTextIdleHandle = requestIdleCallback(() => { run(); }, { timeout: 220 });
+    } else {
+      pdfTextIdleHandle = setTimeout(run, 32);
+    }
+  }
+
   async function renderVisiblePdfPages(forceCrisp = false) {
     const pdf = state.pdfDoc;
     const wrap = $('pdf-pages-wrap');
     const cards = state.pdfCards || [];
     if (!pdf || !wrap || wrap.style.display === 'none' || !cards.length) return;
-    if (wrap.classList.contains('zooming')) return;
+    if (pdfIsZooming || wrap.classList.contains('zooming')) return;
 
-    cancelActivePdfRenders();
-    const seq = pdfCrispSeq;
-    const { first, last, center } = getVisiblePdfRange(state.pdfZoom);
-    const buf = cards.length > 25 ? 2 : 3;
-    const lo = Math.max(0, first - buf);
-    const hi = Math.min(cards.length - 1, last + buf);
+    const getRange = () => {
+      const r = getVisiblePdfRange(state.pdfZoom);
+      const buf = cards.length <= 12 ? cards.length : (cards.length <= 35 ? 4 : 3);
+      return {
+        first: r.first,
+        last: r.last,
+        center: r.center,
+        lo: Math.max(0, r.first - buf),
+        hi: Math.min(cards.length - 1, r.last + buf),
+      };
+    };
 
-    // Keep VRAM bounded on large PDFs without ever evicting anything close to viewport
-    if (cards.length > 16) {
-      const keepDist = 10;
-      for (let i = 0; i < cards.length; i++) {
-        if (Math.abs(i - center) > keepDist) {
-          const c = cards[i]._canvas;
-          if (c && c.width > 0) {
-            c.width = 0;
-            c.height = 0;
-            cards[i]._renderedScale = 0;
-          }
-        }
+    if (pdfRenderRunning && !forceCrisp) {
+      const { lo, hi } = getRange();
+      if (activePdfRenderIdx >= lo && activePdfRenderIdx <= hi) {
+        // Keep current visible page render alive; rescan immediately when it finishes!
+        pdfRenderRescan = true;
+        return;
       }
     }
 
-    const order = [];
-    for (let i = lo; i <= hi; i++) order.push(i);
-    order.sort((a, b) => Math.abs(a - center) - Math.abs(b - center));
+    cancelActivePdfRenders();
+    const seq = pdfCrispSeq;
+    pdfRenderRunning = true;
 
-    const rawDpr = Math.min(2, window.devicePixelRatio || 1);
-    const MAX_CANVAS_PIXELS = 10_000_000;
+    try {
+      const rawDpr = Math.min(2, window.devicePixelRatio || 1);
+      const MAX_CANVAS_PIXELS = 10_000_000;
 
-    for (const idx of order) {
-      if (seq !== pdfCrispSeq || wrap.classList.contains('zooming')) return;
-      const card = cards[idx];
-      if (!card || !card._pageNum || !card._canvas) continue;
-      const targetScale = (card._fitBase || 1) * state.pdfZoom;
-      const c = card._canvas;
-      const scaleClose = c.width > 0 && card._renderedScale > 0
-        && Math.abs(card._renderedScale - targetScale) / targetScale < 0.02;
-      if (card._textBuilt) {
-        card.style.setProperty('--total-scale-factor', String(targetScale));
-      }
-      if (scaleClose && card._textBuilt) continue;
+      do {
+        pdfRenderRescan = false;
+        const { first, last, center, lo, hi } = getRange();
 
-      try {
-        const page = await pdf.getPage(card._pageNum);
-        if (seq !== pdfCrispSeq || wrap.classList.contains('zooming')) return;
-
-        if (!card._sizeVerified) {
-          const actualBase = page.getViewport({ scale: 1 });
-          card._sizeVerified = true;
-          if (Math.abs(actualBase.width - card._baseW) > 1 || Math.abs(actualBase.height - card._baseH) > 1) {
-            card._baseW = actualBase.width;
-            card._baseH = actualBase.height;
-            card._fitBase = (card._containerW || 600) / actualBase.width;
-            card._fitW = actualBase.width * card._fitBase;
-            card._fitH = actualBase.height * card._fitBase;
-            card.style.setProperty('--pw', `${card._fitW.toFixed(2)}px`);
-            card.style.setProperty('--ph', `${card._fitH.toFixed(2)}px`);
-            recomputePdfPrefixSums();
+        // Keep VRAM bounded on large PDFs without evicting pages near the viewport
+        if (cards.length > 20) {
+          const keepDist = 14;
+          for (let i = 0; i < cards.length; i++) {
+            if (Math.abs(i - center) > keepDist) {
+              const c = cards[i]._canvas;
+              if (c && c.width > 0) {
+                c.width = 0;
+                c.height = 0;
+                cards[i]._renderedScale = 0;
+              }
+            }
           }
         }
 
-        const curScale = (card._fitBase || 1) * state.pdfZoom;
-        card._curScale = curScale;
-        const vp = page.getViewport({ scale: curScale });
-
-        if (!scaleClose) {
-          const effDpr = Math.max(0.75, Math.min(rawDpr, Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, vp.width * vp.height))));
-          const off = document.createElement('canvas');
-          off.width = Math.max(1, Math.round(vp.width * effDpr));
-          off.height = Math.max(1, Math.round(vp.height * effDpr));
-          const octx = off.getContext('2d', { alpha: false });
-          octx.fillStyle = '#ffffff';
-          octx.fillRect(0, 0, off.width, off.height);
-          octx.scale(effDpr, effDpr);
-          const task = page.render({ canvasContext: octx, viewport: vp });
-          activePdfRenderTask = task;
-          await task.promise;
-          if (activePdfRenderTask === task) activePdfRenderTask = null;
-          if (seq !== pdfCrispSeq || wrap.classList.contains('zooming')) return;
-          c.width = off.width;
-          c.height = off.height;
-          c.getContext('2d', { alpha: false }).drawImage(off, 0, 0);
-          card._renderedScale = curScale;
+        // Render visible pages FIRST (center-out), then prefetch buffer pages
+        const visOrder = [];
+        const bufOrder = [];
+        for (let i = lo; i <= hi; i++) {
+          if (i >= first && i <= last) visOrder.push(i);
+          else bufOrder.push(i);
         }
+        visOrder.sort((a, b) => Math.abs(a - center) - Math.abs(b - center));
+        bufOrder.sort((a, b) => Math.abs(a - center) - Math.abs(b - center));
+        const order = visOrder.concat(bufOrder);
 
-        if (!card._textBuilt) {
-          await ensurePdfCardTextLayer(card, page, vp);
+        for (const idx of order) {
+          if (seq !== pdfCrispSeq || pdfIsZooming || wrap.classList.contains('zooming')) return;
+          const card = cards[idx];
+          if (!card || !card._pageNum || !card._canvas) continue;
+          const targetScale = (card._fitBase || 1) * state.pdfZoom;
+          const c = card._canvas;
+          const scaleClose = c.width > 0 && card._renderedScale > 0
+            && Math.abs(card._renderedScale - targetScale) / targetScale < 0.02;
+          if (card._textBuilt) {
+            card.style.setProperty('--total-scale-factor', String(targetScale));
+          }
+          if (scaleClose) continue;
+
+          try {
+            activePdfRenderIdx = idx;
+            const page = await pdf.getPage(card._pageNum);
+            if (seq !== pdfCrispSeq || pdfIsZooming || wrap.classList.contains('zooming')) return;
+
+            if (!card._sizeVerified) {
+              const actualBase = page.getViewport({ scale: 1 });
+              card._sizeVerified = true;
+              if (Math.abs(actualBase.width - card._baseW) > 1 || Math.abs(actualBase.height - card._baseH) > 1) {
+                card._baseW = actualBase.width;
+                card._baseH = actualBase.height;
+                card._fitBase = (card._containerW || 600) / actualBase.width;
+                card._fitW = actualBase.width * card._fitBase;
+                card._fitH = actualBase.height * card._fitBase;
+                card.style.setProperty('--pw', `${card._fitW.toFixed(2)}px`);
+                card.style.setProperty('--ph', `${card._fitH.toFixed(2)}px`);
+                recomputePdfPrefixSums();
+              }
+            }
+
+            const curScale = (card._fitBase || 1) * state.pdfZoom;
+            card._curScale = curScale;
+            const vp = page.getViewport({ scale: curScale });
+            const effDpr = Math.max(0.75, Math.min(rawDpr, Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, vp.width * vp.height))));
+            const off = document.createElement('canvas');
+            off.width = Math.max(1, Math.round(vp.width * effDpr));
+            off.height = Math.max(1, Math.round(vp.height * effDpr));
+            const octx = off.getContext('2d', { alpha: false });
+            octx.fillStyle = '#ffffff';
+            octx.fillRect(0, 0, off.width, off.height);
+            octx.scale(effDpr, effDpr);
+            const task = page.render({ canvasContext: octx, viewport: vp });
+            activePdfRenderTask = task;
+            await task.promise;
+            if (activePdfRenderTask === task) activePdfRenderTask = null;
+            activePdfRenderIdx = -1;
+            if (seq !== pdfCrispSeq || pdfIsZooming || wrap.classList.contains('zooming')) return;
+            c.width = off.width;
+            c.height = off.height;
+            c.getContext('2d', { alpha: false }).drawImage(off, 0, 0);
+            card._renderedScale = curScale;
+          } catch (_) {
+            activePdfRenderTask = null;
+            activePdfRenderIdx = -1;
+          }
+          await new Promise((r) => requestAnimationFrame(r));
+          if (pdfRenderRescan) break;
         }
-      } catch (_) {
-        activePdfRenderTask = null;
+      } while (pdfRenderRescan && seq === pdfCrispSeq && !pdfIsZooming);
+
+      if (seq === pdfCrispSeq && !pdfIsZooming) {
+        scheduleIdlePdfTextLayers(seq);
       }
-      await new Promise((r) => requestAnimationFrame(r));
+    } finally {
+      if (seq === pdfCrispSeq) {
+        pdfRenderRunning = false;
+        activePdfRenderIdx = -1;
+      }
     }
   }
 
   function scheduleVisiblePdfRender(immediate = false) {
     clearTimeout(pdfScrollRenderTimer);
-    if (immediate) {
-      renderVisiblePdfPages(false);
-    } else {
-      pdfScrollRenderTimer = setTimeout(() => renderVisiblePdfPages(false), 65);
-    }
+    pdfScrollRenderTimer = setTimeout(() => renderVisiblePdfPages(false), immediate ? 35 : 110);
   }
 
   function settlePdfZoom() {
-    if (pdfZoomRaf) {
-      pdfZoomCrispTimer = setTimeout(settlePdfZoom, 120);
-      return;
-    }
+    clearTimeout(pdfZoomCrispTimer);
+    pdfZoomCrispTimer = null;
+    if (pdfZoomRaf) { cancelAnimationFrame(pdfZoomRaf); pdfZoomRaf = 0; }
     const wrap = $('pdf-pages-wrap');
+    const inner = $('pdf-pages-inner');
     const cards = state.pdfCards || [];
-    if (!wrap || wrap.style.display === 'none' || !cards.length) return;
-    for (let i = 0; i < cards.length; i++) {
-      const card = cards[i];
-      const curScale = (card._fitBase || 1) * state.pdfZoom;
-      card._curScale = curScale;
-      if (card._textBuilt) card.style.setProperty('--total-scale-factor', String(curScale));
+    const finalZ = Math.max(0.5, Math.min(2.6, +pdfZoomTarget.toFixed(4)));
+    state.pdfZoom = finalZ;
+    pdfZoomBase = finalZ;
+    pdfZoomVisual = finalZ;
+    $('pdf-zoom-lbl').textContent = `${Math.round(finalZ * 100)}%`;
+    try { localStorage.setItem('latexnc_web_pdf_zoom', String(finalZ)); } catch (_) {}
+
+    if (wrap && wrap.style.display !== 'none' && cards.length) {
+      if (inner) {
+        inner.style.transform = '';
+        inner.style.transformOrigin = '';
+      }
+      wrap.style.setProperty('--pdf-z', String(finalZ));
+      const anchor = cards[pdfZoomAnchorIdx] || cards[0];
+      if (anchor && pdfIsZooming) {
+        const ax = pdfZoomAnchorX !== null ? pdfZoomAnchorX : pdfZoomViewW * 0.5;
+        const ay = pdfZoomAnchorY !== null ? pdfZoomAnchorY : pdfZoomViewH * 0.5;
+        const nextCardTop = getPdfCardTop(anchor, finalZ);
+        const nextCardH = getPdfCardHeight(anchor, finalZ);
+        const nextCardW = (anchor._fitW || 595) * finalZ;
+        const nextCardLeft = Math.max(16, (pdfZoomViewW - nextCardW) * 0.5);
+        wrap.scrollTop = Math.max(0, Math.round(nextCardTop + pdfZoomRelY * nextCardH - ay));
+        wrap.scrollLeft = Math.max(0, Math.round(nextCardLeft + pdfZoomRelX * nextCardW - ax));
+      }
+      for (let i = 0; i < cards.length; i++) {
+        const card = cards[i];
+        const curScale = (card._fitBase || 1) * finalZ;
+        card._curScale = curScale;
+        if (card._textBuilt) card.style.setProperty('--total-scale-factor', String(curScale));
+      }
+      wrap.classList.remove('zooming');
     }
+    pdfIsZooming = false;
+    pdfZoomUseGpu = false;
     pdfZoomAnchorX = null;
     pdfZoomAnchorY = null;
-    wrap.classList.remove('zooming');
     if (typeof updateCurrentPdfPageIndicator === 'function') updateCurrentPdfPageIndicator();
     renderVisiblePdfPages(true);
   }
 
-  // Zero-disappearance CSS-variable live zoom:
-  // - NO giant transformed GPU layer (never blanks out on 100+ page PDFs!)
-  // - 1 single CSS custom property write (--pdf-z) + pure-arithmetic focal-point scroll
-  // - Works identically on 2-page and 300-page PDFs with zero flicker!
   function commitPdfZoom(z) {
     const next = Math.max(0.5, Math.min(2.6, +z.toFixed(4)));
-    if (next === state.pdfZoom) return;
-    const prev = state.pdfZoom || 1;
-    state.pdfZoom = next;
-    $('pdf-zoom-lbl').textContent = `${Math.round(state.pdfZoom * 100)}%`;
-    clearTimeout(pdfZoomSaveTimer);
-    pdfZoomSaveTimer = setTimeout(() => {
-      try { localStorage.setItem('latexnc_web_pdf_zoom', String(state.pdfZoom)); } catch (_) {}
-    }, 150);
+    pdfZoomVisual = next;
+    $('pdf-zoom-lbl').textContent = `${Math.round(next * 100)}%`;
     const wrap = $('pdf-pages-wrap');
+    const inner = $('pdf-pages-inner');
     if (wrap && wrap.style.display !== 'none') {
       const cards = state.pdfCards || [];
       if (cards.length) {
-        cancelActivePdfRenders();
-        wrap.classList.add('zooming');
-        const prevTop = wrap.scrollTop;
-        const prevLeft = wrap.scrollLeft;
-        const viewW = wrap.clientWidth || 600;
-        const viewH = wrap.clientHeight || 600;
-        const ax = pdfZoomAnchorX !== null ? pdfZoomAnchorX : viewW * 0.5;
-        const ay = pdfZoomAnchorY !== null ? pdfZoomAnchorY : viewH * 0.5;
-
-        const { center } = getVisiblePdfRange(prev);
-        const anchor = cards[center] || cards[0];
-        const prevCardTop = getPdfCardTop(anchor, prev);
-        const prevCardH = Math.max(1, getPdfCardHeight(anchor, prev));
-        const prevCardW = Math.max(1, (anchor._fitW || 595) * prev);
-        const prevCardLeft = Math.max(16, (viewW - prevCardW) * 0.5);
-
-        const relY = (prevTop + ay - prevCardTop) / prevCardH;
-        const relX = (prevLeft + ax - prevCardLeft) / prevCardW;
-
-        // 1 single CSS custom property write updates all pages cleanly without JS loop or GPU layer overflow
-        wrap.style.setProperty('--pdf-z', String(next));
-
-        const nextCardTop = getPdfCardTop(anchor, next);
-        const nextCardH = getPdfCardHeight(anchor, next);
-        const nextCardW = (anchor._fitW || 595) * next;
-        const nextCardLeft = Math.max(16, (viewW - nextCardW) * 0.5);
-
-        wrap.scrollTop = Math.max(0, Math.round(nextCardTop + relY * nextCardH - ay));
-        wrap.scrollLeft = Math.max(0, Math.round(nextCardLeft + relX * nextCardW - ax));
-
-        clearTimeout(pdfZoomCrispTimer);
-        pdfZoomCrispTimer = setTimeout(settlePdfZoom, 160);
+        if (pdfZoomUseGpu && inner && pdfZoomBase > 0) {
+          const ratio = next / pdfZoomBase;
+          let ox = pdfZoomOriginX;
+          let oy = pdfZoomOriginY;
+          if (ratio < 0.999) {
+            const inv = Math.max(0.001, 1 - ratio);
+            oy = Math.min(oy, pdfZoomStartTop / inv);
+            ox = Math.min(ox, Math.max(0, pdfZoomStartLeft) / inv);
+          }
+          inner.style.transformOrigin = `${Math.max(0, ox).toFixed(1)}px ${Math.max(0, oy).toFixed(1)}px`;
+          inner.style.transform = Math.abs(ratio - 1) < 0.0005 ? '' : `scale(${ratio.toFixed(5)})`;
+        } else {
+          state.pdfZoom = next;
+          const anchor = cards[pdfZoomAnchorIdx] || cards[0];
+          const ax = pdfZoomAnchorX !== null ? pdfZoomAnchorX : pdfZoomViewW * 0.5;
+          const ay = pdfZoomAnchorY !== null ? pdfZoomAnchorY : pdfZoomViewH * 0.5;
+          wrap.style.setProperty('--pdf-z', String(next));
+          const nextCardTop = getPdfCardTop(anchor, next);
+          const nextCardH = getPdfCardHeight(anchor, next);
+          const nextCardW = (anchor._fitW || 595) * next;
+          const nextCardLeft = Math.max(16, (pdfZoomViewW - nextCardW) * 0.5);
+          wrap.scrollTop = Math.max(0, Math.round(nextCardTop + pdfZoomRelY * nextCardH - ay));
+          wrap.scrollLeft = Math.max(0, Math.round(nextCardLeft + pdfZoomRelX * nextCardW - ax));
+        }
       } else if (state.pdfBytes) {
+        state.pdfZoom = next;
         renderPdfWithPdfJs(state.pdfBytes);
       }
     } else if ($('pdf-frame-wrap').style.display === 'block') {
+      state.pdfZoom = next;
       const fr = $('pdf-frame');
       fr.style.transform = state.pdfZoom === 1 ? '' : `scale(${state.pdfZoom})`;
       fr.style.width = state.pdfZoom === 1 ? '100%' : `${(100 / state.pdfZoom).toFixed(2)}%`;
       fr.style.height = state.pdfZoom === 1 ? '100%' : `${(100 / state.pdfZoom).toFixed(2)}%`;
     }
   }
+
   function stepPdfZoom() {
-    const diff = pdfZoomTarget - state.pdfZoom;
+    const diff = pdfZoomTarget - pdfZoomVisual;
     if (Math.abs(diff) < 0.002) {
       pdfZoomRaf = 0;
       commitPdfZoom(pdfZoomTarget);
       return;
     }
-    commitPdfZoom(state.pdfZoom + diff * 0.44);
+    commitPdfZoom(pdfZoomVisual + diff * 0.40);
     pdfZoomRaf = requestAnimationFrame(stepPdfZoom);
   }
+
   function applyPdfZoom(z, clientX = null, clientY = null) {
     const wrap = $('pdf-pages-wrap');
-    if (wrap && clientX !== null && clientY !== null) {
-      const r = wrap.getBoundingClientRect();
-      pdfZoomAnchorX = Math.max(0, Math.min(wrap.clientWidth, clientX - r.left));
-      pdfZoomAnchorY = Math.max(0, Math.min(wrap.clientHeight, clientY - r.top));
-    } else if (clientX === null) {
-      pdfZoomAnchorX = null;
-      pdfZoomAnchorY = null;
-    }
+    const inner = $('pdf-pages-inner');
+    const cards = state.pdfCards || [];
     pdfZoomTarget = Math.max(0.5, Math.min(2.6, z));
+    if (wrap && wrap.style.display !== 'none' && cards.length) {
+      if (clientX !== null && clientY !== null) {
+        const r = wrap.getBoundingClientRect();
+        pdfZoomAnchorX = Math.max(0, Math.min(wrap.clientWidth, clientX - r.left));
+        pdfZoomAnchorY = Math.max(0, Math.min(wrap.clientHeight, clientY - r.top));
+      } else if (!pdfIsZooming) {
+        pdfZoomAnchorX = (wrap.clientWidth || 600) * 0.5;
+        pdfZoomAnchorY = (wrap.clientHeight || 600) * 0.45;
+      }
+      if (!pdfIsZooming) {
+        pdfIsZooming = true;
+        cancelActivePdfRenders();
+        pdfZoomBase = state.pdfZoom || 1;
+        pdfZoomVisual = pdfZoomBase;
+        pdfZoomStartTop = wrap.scrollTop;
+        pdfZoomStartLeft = wrap.scrollLeft;
+        pdfZoomViewW = wrap.clientWidth || 600;
+        pdfZoomViewH = wrap.clientHeight || 600;
+        const ax = pdfZoomAnchorX !== null ? pdfZoomAnchorX : pdfZoomViewW * 0.5;
+        const ay = pdfZoomAnchorY !== null ? pdfZoomAnchorY : pdfZoomViewH * 0.5;
+        const { center } = getVisiblePdfRange(pdfZoomBase);
+        pdfZoomAnchorIdx = center;
+        const anchor = cards[center] || cards[0];
+        const prevCardTop = getPdfCardTop(anchor, pdfZoomBase);
+        const prevCardH = Math.max(1, getPdfCardHeight(anchor, pdfZoomBase));
+        const prevCardW = Math.max(1, (anchor._fitW || 595) * pdfZoomBase);
+        const prevCardLeft = Math.max(16, (pdfZoomViewW - prevCardW) * 0.5);
+        pdfZoomRelY = (pdfZoomStartTop + ay - prevCardTop) / prevCardH;
+        pdfZoomRelX = (pdfZoomStartLeft + ax - prevCardLeft) / prevCardW;
+        pdfZoomOriginX = pdfZoomStartLeft + ax;
+        pdfZoomOriginY = pdfZoomStartTop + ay;
+        pdfZoomUseGpu = Boolean(inner && inner.offsetHeight > 0 && inner.offsetHeight <= 14000);
+        wrap.classList.add('zooming');
+      }
+      if (!pdfZoomRaf) pdfZoomRaf = requestAnimationFrame(stepPdfZoom);
+      clearTimeout(pdfZoomCrispTimer);
+      pdfZoomCrispTimer = setTimeout(settlePdfZoom, 155);
+      return;
+    }
     if (!pdfZoomRaf) pdfZoomRaf = requestAnimationFrame(stepPdfZoom);
   }
   applySideZoom(sideZoom);
@@ -3808,6 +3955,8 @@ jobs:
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
       applyPdfZoom(pdfZoomTarget * calcWheelZoomFactor(e), e.clientX, e.clientY);
+    } else if (pdfIsZooming) {
+      settlePdfZoom();
     }
   }, { passive: false });
 
@@ -6192,12 +6341,19 @@ jobs:
       const prevScrollTop = hadPrevPages ? wrap.scrollTop : 0;
       const prevScrollLeft = hadPrevPages ? wrap.scrollLeft : 0;
 
+      pdfIsZooming = false;
+      pdfZoomBase = state.pdfZoom;
+      pdfZoomVisual = state.pdfZoom;
       wrap.classList.remove('zooming');
       wrap.innerHTML = '';
       wrap.style.display = 'block';
       $('pdf-frame-wrap').style.display = 'none';
       $('pdf-placeholder').style.display = 'none';
       $('pdf-zoom-lbl').textContent = `${Math.round(state.pdfZoom * 100)}%`;
+
+      const inner = document.createElement('div');
+      inner.className = 'pdf-pages-inner';
+      inner.id = 'pdf-pages-inner';
 
       const containerW = Math.max(300, wrap.clientWidth - 40);
       const firstPage = await pdf.getPage(1);
@@ -6269,7 +6425,8 @@ jobs:
         frag.appendChild(card);
       }
 
-      wrap.appendChild(frag);
+      inner.appendChild(frag);
+      wrap.appendChild(inner);
 
       state.pdfCards = cards;
       recomputePdfPrefixSums();

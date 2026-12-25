@@ -1164,6 +1164,9 @@
   }
   .pdf-pages-wrap.busy { cursor: wait; }
   .pdf-pages-wrap.zooming .pdf-text-layer { display: none; }
+  .pdf-pages-wrap.zooming .pdf-page-card { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16); }
+  .pdf-pages-wrap.zooming .pdf-pages-inner { will-change: transform; }
+  .pdf-pages-inner { position: relative; min-width: max-content; }
   .pdf-page-card {
     position: relative; background: var(--pdf-page-bg);
     box-shadow: var(--shadow-pdf-page); border-radius: var(--rad-xs);
