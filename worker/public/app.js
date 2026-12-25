@@ -3057,6 +3057,7 @@ jobs:
       if ($('code-shell') && $('code-shell').classList.contains('no-wrap')) {
         const gutKids = gut.children;
         for (let i = 0; i < gutKids.length; i++) if (gutKids[i].style.height) gutKids[i].style.height = '';
+        if (typeof window.lncPositionInlineReviewCards === 'function') window.lncPositionInlineReviewCards();
         return;
       }
       const hlKids = hl.children;
@@ -3083,6 +3084,7 @@ jobs:
       for (let k = 0; k < updates.length; k++) {
         gutKids[updates[k][0]].style.height = updates[k][1];
       }
+      if (typeof window.lncPositionInlineReviewCards === 'function') window.lncPositionInlineReviewCards();
     });
   }
   if (typeof ResizeObserver !== 'undefined' && $('code-stage')) {
@@ -3130,7 +3132,12 @@ jobs:
           hlRow.innerHTML = html || ' ';
           const lineH = codeFontSize * 1.55;
           const h = hlRow.offsetHeight;
-          gutRow.style.height = h > lineH + 2 ? `${h}px` : '';
+          const prevGutH = gutRow.style.height;
+          const nextGutH = h > lineH + 2 ? `${h}px` : '';
+          gutRow.style.height = nextGutH;
+          if (prevGutH !== nextGutH && typeof window.lncPositionInlineReviewCards === 'function') {
+            window.lncPositionInlineReviewCards();
+          }
           scheduleWebOutline();
           scheduleWordPageCount();
           return;
@@ -7937,14 +7944,11 @@ jobs:
     const compReplace = $('rev-comp-replace');
     const compResetBtn = $('btn-rev-reset-line');
     const compAddBtn = $('btn-rev-add');
-    const tabPending = $('rev-tab-pending');
-    const tabDone = $('rev-tab-done');
-    const tabBtns = document.querySelectorAll('#review-left-pane .rev-tab');
     const batchBar = $('rev-batch-bar');
-    const batchLbl = $('rev-batch-lbl');
     const batchOkBtn = $('btn-rev-accept-all');
     const batchNoBtn = $('btn-rev-reject-all');
     const cardsBox = $('rev-cards-box');
+    const inlineLayer = $('code-review-inline-layer');
     const ed = $('code-editor');
     if (!studio || !modeBtn || !menu || !pane || !cardsBox || !ed) return;
 
@@ -7982,11 +7986,11 @@ jobs:
     const myLogin = () => (state.user && state.user.login ? `@${state.user.login}` : (($('user-login') && $('user-login').textContent) || T('Vous', 'You')));
 
     let reviewOpen = false;
-    let activeTab = 'pending'; // 'pending' | 'done'
     let composerLine = 1;
     let composerOrigLine = '';
     let composerDirty = false;
     let revStore = { items: [] };
+    const minimizedInlineIds = new Set();
 
     const repoKey = () => (state.activeRepo ? `latexnc_review_v2:${state.activeRepo.fullName || state.activeRepo.repo}` : '');
     function saveStore() {
@@ -7996,12 +8000,13 @@ jobs:
     }
     function loadStore() {
       revStore = { items: [] };
+      minimizedInlineIds.clear();
       const k = repoKey();
       if (!k) return;
       try {
         const parsed = JSON.parse(localStorage.getItem(k) || 'null');
         if (parsed && Array.isArray(parsed.items)) {
-          revStore.items = parsed.items.slice(0, 200);
+          revStore.items = parsed.items.filter((x) => x && (!x.status || x.status === 'pending')).slice(0, 200);
         }
       } catch (_) {}
     }
@@ -8099,8 +8104,27 @@ jobs:
     };
 
     window.lncFocusReviewLine = (lineNum) => {
-      if (!reviewOpen) setReviewOpen(true);
-      activeTab = 'pending';
+      if (!reviewOpen) {
+        if (inlineLayer) {
+          const cards = inlineLayer.querySelectorAll(`[data-inline-rev-line="${lineNum}"]`);
+          if (cards.length) {
+            cards.forEach((c) => {
+              minimizedInlineIds.delete(c.dataset.inlineRevId || '');
+              c.classList.remove('minimized');
+              c.classList.add('focused');
+              setTimeout(() => c.classList.remove('focused'), 1600);
+            });
+            positionInlineReviewCards();
+            const first = cards[0];
+            const shell = _shellEl || $('code-shell');
+            if (shell && first) {
+              const t = parseFloat(first.style.top) || 0;
+              shell.scrollTop = Math.max(0, t - shell.clientHeight * 0.35);
+            }
+          }
+        }
+        return;
+      }
       loadComposerForLine(lineNum, false);
       renderReviewUi();
       const card = cardsBox.querySelector(`[data-rev-card-line="${lineNum}"]`);
@@ -8140,14 +8164,13 @@ jobs:
     }
 
     function decideItem(item, decision, fromRemote = false) {
-      if (!item || item.status !== 'pending') return;
+      if (!item || (item.status && item.status !== 'pending')) return;
       const finish = () => {
         if (decision === 'accepted' && !fromRemote && item.hasReplacement) {
           applyLineReplacement(item);
         }
-        item.status = decision; // 'accepted' | 'rejected'
-        item.decidedBy = myLogin();
-        item.decidedAt = Date.now();
+        minimizedInlineIds.delete(item.id);
+        revStore.items = revStore.items.filter((x) => x.id !== item.id);
         saveStore();
         if (!fromRemote) broadcastReview({ action: 'item_decide', id: item.id, status: decision });
         loadComposerForLine(composerLine, true);
@@ -8161,6 +8184,137 @@ jobs:
       }
     }
 
+    function positionInlineReviewCards() {
+      if (!inlineLayer || !inlineLayer.children.length || reviewOpen) return;
+      const hl = $('code-highlight');
+      if (!hl || !hl.children.length) return;
+      const cards = Array.from(inlineLayer.children);
+      const metas = cards.map((card) => {
+        const ln = Math.max(1, parseInt(card.dataset.inlineRevLine || '1', 10) || 1);
+        const row = hl.children[Math.min(ln - 1, hl.children.length - 1)];
+        const baseTop = row ? row.offsetTop : 8;
+        const h = card.offsetHeight || 54;
+        return { card, baseTop, h };
+      });
+      let prevBottom = 2;
+      for (const m of metas) {
+        const top = Math.max(m.baseTop, prevBottom + 6);
+        m.card.style.top = `${Math.round(top)}px`;
+        prevBottom = top + m.h;
+      }
+    }
+    window.lncPositionInlineReviewCards = positionInlineReviewCards;
+
+    function renderInlineReviewCards() {
+      if (!inlineLayer) return;
+      const curFile = state.activeFile || '';
+      const curItems = reviewOpen
+        ? []
+        : revStore.items
+          .filter((x) => (!x.status || x.status === 'pending') && x.file === curFile)
+          .slice()
+          .sort((a, b) => (a.line || 0) - (b.line || 0) || (a.ts || 0) - (b.ts || 0));
+      inlineLayer.innerHTML = '';
+      if (!curItems.length) return;
+      const writable = !state.activeRepo || state.activeRepo.canWrite;
+      const stop = (e) => { e.stopPropagation(); };
+      for (const it of curItems) {
+        const card = document.createElement('div');
+        const isMin = minimizedInlineIds.has(it.id);
+        card.className = 'code-rev-card' + (isMin ? ' minimized' : '');
+        card.dataset.inlineRevLine = String(it.line || 1);
+        card.dataset.inlineRevId = it.id;
+        card.style.setProperty('--rev-c', safeHexColor(it.color) || '#3B82F6');
+        card.style.top = '0px';
+        card.addEventListener('mousedown', stop);
+        card.addEventListener('click', stop);
+
+        const head = document.createElement('div');
+        head.className = 'code-rev-head';
+        const meta = document.createElement('div');
+        meta.className = 'code-rev-meta';
+        const lnTag = document.createElement('span');
+        lnTag.className = 'code-rev-ln';
+        lnTag.textContent = `L${trueLineOf(it.line || 1)}`;
+        const dot = document.createElement('span');
+        dot.className = 'rev-dot';
+        const auth = document.createElement('span');
+        auth.className = 'rev-author';
+        auth.textContent = it.author || '';
+        meta.append(lnTag, dot, auth);
+
+        const minBtn = document.createElement('button');
+        minBtn.type = 'button';
+        minBtn.className = 'code-rev-min';
+        minBtn.textContent = isMin ? '▸' : '−';
+        minBtn.title = isMin ? T('Afficher', 'Expand') : T('Réduire', 'Minimize');
+        minBtn.onclick = (e) => {
+          e.stopPropagation();
+          if (minimizedInlineIds.has(it.id)) {
+            minimizedInlineIds.delete(it.id);
+            card.classList.remove('minimized');
+            minBtn.textContent = '−';
+            minBtn.title = T('Réduire', 'Minimize');
+          } else {
+            minimizedInlineIds.add(it.id);
+            card.classList.add('minimized');
+            minBtn.textContent = '▸';
+            minBtn.title = T('Afficher', 'Expand');
+          }
+          positionInlineReviewCards();
+        };
+        head.append(meta, minBtn);
+        card.appendChild(head);
+
+        const bodyWrap = document.createElement('div');
+        bodyWrap.className = 'code-rev-body';
+        if (it.comment) {
+          const body = document.createElement('div');
+          body.className = 'rev-cmt-body';
+          body.textContent = it.comment;
+          bodyWrap.appendChild(body);
+        }
+        if (it.hasReplacement) {
+          const diff = document.createElement('div');
+          diff.className = 'rev-diff notranslate';
+          diff.setAttribute('translate', 'no');
+          const delRow = document.createElement('div');
+          delRow.className = 'rev-diff-row rev-diff-del';
+          delRow.textContent = `- ${it.oldLine || ''}`;
+          const addRow = document.createElement('div');
+          addRow.className = 'rev-diff-row rev-diff-add';
+          addRow.textContent = `+ ${it.newLine || ''}`;
+          diff.append(delRow, addRow);
+          bodyWrap.appendChild(diff);
+        }
+        if (writable) {
+          const acts = document.createElement('div');
+          acts.className = 'rev-card-acts';
+          const ok = document.createElement('button');
+          ok.type = 'button'; ok.className = 'rev-btn-sm ok';
+          ok.textContent = T('✓ Accepter', '✓ Accept');
+          ok.onclick = (e) => {
+            e.stopPropagation();
+            decideItem(it, 'accepted', false);
+            toast(it.hasReplacement ? T(`✓ Ligne ${trueLineOf(it.line)} remplacée`, `✓ Line ${trueLineOf(it.line)} replaced`) : T('✓ Commentaire accepté', '✓ Comment accepted'));
+          };
+          const no = document.createElement('button');
+          no.type = 'button'; no.className = 'rev-btn-sm no';
+          no.textContent = T('✕ Refuser', '✕ Reject');
+          no.onclick = (e) => {
+            e.stopPropagation();
+            decideItem(it, 'rejected', false);
+            toast(T('Suggestion refusée', 'Suggestion rejected'));
+          };
+          acts.append(ok, no);
+          bodyWrap.appendChild(acts);
+        }
+        card.appendChild(bodyWrap);
+        inlineLayer.appendChild(card);
+      }
+      requestAnimationFrame(positionInlineReviewCards);
+    }
+
     function renderReviewUi() {
       modeBtn.classList.toggle('reviewing', reviewOpen);
       const ico = $('mode-ico');
@@ -8169,14 +8323,10 @@ jobs:
       menu.querySelectorAll('.mode-opt').forEach((o) => o.classList.toggle('active', (o.dataset.mode === 'review') === reviewOpen));
 
       const curFile = state.activeFile || '';
-      const allPending = revStore.items.filter((x) => x.status === 'pending');
-      const allDone = revStore.items.filter((x) => x.status !== 'pending');
+      const allPending = revStore.items.filter((x) => !x.status || x.status === 'pending');
       const curPending = allPending.filter((x) => x.file === curFile);
 
       if (badge) { badge.style.display = allPending.length ? 'inline-block' : 'none'; badge.textContent = String(allPending.length); }
-      if (tabPending) tabPending.textContent = `${T('En attente', 'Pending')} (${allPending.length})`;
-      if (tabDone) tabDone.textContent = `${T('Traités', 'Resolved')} (${allDone.length})`;
-      tabBtns.forEach((b) => b.classList.toggle('active', b.dataset.revTab === activeTab));
 
       if (compLineBtn) compLineBtn.textContent = `${T('Ligne', 'Line')} ${trueLineOf(composerLine)}`;
       if (compComment) compComment.placeholder = T('Commentaire...', 'Comment...');
@@ -8184,16 +8334,15 @@ jobs:
       if (compReplace) compReplace.placeholder = T('Modifier la ligne ici pour proposer un remplacement...', 'Edit line here to propose a replacement...');
       if (compAddBtn) compAddBtn.textContent = T('+ Ajouter', '+ Add');
 
-      const showBatch = activeTab === 'pending' && curPending.length > 0;
+      const showBatch = curPending.length > 0;
       if (batchBar) batchBar.classList.toggle('open', showBatch);
       if (showBatch) {
-        if (batchLbl) batchLbl.textContent = `${curPending.length} ${T('en attente', 'pending')}`;
         if (batchOkBtn) batchOkBtn.textContent = T('✓ Tout accepter', '✓ Accept all');
         if (batchNoBtn) batchNoBtn.textContent = T('✕ Tout refuser', '✕ Reject all');
       }
 
       cardsBox.innerHTML = '';
-      const list = (activeTab === 'pending' ? allPending : allDone)
+      const list = allPending
         .slice()
         .sort((a, b) => {
           const aCur = a.file === curFile ? 0 : 1;
@@ -8205,16 +8354,15 @@ jobs:
       if (!list.length) {
         const empty = document.createElement('div');
         empty.style.cssText = 'font-size:11.5px;color:var(--text-3);padding:14px 6px;text-align:center;line-height:1.5;';
-        empty.textContent = activeTab === 'pending'
-          ? T('Cliquez sur une ligne (ou sur + dans la marge) pour écrire un commentaire ou proposer une nouvelle ligne.', 'Click any line (or + in the gutter) to add a comment or propose a replacement line.')
-          : T('Aucun commentaire traité pour le moment.', 'No resolved comments yet.');
+        empty.textContent = T('Cliquez sur une ligne (ou sur + dans la marge) pour écrire un commentaire ou proposer une nouvelle ligne.', 'Click any line (or + in the gutter) to add a comment or propose a replacement line.');
         cardsBox.appendChild(empty);
+        renderInlineReviewCards();
         return;
       }
 
       for (const it of list) {
         const card = document.createElement('div');
-        card.className = 'rev-card' + (it.status !== 'pending' ? ' is-resolved' : '');
+        card.className = 'rev-card';
         card.dataset.revCardLine = String(it.line || 1);
         card.style.setProperty('--rev-c', safeHexColor(it.color) || '#3B82F6');
 
@@ -8223,7 +8371,7 @@ jobs:
         const lnBtn = document.createElement('button');
         lnBtn.type = 'button';
         lnBtn.className = 'rev-line-btn';
-        lnBtn.textContent = `${T('Ligne', 'Line')} ${it.line || 1}`;
+        lnBtn.textContent = `${T('Ligne', 'Line')} ${it.file === curFile ? trueLineOf(it.line || 1) : (it.line || 1)}`;
         lnBtn.title = `${it.file || 'main.tex'} — ${T('Aller à la ligne', 'Jump to line')} ${it.line || 1}`;
         lnBtn.onclick = () => { jumpToLine(it.file, it.line); loadComposerForLine(it.line, false); };
 
@@ -8266,42 +8414,25 @@ jobs:
 
         const acts = document.createElement('div');
         acts.className = 'rev-card-acts';
-        if (it.status === 'pending') {
-          const ok = document.createElement('button');
-          ok.type = 'button'; ok.className = 'rev-btn-sm ok';
-          ok.textContent = T('✓ Accepter', '✓ Accept');
-          ok.onclick = () => {
-            decideItem(it, 'accepted', false);
-            toast(it.hasReplacement ? T(`✓ Ligne ${it.line} remplacée`, `✓ Line ${it.line} replaced`) : T('✓ Commentaire accepté', '✓ Comment accepted'));
-          };
-          const no = document.createElement('button');
-          no.type = 'button'; no.className = 'rev-btn-sm no';
-          no.textContent = T('✕ Refuser', '✕ Reject');
-          no.onclick = () => {
-            decideItem(it, 'rejected', false);
-            toast(T('Suggestion refusée', 'Suggestion rejected'));
-          };
-          acts.append(ok, no);
-        } else {
-          const tag = document.createElement('span');
-          tag.className = `rev-status-tag ${it.status}`;
-          tag.textContent = it.status === 'accepted' ? T('✓ Accepté', '✓ Accepted') : T('✕ Refusé', '✕ Rejected');
-          const del = document.createElement('button');
-          del.type = 'button'; del.className = 'rev-btn-sm';
-          del.textContent = '🗑';
-          del.title = T('Supprimer de l’historique', 'Remove from history');
-          del.onclick = () => {
-            revStore.items = revStore.items.filter((x) => x.id !== it.id);
-            saveStore();
-            broadcastReview({ action: 'item_delete', id: it.id });
-            renderReviewUi();
-          };
-          acts.style.justifyContent = 'space-between';
-          acts.append(tag, del);
-        }
+        const ok = document.createElement('button');
+        ok.type = 'button'; ok.className = 'rev-btn-sm ok';
+        ok.textContent = T('✓ Accepter', '✓ Accept');
+        ok.onclick = () => {
+          decideItem(it, 'accepted', false);
+          toast(it.hasReplacement ? T(`✓ Ligne ${it.line} remplacée`, `✓ Line ${it.line} replaced`) : T('✓ Commentaire accepté', '✓ Comment accepted'));
+        };
+        const no = document.createElement('button');
+        no.type = 'button'; no.className = 'rev-btn-sm no';
+        no.textContent = T('✕ Refuser', '✕ Reject');
+        no.onclick = () => {
+          decideItem(it, 'rejected', false);
+          toast(T('Suggestion refusée', 'Suggestion rejected'));
+        };
+        acts.append(ok, no);
         card.appendChild(acts);
         cardsBox.appendChild(card);
       }
+      renderInlineReviewCards();
     }
 
     function submitComposer() {
@@ -8333,7 +8464,6 @@ jobs:
       broadcastReview({ action: 'item_upsert', item });
       if (compComment) compComment.value = '';
       composerDirty = false;
-      activeTab = 'pending';
       loadComposerForLine(composerLine, true);
       renderWebEditor();
       renderReviewUi();
@@ -8391,9 +8521,6 @@ jobs:
       }).observe(compBox);
     }
     if (compAddBtn) compAddBtn.onclick = submitComposer;
-    tabBtns.forEach((b) => {
-      b.onclick = () => { activeTab = b.dataset.revTab === 'done' ? 'done' : 'pending'; renderReviewUi(); };
-    });
     const runBatch = (decision) => {
       const curFile = state.activeFile || '';
       const targets = revStore.items
@@ -8441,16 +8568,18 @@ jobs:
         if (idx >= 0) revStore.items[idx] = it; else revStore.items.push(it);
         saveStore(); renderWebEditor(); renderReviewUi();
       } else if (msg.action === 'item_decide' && msg.id) {
-        const it = revStore.items.find((x) => x.id === msg.id);
-        if (it) { it.status = msg.status === 'rejected' ? 'rejected' : 'accepted'; saveStore(); renderWebEditor(); renderReviewUi(); }
+        minimizedInlineIds.delete(msg.id);
+        revStore.items = revStore.items.filter((x) => x.id !== msg.id);
+        saveStore(); renderWebEditor(); renderReviewUi();
       } else if (msg.action === 'item_delete' && msg.id) {
+        minimizedInlineIds.delete(msg.id);
         revStore.items = revStore.items.filter((x) => x.id !== msg.id);
         saveStore(); renderWebEditor(); renderReviewUi();
       } else if (msg.action === 'request_snapshot') {
         if (revStore.items.length) broadcastReview({ action: 'snapshot', items: revStore.items });
       } else if (msg.action === 'snapshot' && Array.isArray(msg.items)) {
         for (const it of msg.items) {
-          if (it && it.id && !revStore.items.some((x) => x.id === it.id)) revStore.items.push(it);
+          if (it && it.id && (!it.status || it.status === 'pending') && !revStore.items.some((x) => x.id === it.id)) revStore.items.push(it);
         }
         saveStore(); renderWebEditor(); renderReviewUi();
       }
@@ -11687,78 +11816,8 @@ jobs:
     }
   });
 
-  // Image Hover Thumbnail Preview in Code Editor (\includegraphics / \insererImage)
-  (() => {
-    const ed = $('code-editor');
-    const tip = $('img-hover-tip');
-    if (!ed || !tip) return;
-    let lastKey = '';
-    let hideTimer = null;
-    const hideTip = () => { tip.classList.remove('open'); lastKey = ''; };
-    const resolveImageFile = (rawName) => {
-      const clean = String(rawName || '').trim().replace(/^\.\//, '').toLowerCase();
-      if (!clean || !state.files) return null;
-      const exts = /\.[a-z0-9]{2,4}$/i.test(clean) ? [''] : ['', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'];
-      for (const ext of exts) {
-        const cands = [clean + ext, `pictures/${clean}${ext}`, `figures/${clean}${ext}`, `images/${clean}${ext}`];
-        const hit = state.files.find((f) => f.isImage && cands.includes(f.path.toLowerCase()));
-        if (hit) return hit;
-      }
-      return null;
-    };
-    let hoverMoveTimer = null;
-    ed.addEventListener('mousemove', (e) => {
-      if (!state.activeRepo || !state.files || !state.files.length || e.buttons || isCodeZooming) {
-        clearTimeout(hoverMoveTimer);
-        if (tip.classList.contains('open')) hideTip();
-        return;
-      }
-      const cx = e.clientX, cy = e.clientY;
-      clearTimeout(hoverMoveTimer);
-      hoverMoveTimer = setTimeout(async () => {
-        const lineIdx = lineIndexFromClientY(cy);
-        if (lineIdx < 0) { hideTip(); return; }
-        const lines = (ed.value || '').split('\n');
-        const line = lines[lineIdx] || '';
-        const m = line.match(/\\(?:includegraphics(?:\[[^\]]*\])?|insererImage(?:\[[^\]]*\])?)\{([^}]+)\}/);
-        if (!m) { hideTip(); return; }
-        const f = resolveImageFile(m[1]);
-        if (!f) { hideTip(); return; }
-        clearTimeout(hideTimer);
-        if (lastKey !== f.path) {
-          lastKey = f.path;
-          let cached = state.fileCache.get(f.path);
-          if (!cached || !cached.dataUrl) {
-            try {
-              const blob = await gh(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
-              const rawB64 = String(blob.json.content || '').replace(/\s+/g, '');
-              const ext = f.path.split('.').pop().toLowerCase().replace('jpg', 'jpeg');
-              const mime = ext === 'svg' ? 'image/svg+xml' : `image/${ext}`;
-              cached = { sha: f.sha, dataUrl: `data:${mime};base64,${rawB64}` };
-              state.fileCache.set(f.path, cached);
-            } catch (_) { return; }
-          }
-          if (lastKey !== f.path || !cached || !cached.dataUrl) return;
-          tip.textContent = '';
-          const imgEl = document.createElement('img');
-          imgEl.src = cached.dataUrl;
-          imgEl.alt = '';
-          const nameEl = document.createElement('div');
-          nameEl.className = 'ih-name';
-          nameEl.textContent = f.path;
-          tip.appendChild(imgEl);
-          tip.appendChild(nameEl);
-        }
-        tip.classList.add('open');
-        const left = Math.max(8, Math.min(window.innerWidth - 250, cx + 14));
-        const top = Math.max(8, cy - 190);
-        tip.style.left = `${Math.round(left)}px`;
-        tip.style.top = `${Math.round(top)}px`;
-      }, 140);
-    }, { passive: true });
-    ed.addEventListener('mouseleave', () => { clearTimeout(hoverMoveTimer); hideTimer = setTimeout(hideTip, 120); });
-    if ($('code-shell')) $('code-shell').addEventListener('scroll', () => { clearTimeout(hoverMoveTimer); if (tip.classList.contains('open')) hideTip(); }, { passive: true });
-  })();
+  // Image hover thumbnail preview in Code mode is intentionally disabled (Visual mode & file-tree image view remain active)
+  if ($('img-hover-tip')) $('img-hover-tip').classList.remove('open');
 
   // --- Overleaf-style editing assists: auto-close pairs, \begin{x} -> \end{x}, skip-over, pair delete ---
   (() => {
