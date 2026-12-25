@@ -2989,11 +2989,13 @@ jobs:
       let lineCls = 'hl-line';
       if (jumpLine && i + 1 === jumpLine) lineCls += ' code-line-flash';
       else if (activeLine && i + 1 === activeLine) lineCls += ' code-line-active';
-      // Optional Review inline suggestion mark overlay (preserves exact char widths!)
-      if (typeof window.lncDecorateReviewLine === 'function') {
-        html = window.lncDecorateReviewLine(i + 1, line, html);
+      const revMeta = typeof window.lncGetLineReviewMeta === 'function' ? window.lncGetLineReviewMeta(i + 1) : null;
+      let revStyle = '';
+      if (revMeta && revMeta.count > 0) {
+        lineCls += ' has-review';
+        revStyle = ` style="--rev-c:${revMeta.color}"`;
       }
-      out[i] = `<div class="${lineCls}">${html || ' '}</div>`;
+      out[i] = `<div class="${lineCls}"${revStyle}>${html || ' '}</div>`;
     }
     hlLineStates = nextStates;
     return out.join('');
@@ -3100,9 +3102,6 @@ jobs:
           }
         }
         if (canPatch) {
-          if (typeof window.lncDecorateReviewLine === 'function') {
-            html = window.lncDecorateReviewLine(ln, lineTxt, html);
-          }
           hlRow.innerHTML = html || ' ';
           const lineH = codeFontSize * 1.55;
           const h = hlRow.offsetHeight;
@@ -3129,12 +3128,18 @@ jobs:
       if (isFolded) cls += ' is-folded';
       const errMsg = errMap ? errMap.get(`${curFile}:${i}`) || errMap.get(`*:${i}`) : '';
       if (errMsg) cls += ' has-err';
+      const revMeta = typeof window.lncGetLineReviewMeta === 'function' ? window.lncGetLineReviewMeta(i) : null;
+      const hasRev = Boolean(revMeta && revMeta.count > 0);
+      if (hasRev) cls += ' has-rev';
+      const revBtn = hasRev
+        ? `<button type="button" class="rev-gut-dot" data-rev-line="${i}" style="--rev-c:${revMeta.color}" title="${esc(revMeta.title)}">${revMeta.count}</button>`
+        : `<button type="button" class="rev-gut-add" data-rev-add-line="${i}" title="+">+</button>`;
       const foldBtn = isFolded
         ? `<button type="button" class="fold-btn" data-fold-line="${i}" title="Déplier">▸</button>`
         : (isFoldable ? `<button type="button" class="fold-btn" data-fold-line="${i}" title="Replier">▾</button>` : '');
       g.push(errMsg
-        ? `<div class="${cls}" data-err-line="${i}" title="${esc(errMsg)}">${foldBtn}${i}</div>`
-        : `<div class="${cls}">${foldBtn}${i}</div>`);
+        ? `<div class="${cls}" data-line="${i}" data-err-line="${i}" title="${esc(errMsg)}">${revBtn}${foldBtn}${i}</div>`
+        : `<div class="${cls}" data-line="${i}">${revBtn}${foldBtn}${i}</div>`);
     }
     gut.innerHTML = g.join('');
     syncGutterWrapHeights();
@@ -3162,16 +3167,11 @@ jobs:
     }
   }
 
-  // Independent Editor Theme Switcher (Clair / Sombre only — syncs Code & Visual)
+  // Independent Editor Theme Switcher (Code editor ONLY — Visual mode follows global light/dark theme cleanly)
   function applyEditorTheme(themeName) {
     const t = themeName === 'dark' ? 'dark' : 'light';
     const shell = $('code-shell');
     if (shell) shell.className = `code-shell ed-theme-${t}`;
-    const vis = $('visual-editor');
-    if (vis) {
-      vis.classList.remove('ed-theme-light', 'ed-theme-dark');
-      vis.classList.add(`ed-theme-${t}`);
-    }
     const split = $('ed-body-split');
     if (split) {
       split.classList.remove('ed-theme-light', 'ed-theme-dark');
@@ -3582,7 +3582,9 @@ jobs:
 
   // --- Horizontal Resizable Splitters + Overleaf Green Collapse Handles ---
   function initWebSplitters() {
+    const studio = $('studio-shell');
     const side = $('ed-sidebar');
+    const revSide = $('review-left-pane');
     const codeCol = $('ed-code-col');
     const pdfCol = $('ed-pdf-col');
     const sp1 = $('split-side-ed');
@@ -3590,16 +3592,23 @@ jobs:
     const foldSide = $('btn-fold-side');
     const foldPdf = $('btn-fold-pdf');
 
+    const getActiveLeft = () => (studio && studio.classList.contains('in-review') && revSide ? revSide : side);
+
     const chevL = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6.5 1.8 3.2 5 6.5 8.2"/></svg>';
     const chevR = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3.5 1.8 6.8 5 3.5 8.2"/></svg>';
     const updateFoldArrows = () => {
-      foldSide.innerHTML = side.classList.contains('collapsed') ? chevR : chevL;
+      const activeLeft = getActiveLeft();
+      foldSide.innerHTML = activeLeft && activeLeft.classList.contains('collapsed') ? chevR : chevL;
       foldPdf.innerHTML = pdfCol.classList.contains('collapsed') ? chevL : chevR;
     };
+    window.lncSyncLeftSplitter = updateFoldArrows;
 
     try {
       const sw = parseInt(localStorage.getItem('latexnc_web_side_w') || '', 10);
-      if (sw >= 150 && sw <= 520) side.style.width = `${sw}px`;
+      if (sw >= 150 && sw <= 520) {
+        side.style.width = `${sw}px`;
+        if (revSide) revSide.style.width = `${Math.max(250, sw)}px`;
+      }
       const ep = parseFloat(localStorage.getItem('latexnc_web_ed_pct') || '');
       if (ep >= 15 && ep <= 85) {
         codeCol.style.flex = `${ep} 1 0%`;
@@ -3610,7 +3619,8 @@ jobs:
     foldSide.onmousedown = (e) => e.stopPropagation();
     foldSide.onclick = (e) => {
       e.stopPropagation();
-      side.classList.toggle('collapsed');
+      const activeLeft = getActiveLeft();
+      if (activeLeft) activeLeft.classList.toggle('collapsed');
       updateFoldArrows();
     };
     foldPdf.onmousedown = (e) => e.stopPropagation();
@@ -3650,13 +3660,15 @@ jobs:
 
     sp1.addEventListener('mousedown', startDrag(sp1, (cx) => {
       const studioRect = $('studio-shell').getBoundingClientRect();
+      const activeLeft = getActiveLeft();
       const rawW = Math.round(cx - studioRect.left);
       if (rawW < 65) {
-        side.classList.add('collapsed');
+        if (activeLeft) activeLeft.classList.add('collapsed');
       } else {
-        side.classList.remove('collapsed');
-        const w = Math.max(150, Math.min(520, rawW));
+        if (activeLeft) activeLeft.classList.remove('collapsed');
+        const w = Math.max(180, Math.min(520, rawW));
         side.style.width = `${w}px`;
+        if (revSide) revSide.style.width = `${w}px`;
         try { localStorage.setItem('latexnc_web_side_w', String(w)); } catch (_) {}
       }
       updateFoldArrows();
@@ -3664,7 +3676,8 @@ jobs:
 
     sp2.addEventListener('mousedown', startDrag(sp2, (cx) => {
       const studioRect = $('studio-shell').getBoundingClientRect();
-      const sideW = (side.classList.contains('collapsed') ? 0 : side.getBoundingClientRect().width) + sp1.getBoundingClientRect().width;
+      const activeLeft = getActiveLeft();
+      const sideW = (!activeLeft || activeLeft.classList.contains('collapsed') ? 0 : activeLeft.getBoundingClientRect().width) + sp1.getBoundingClientRect().width;
       const avail = Math.max(260, studioRect.width - sideW - sp2.getBoundingClientRect().width);
       const rel = cx - (studioRect.left + sideW);
       if (rel > avail - 65) {
@@ -7656,32 +7669,33 @@ jobs:
     menu.addEventListener('click', close);
   })();
 
-  // Overleaf-exact Review Panel (Track Changes, Inline Colored Highlights, Batch Accept/Reject, Comment Threads & Live Sync)
+  // Simplified Per-Line Review Mode (Replaces Left Sidebar with Per-Line Comments & Replacement Proposals + Accept/Reject + Live E2EE Sync)
   (() => {
+    const studio = $('studio-shell');
     const modeBtn = $('btn-suggest-mode');
     const menu = $('mode-menu');
     const badge = $('suggest-count-badge');
-    const revBtn = $('btn-review-panel');
-    const revBadge = $('review-open-badge');
-    const pane = $('review-pane');
+    const pane = $('review-left-pane');
+    const backBtn = $('btn-review-back-files');
     const closeBtn = $('btn-review-close');
-    const trackSwitch = $('btn-track-switch');
-    const scopeBtns = document.querySelectorAll('.rev-scope-btn');
-    const tabBtns = document.querySelectorAll('.rev-tab');
-    const addCmtBtn = $('btn-add-comment');
-    const selCmtFab = $('btn-sel-comment');
+    const headCount = $('rev-head-count');
+    const compLineBtn = $('rev-comp-line');
+    const compHint = $('rev-comp-hint');
+    const compComment = $('rev-comp-comment');
+    const compRepLbl = $('rev-comp-rep-lbl');
+    const compReplace = $('rev-comp-replace');
+    const compResetBtn = $('btn-rev-reset-line');
+    const compAddBtn = $('btn-rev-add');
+    const tabPending = $('rev-tab-pending');
+    const tabDone = $('rev-tab-done');
+    const tabBtns = document.querySelectorAll('#review-left-pane .rev-tab');
     const batchBar = $('rev-batch-bar');
     const batchLbl = $('rev-batch-lbl');
-    const batchOkBtn = $('btn-rev-batch-ok');
-    const batchNoBtn = $('btn-rev-batch-no');
-    const composer = $('rev-composer');
-    const compQuote = $('rev-composer-quote');
-    const compTxt = $('rev-composer-txt');
-    const compCancel = $('btn-rev-cmt-cancel');
-    const compPost = $('btn-rev-cmt-post');
+    const batchOkBtn = $('btn-rev-accept-all');
+    const batchNoBtn = $('btn-rev-reject-all');
     const cardsBox = $('rev-cards-box');
     const ed = $('code-editor');
-    if (!modeBtn || !menu || !pane || !cardsBox || !ed) return;
+    if (!studio || !modeBtn || !menu || !pane || !cardsBox || !ed) return;
 
     const PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>';
     const REV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 11l2 2 5-5"/></svg>';
@@ -7702,52 +7716,35 @@ jobs:
     };
     const myLogin = () => (state.user && state.user.login ? `@${state.user.login}` : (($('user-login') && $('user-login').textContent) || T('Vous', 'You')));
 
-    let panelOpen = false;
-    let trackOn = false;
-    let trackScope = 'self'; // 'self' | 'everyone'
-    let activeTab = 'active'; // 'active' | 'resolved'
-    let lastSnapshot = ed.value;
-    let suggestTimer = null;
-    let suppressTrack = false;
-    let pendingCommentAnchor = null;
-    const selectedIds = new Set();
+    let reviewOpen = false;
+    let activeTab = 'pending'; // 'pending' | 'done'
+    let composerLine = 1;
+    let composerOrigLine = '';
+    let composerDirty = false;
+    let revStore = { items: [] };
 
-    // Persistent review store per repo: { trackForAll: boolean, suggestions: [], comments: [] }
-    let revStore = { trackForAll: false, suggestions: [], comments: [] };
-
-    const repoKey = () => (state.activeRepo ? `latexnc_review_v1:${state.activeRepo.fullName || state.activeRepo.repo}` : '');
-    function saveReviewStore() {
+    const repoKey = () => (state.activeRepo ? `latexnc_review_v2:${state.activeRepo.fullName || state.activeRepo.repo}` : '');
+    function saveStore() {
       const k = repoKey();
       if (!k) return;
       try { localStorage.setItem(k, JSON.stringify(revStore)); } catch (_) {}
     }
-    function loadReviewStore() {
-      revStore = { trackForAll: false, suggestions: [], comments: [] };
-      selectedIds.clear();
+    function loadStore() {
+      revStore = { items: [] };
       const k = repoKey();
-      if (k) {
-        try {
-          const parsed = JSON.parse(localStorage.getItem(k) || 'null');
-          if (parsed && typeof parsed === 'object') {
-            revStore.trackForAll = Boolean(parsed.trackForAll);
-            revStore.suggestions = Array.isArray(parsed.suggestions) ? parsed.suggestions.slice(0, 120) : [];
-            revStore.comments = Array.isArray(parsed.comments) ? parsed.comments.slice(0, 120) : [];
-          }
-        } catch (_) {}
-      }
-      if (revStore.trackForAll) {
-        trackOn = true;
-        trackScope = 'everyone';
-      }
-    }
-    function isTrackingActive() {
-      return Boolean(trackOn || revStore.trackForAll);
+      if (!k) return;
+      try {
+        const parsed = JSON.parse(localStorage.getItem(k) || 'null');
+        if (parsed && Array.isArray(parsed.items)) {
+          revStore.items = parsed.items.slice(0, 200);
+        }
+      } catch (_) {}
     }
     function broadcastReview(payload) {
       rtBroadcast({ type: 'review_sync', ...payload });
     }
 
-    function jumpToReviewLine(file, lineNum) {
+    function jumpToLine(file, lineNum) {
       const go = () => {
         const ln = Math.max(1, Number(lineNum) || 1);
         const lines = (ed.value || '').split('\n');
@@ -7761,7 +7758,7 @@ jobs:
         const hlKid = $('code-highlight') && $('code-highlight').children[ln - 1];
         if (hlKid) ed.scrollTop = Math.max(0, hlKid.offsetTop - ed.clientHeight * 0.35);
         syncWebScroll();
-        setTimeout(() => { if (state.jumpHighlightLine === ln) { state.jumpHighlightLine = null; renderWebEditor(); } }, 1600);
+        setTimeout(() => { if (state.jumpHighlightLine === ln) { state.jumpHighlightLine = null; renderWebEditor(); } }, 1500);
       };
       if (file && file !== state.activeFile) {
         openFile(file).then(go).catch(() => {});
@@ -7770,362 +7767,313 @@ jobs:
       }
     }
 
-    // Inline suggestion highlight decorator for highlightLatex (preserves exact char widths!)
-    window.lncDecorateReviewLine = (lineNum, rawLine, html) => {
+    function loadComposerForLine(lineNum, force = false) {
+      const lines = (ed.value || '').replace(/\r\n/g, '\n').split('\n');
+      const ln = Math.max(1, Math.min(Math.max(1, lines.length), Number(lineNum) || 1));
+      if (!force && composerDirty && ln !== composerLine) return;
+      composerLine = ln;
+      composerOrigLine = lines[ln - 1] ?? '';
+      composerDirty = false;
+      if (compLineBtn) compLineBtn.textContent = `${T('Ligne', 'Line')} ${ln}`;
+      if (compReplace) {
+        compReplace.value = composerOrigLine;
+        compReplace.classList.remove('modified');
+      }
+      if (compHint) {
+        compHint.textContent = state.activeFile || 'main.tex';
+      }
+    }
+
+    function setReviewOpen(open) {
+      reviewOpen = Boolean(open);
+      if (reviewOpen && typeof window.lncSetCodeViewMode === 'function') {
+        window.lncSetCodeViewMode();
+      }
+      studio.classList.toggle('in-review', reviewOpen);
+      if (reviewOpen) {
+        pane.classList.remove('collapsed');
+        const sideW = $('ed-sidebar') && $('ed-sidebar').style.width;
+        if (sideW && !pane.style.width) pane.style.width = sideW;
+        loadComposerForLine(state.activeLineNum || 1, true);
+      }
+      if (typeof window.lncSyncLeftSplitter === 'function') window.lncSyncLeftSplitter();
+      renderWebEditor();
+      renderReviewUi();
+      syncGutterWrapHeights();
+    }
+
+    // Gutter & highlight metadata provider (fast per-line lookup)
+    window.lncGetLineReviewMeta = (lineNum) => {
       const curFile = state.activeFile || '';
-      const openHere = revStore.suggestions.filter((s) => s.status === 'open' && s.file === curFile && s.line === lineNum);
-      if (!openHere.length) return html;
-      let out = html;
-      for (const s of openHere) {
-        const col = safeHexColor(s.color) || '#3B82F6';
-        if (s.added && !s.added.includes('\n')) {
-          const escAdd = esc(s.added);
-          const idx = out.indexOf(escAdd);
-          if (idx >= 0) {
-            out = out.slice(0, idx) + `<mark class="rev-add" style="--rev-c:${col}">${escAdd}</mark>` + out.slice(idx + escAdd.length);
-            continue;
+      let count = 0;
+      let color = '#3B82F6';
+      let firstPreview = '';
+      for (const it of revStore.items) {
+        if (it.status === 'pending' && it.file === curFile && it.line === lineNum) {
+          count++;
+          if (count === 1) {
+            color = safeHexColor(it.color) || '#3B82F6';
+            firstPreview = it.comment || (it.hasReplacement ? `→ ${it.newLine}` : '');
           }
         }
-        if (s.removed) {
-          out = `<span class="rev-del-pin" style="--rev-c:${col}"></span>` + out;
-        }
       }
-      return out;
+      if (!count) return null;
+      const title = `${count} ${T('remarque(s)', 'review(s)')} — ${firstPreview.slice(0, 70)}`;
+      return { count, color, title };
     };
 
-    function applySuggestionDecision(s, decision, fromRemote = false) {
-      if (!s || s.status !== 'open') return;
-      if (decision === 'rejected' && !fromRemote) {
-        // Revert the suggested edit cleanly in the active file (or cached file)
-        const revertText = (txt) => {
-          if (s.type === 'add' && s.added) {
-            const at = typeof s.offset === 'number' && txt.slice(s.offset, s.offset + s.added.length) === s.added
-              ? s.offset : txt.indexOf(s.added);
-            if (at >= 0) return txt.slice(0, at) + txt.slice(at + s.added.length);
-          } else if (s.type === 'del' && s.removed) {
-            const at = Math.max(0, Math.min(txt.length, typeof s.offset === 'number' ? s.offset : txt.length));
-            return txt.slice(0, at) + s.removed + txt.slice(at);
-          } else if (s.type === 'replace') {
-            if (s.added) {
-              const at = typeof s.offset === 'number' && txt.slice(s.offset, s.offset + s.added.length) === s.added
-                ? s.offset : txt.indexOf(s.added);
-              if (at >= 0) return txt.slice(0, at) + (s.removed || '') + txt.slice(at + s.added.length);
-            } else if (s.removed) {
-              const at = Math.max(0, Math.min(txt.length, typeof s.offset === 'number' ? s.offset : txt.length));
-              return txt.slice(0, at) + s.removed + txt.slice(at);
-            }
+    window.lncComposeReviewLine = (lineNum, focusInput = true) => {
+      if (!reviewOpen) setReviewOpen(true);
+      loadComposerForLine(lineNum, true);
+      if (focusInput && compComment) {
+        compComment.focus();
+      }
+    };
+
+    window.lncFocusReviewLine = (lineNum) => {
+      if (!reviewOpen) setReviewOpen(true);
+      activeTab = 'pending';
+      loadComposerForLine(lineNum, false);
+      renderReviewUi();
+      const card = cardsBox.querySelector(`[data-rev-card-line="${lineNum}"]`);
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.classList.add('focused');
+        setTimeout(() => card.classList.remove('focused'), 1600);
+      }
+    };
+
+    function applyLineReplacement(item) {
+      if (!item || !item.hasReplacement) return true;
+      const lines = (ed.value || '').replace(/\r\n/g, '\n').split('\n');
+      let targetIdx = Math.max(0, Math.min(lines.length - 1, (item.line || 1) - 1));
+      if (lines[targetIdx] !== item.oldLine) {
+        // Smart drift search within ±15 lines so accepting multiple comments stays exact
+        let found = -1;
+        for (let d = 1; d <= 15; d++) {
+          if (targetIdx - d >= 0 && lines[targetIdx - d] === item.oldLine) { found = targetIdx - d; break; }
+          if (targetIdx + d < lines.length && lines[targetIdx + d] === item.oldLine) { found = targetIdx + d; break; }
+        }
+        if (found >= 0) targetIdx = found;
+      }
+      const replacementLines = String(item.newLine || '').replace(/\r\n/g, '\n').split('\n');
+      const delta = replacementLines.length - 1;
+      lines.splice(targetIdx, 1, ...replacementLines);
+      if (delta !== 0) {
+        for (const other of revStore.items) {
+          if (other !== item && other.status === 'pending' && other.file === item.file && other.line > targetIdx + 1) {
+            other.line += delta;
           }
-          return txt;
-        };
-        if (state.activeFile === s.file) {
-          suppressTrack = true;
-          const nextTxt = revertText(ed.value);
-          if (nextTxt !== ed.value) {
-            ed.value = nextTxt;
-            lastSnapshot = nextTxt;
-            ed.dispatchEvent(new Event('input', { bubbles: true }));
-          }
-          suppressTrack = false;
         }
       }
-      s.status = decision; // 'accepted' | 'rejected'
-      s.decidedBy = myLogin();
-      s.decidedAt = Date.now();
-      selectedIds.delete(s.id);
-      saveReviewStore();
-      if (!fromRemote) broadcastReview({ action: 'suggest_decide', id: s.id, status: decision });
-      renderWebEditor();
-      renderReviewPanel();
+      ed.value = lines.join('\n');
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
     }
 
-    function openPanel(open) {
-      panelOpen = Boolean(open);
-      pane.classList.toggle('open', panelOpen);
-      if (revBtn) revBtn.classList.toggle('active', panelOpen);
-      syncGutterWrapHeights();
-      renderReviewPanel();
-    }
-
-    function renderReviewPanel() {
-      const tracking = isTrackingActive();
-      modeBtn.classList.toggle('reviewing', tracking);
-      const ico = $('mode-ico');
-      if (ico) ico.innerHTML = tracking ? REV : PEN;
-      modeBtn.title = tracking ? T('Mode suggestion actif', 'Reviewing mode on') : T('Mode édition', 'Editing mode');
-      menu.querySelectorAll('.mode-opt').forEach((o) => o.classList.toggle('active', (o.dataset.mode === 'review') === tracking));
-
-      if (trackSwitch) {
-        trackSwitch.classList.toggle('on', tracking);
-        trackSwitch.setAttribute('aria-checked', tracking ? 'true' : 'false');
+    function decideItem(item, decision, fromRemote = false) {
+      if (!item || item.status !== 'pending') return;
+      const finish = () => {
+        if (decision === 'accepted' && !fromRemote && item.hasReplacement) {
+          applyLineReplacement(item);
+        }
+        item.status = decision; // 'accepted' | 'rejected'
+        item.decidedBy = myLogin();
+        item.decidedAt = Date.now();
+        saveStore();
+        if (!fromRemote) broadcastReview({ action: 'item_decide', id: item.id, status: decision });
+        loadComposerForLine(composerLine, true);
+        renderWebEditor();
+        renderReviewUi();
+      };
+      if (decision === 'accepted' && !fromRemote && item.hasReplacement && item.file && item.file !== state.activeFile) {
+        openFile(item.file).then(finish).catch(() => {});
+      } else {
+        finish();
       }
-      scopeBtns.forEach((b) => b.classList.toggle('active', b.dataset.scope === (revStore.trackForAll ? 'everyone' : trackScope)));
+    }
 
-      const openSugs = revStore.suggestions.filter((s) => s.status === 'open');
-      const resSugs = revStore.suggestions.filter((s) => s.status !== 'open');
-      const openCmts = revStore.comments.filter((c) => !c.resolved);
-      const resCmts = revStore.comments.filter((c) => c.resolved);
-      const activeTotal = openSugs.length + openCmts.length;
-      const resolvedTotal = resSugs.length + resCmts.length;
+    function renderReviewUi() {
+      modeBtn.classList.toggle('reviewing', reviewOpen);
+      const ico = $('mode-ico');
+      if (ico) ico.innerHTML = reviewOpen ? REV : PEN;
+      modeBtn.title = reviewOpen ? T('Mode révision actif', 'Reviewing mode active') : T('Mode édition', 'Editing mode');
+      menu.querySelectorAll('.mode-opt').forEach((o) => o.classList.toggle('active', (o.dataset.mode === 'review') === reviewOpen));
 
-      if (badge) { badge.style.display = openSugs.length ? 'inline-block' : 'none'; badge.textContent = String(openSugs.length); }
-      if (revBadge) { revBadge.style.display = activeTotal ? 'inline-block' : 'none'; revBadge.textContent = String(activeTotal); }
+      const curFile = state.activeFile || '';
+      const allPending = revStore.items.filter((x) => x.status === 'pending');
+      const allDone = revStore.items.filter((x) => x.status !== 'pending');
+      const curPending = allPending.filter((x) => x.file === curFile);
 
-      if ($('rev-tab-active')) $('rev-tab-active').textContent = `${T('Actifs', 'Active')} (${activeTotal})`;
-      if ($('rev-tab-resolved')) $('rev-tab-resolved').textContent = `${T('Résolus', 'Resolved')} (${resolvedTotal})`;
+      if (badge) { badge.style.display = allPending.length ? 'inline-block' : 'none'; badge.textContent = String(allPending.length); }
+      if (headCount) headCount.textContent = String(allPending.length);
+      if (tabPending) tabPending.textContent = `${T('En attente', 'Pending')} (${allPending.length})`;
+      if (tabDone) tabDone.textContent = `${T('Traités', 'Resolved')} (${allDone.length})`;
       tabBtns.forEach((b) => b.classList.toggle('active', b.dataset.revTab === activeTab));
 
-      if (addCmtBtn) addCmtBtn.textContent = T('+ Commentaire', '+ Add Comment');
-      if (selCmtFab) selCmtFab.textContent = T('+ Commenter', '+ Add Comment');
-      if (compTxt) compTxt.placeholder = T('Écrire un commentaire...', 'Write a comment...');
-      if (compCancel) compCancel.textContent = T('Annuler', 'Cancel');
-      if (compPost) compPost.textContent = T('Publier', 'Post');
+      if (compLineBtn) compLineBtn.textContent = `${T('Ligne', 'Line')} ${composerLine}`;
+      if (compComment) compComment.placeholder = T('Commentaire sur cette ligne (optionnel)...', 'Comment on this line (optional)...');
+      if (compRepLbl) compRepLbl.textContent = T('Nouvelle ligne proposée :', 'Proposed replacement line:');
+      if (compReplace) compReplace.placeholder = T('Modifier la ligne ici pour proposer un remplacement...', 'Edit line here to propose a replacement...');
+      if (compAddBtn) compAddBtn.textContent = T('+ Ajouter', '+ Add');
 
-      // Batch bar for open suggestions
-      const showBatch = activeTab === 'active' && openSugs.length > 0;
+      const showBatch = activeTab === 'pending' && curPending.length > 0;
       if (batchBar) batchBar.classList.toggle('open', showBatch);
       if (showBatch) {
-        const selCnt = openSugs.filter((s) => selectedIds.has(s.id)).length;
-        if (batchLbl) batchLbl.textContent = selCnt ? T(`${selCnt} sélectionné(s)`, `${selCnt} selected`) : T(`${openSugs.length} suggestion(s)`, `${openSugs.length} suggestion(s)`);
-        if (batchOkBtn) batchOkBtn.textContent = selCnt ? T(`✓ Accepter (${selCnt})`, `✓ Accept (${selCnt})`) : T('✓ Tout accepter', '✓ Accept all');
-        if (batchNoBtn) batchNoBtn.textContent = selCnt ? T(`✕ Rejeter (${selCnt})`, `✕ Reject (${selCnt})`) : T('✕ Tout rejeter', '✕ Reject all');
+        if (batchLbl) batchLbl.textContent = `${curPending.length} ${T('en attente', 'pending')}`;
+        if (batchOkBtn) batchOkBtn.textContent = T('✓ Tout accepter', '✓ Accept all');
+        if (batchNoBtn) batchNoBtn.textContent = T('✕ Tout refuser', '✕ Reject all');
       }
 
       cardsBox.innerHTML = '';
-      const sugs = (activeTab === 'active' ? openSugs : resSugs).slice().sort((a, b) => (a.line || 0) - (b.line || 0));
-      const cmts = (activeTab === 'active' ? openCmts : resCmts).slice().sort((a, b) => (a.line || 0) - (b.line || 0));
+      const list = (activeTab === 'pending' ? allPending : allDone)
+        .slice()
+        .sort((a, b) => {
+          const aCur = a.file === curFile ? 0 : 1;
+          const bCur = b.file === curFile ? 0 : 1;
+          if (aCur !== bCur) return aCur - bCur;
+          return (a.line || 0) - (b.line || 0) || (a.ts || 0) - (b.ts || 0);
+        });
 
-      if (!sugs.length && !cmts.length) {
+      if (!list.length) {
         const empty = document.createElement('div');
-        empty.style.cssText = 'font-size:11.5px;color:var(--text-3);padding:12px 4px;text-align:center;line-height:1.5;';
-        empty.textContent = activeTab === 'active'
-          ? (tracking
-            ? T('Suivi actif — modifiez le code pour créer des suggestions, ou sélectionnez du texte pour commenter.', 'Track Changes on — edit code to create suggestions, or select text to add a comment.')
-            : T('Activez « Suivi des modifications » pour proposer des changements, ou cliquez sur « + Commentaire ».', 'Turn on "Track Changes" to suggest edits, or click "+ Add Comment".'))
-          : T('Aucun élément résolu pour le moment.', 'No resolved items yet.');
+        empty.style.cssText = 'font-size:11.5px;color:var(--text-3);padding:14px 6px;text-align:center;line-height:1.5;';
+        empty.textContent = activeTab === 'pending'
+          ? T('Cliquez sur une ligne (ou sur + dans la marge) pour écrire un commentaire ou proposer une nouvelle ligne.', 'Click any line (or + in the gutter) to add a comment or propose a replacement line.')
+          : T('Aucun commentaire traité pour le moment.', 'No resolved comments yet.');
         cardsBox.appendChild(empty);
         return;
       }
 
-      // Render suggestion cards
-      for (const s of sugs) {
+      for (const it of list) {
         const card = document.createElement('div');
-        card.className = 'rev-card' + (s.status !== 'open' ? ' is-resolved' : '');
-        card.style.setProperty('--rev-c', safeHexColor(s.color) || '#3B82F6');
+        card.className = 'rev-card' + (it.status !== 'pending' ? ' is-resolved' : '');
+        card.dataset.revCardLine = String(it.line || 1);
+        card.style.setProperty('--rev-c', safeHexColor(it.color) || '#3B82F6');
 
         const top = document.createElement('div');
         top.className = 'rev-card-top';
+        const lnBtn = document.createElement('button');
+        lnBtn.type = 'button';
+        lnBtn.className = 'rev-line-btn';
+        lnBtn.textContent = `${T('Ligne', 'Line')} ${it.line || 1}`;
+        lnBtn.title = `${it.file || 'main.tex'} — ${T('Aller à la ligne', 'Jump to line')} ${it.line || 1}`;
+        lnBtn.onclick = () => { jumpToLine(it.file, it.line); loadComposerForLine(it.line, false); };
+
         const who = document.createElement('div');
         who.className = 'rev-card-who';
-        if (s.status === 'open') {
-          const chk = document.createElement('input');
-          chk.type = 'checkbox';
-          chk.checked = selectedIds.has(s.id);
-          chk.title = T('Sélectionner pour action en lot', 'Select for batch action');
-          chk.onchange = () => {
-            if (chk.checked) selectedIds.add(s.id); else selectedIds.delete(s.id);
-            renderReviewPanel();
-          };
-          who.appendChild(chk);
-        }
         const dot = document.createElement('span'); dot.className = 'rev-dot';
-        const auth = document.createElement('span'); auth.className = 'rev-author'; auth.textContent = s.author;
-        const tm = document.createElement('span'); tm.className = 'rev-time'; tm.textContent = fmtTime(s.ts);
+        const auth = document.createElement('span'); auth.className = 'rev-author'; auth.textContent = it.author || '';
+        const tm = document.createElement('span'); tm.className = 'rev-time'; tm.textContent = fmtTime(it.ts);
         who.append(dot, auth, tm);
+        top.append(lnBtn, who);
+        card.appendChild(top);
 
-        const lnBtn = document.createElement('button');
-        lnBtn.type = 'button'; lnBtn.className = 'rev-line-btn';
-        lnBtn.textContent = `L.${s.line || 1}`;
-        lnBtn.title = `${s.file || 'main.tex'} — ${T('Aller à la ligne', 'Jump to line')} ${s.line || 1}`;
-        lnBtn.onclick = () => jumpToReviewLine(s.file, s.line);
-        top.append(who, lnBtn);
-
-        const kindLbl = document.createElement('div');
-        kindLbl.style.cssText = 'font-size:10.5px;color:var(--text-3);';
-        const kindTxt = s.type === 'replace' ? T('Remplacement', 'Replaced') : (s.type === 'del' ? T('Suppression', 'Deleted') : T('Ajout', 'Added'));
-        const statusSuffix = s.status === 'accepted' ? ` · ${T('Acceptée', 'Accepted')}` : (s.status === 'rejected' ? ` · ${T('Rejetée', 'Rejected')}` : '');
-        kindLbl.textContent = `${kindTxt} · ${s.file || 'main.tex'}${statusSuffix}`;
-
-        const diff = document.createElement('div');
-        diff.className = 'rev-diff';
-        if (s.removed) {
-          const del = document.createElement('span');
-          del.className = 'rev-diff-del';
-          del.textContent = s.removed;
-          diff.appendChild(del);
-          if (s.added) diff.appendChild(document.createTextNode(' '));
-        }
-        if (s.added) {
-          const add = document.createElement('span');
-          add.className = 'rev-diff-add';
-          add.textContent = s.added;
-          diff.appendChild(add);
+        if (it.file && it.file !== curFile) {
+          const fl = document.createElement('div');
+          fl.style.cssText = 'font-family:var(--font-mono);font-size:10.5px;color:var(--text-3);';
+          fl.textContent = it.file;
+          card.appendChild(fl);
         }
 
-        card.append(top, kindLbl, diff);
-        if (s.status === 'open') {
-          const acts = document.createElement('div');
-          acts.className = 'rev-card-acts';
+        if (it.comment) {
+          const body = document.createElement('div');
+          body.className = 'rev-cmt-body';
+          body.textContent = it.comment;
+          card.appendChild(body);
+        }
+
+        if (it.hasReplacement) {
+          const diff = document.createElement('div');
+          diff.className = 'rev-diff notranslate';
+          diff.setAttribute('translate', 'no');
+          const delRow = document.createElement('div');
+          delRow.className = 'rev-diff-row rev-diff-del';
+          delRow.textContent = `- ${it.oldLine || ''}`;
+          const addRow = document.createElement('div');
+          addRow.className = 'rev-diff-row rev-diff-add';
+          addRow.textContent = `+ ${it.newLine || ''}`;
+          diff.append(delRow, addRow);
+          card.appendChild(diff);
+        }
+
+        const acts = document.createElement('div');
+        acts.className = 'rev-card-acts';
+        if (it.status === 'pending') {
           const ok = document.createElement('button');
           ok.type = 'button'; ok.className = 'rev-btn-sm ok';
           ok.textContent = T('✓ Accepter', '✓ Accept');
-          ok.onclick = () => { applySuggestionDecision(s, 'accepted'); toast(T('✓ Suggestion acceptée', '✓ Suggestion accepted')); };
+          ok.onclick = () => {
+            decideItem(it, 'accepted', false);
+            toast(it.hasReplacement ? T(`✓ Ligne ${it.line} remplacée`, `✓ Line ${it.line} replaced`) : T('✓ Commentaire accepté', '✓ Comment accepted'));
+          };
           const no = document.createElement('button');
           no.type = 'button'; no.className = 'rev-btn-sm no';
-          no.textContent = T('✕ Rejeter', '✕ Reject');
-          no.onclick = () => { applySuggestionDecision(s, 'rejected'); toast(T('Suggestion rejetée', 'Suggestion rejected')); };
+          no.textContent = T('✕ Refuser', '✕ Reject');
+          no.onclick = () => {
+            decideItem(it, 'rejected', false);
+            toast(T('Suggestion refusée', 'Suggestion rejected'));
+          };
           acts.append(ok, no);
-          card.appendChild(acts);
-        }
-        cardsBox.appendChild(card);
-      }
-
-      // Render comment threads
-      const me = myLogin();
-      for (const c of cmts) {
-        const card = document.createElement('div');
-        card.className = 'rev-card' + (c.resolved ? ' is-resolved' : '');
-        card.style.setProperty('--rev-c', safeHexColor(c.color) || '#3B82F6');
-
-        const top = document.createElement('div');
-        top.className = 'rev-card-top';
-        const who = document.createElement('div'); who.className = 'rev-card-who';
-        const dot = document.createElement('span'); dot.className = 'rev-dot';
-        const auth = document.createElement('span'); auth.className = 'rev-author'; auth.textContent = c.author;
-        const tm = document.createElement('span'); tm.className = 'rev-time'; tm.textContent = fmtTime(c.ts);
-        who.append(dot, auth, tm);
-        const lnBtn = document.createElement('button');
-        lnBtn.type = 'button'; lnBtn.className = 'rev-line-btn';
-        lnBtn.textContent = `L.${c.line || 1}`;
-        lnBtn.title = `${c.file || 'main.tex'} — ${T('Aller à la ligne', 'Jump to line')} ${c.line || 1}`;
-        lnBtn.onclick = () => jumpToReviewLine(c.file, c.line);
-        top.append(who, lnBtn);
-        card.appendChild(top);
-
-        if (c.quote) {
-          const q = document.createElement('div');
-          q.className = 'rev-composer-quote';
-          q.textContent = c.quote;
-          card.appendChild(q);
-        }
-
-        const bodyEl = document.createElement('div');
-        bodyEl.className = 'rev-cmt-body';
-        bodyEl.textContent = c.text;
-        card.appendChild(bodyEl);
-
-        // Replies
-        if (Array.isArray(c.replies) && c.replies.length) {
-          const repBox = document.createElement('div');
-          repBox.className = 'rev-replies';
-          for (const rep of c.replies) {
-            const rr = document.createElement('div');
-            rr.className = 'rev-reply-row';
-            const rh = document.createElement('div');
-            rh.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:10.5px;color:var(--text-3);';
-            const rLeft = document.createElement('span');
-            const rAuth = document.createElement('strong'); rAuth.style.color = 'var(--text-1)'; rAuth.textContent = rep.author;
-            rLeft.append(rAuth, document.createTextNode(` · ${fmtTime(rep.ts)}`));
-            rh.appendChild(rLeft);
-            if (rep.author === me && !c.resolved) {
-              const eBtn = document.createElement('button');
-              eBtn.type = 'button'; eBtn.className = 'rev-btn-sm'; eBtn.style.height = '18px'; eBtn.style.fontSize = '10px';
-              eBtn.textContent = T('Modifier', 'Edit');
-              eBtn.onclick = () => {
-                const edited = prompt(T('Modifier votre réponse :', 'Edit your reply:'), rep.text);
-                if (edited !== null && edited.trim()) {
-                  rep.text = edited.trim();
-                  saveReviewStore();
-                  broadcastReview({ action: 'comment_update', comment: c });
-                  renderReviewPanel();
-                }
-              };
-              rh.appendChild(eBtn);
-            }
-            const rb = document.createElement('div');
-            rb.className = 'rev-cmt-body';
-            rb.textContent = rep.text;
-            rr.append(rh, rb);
-            repBox.appendChild(rr);
-          }
-          card.appendChild(repBox);
-        }
-
-        // Reply input (when active)
-        if (!c.resolved) {
-          const form = document.createElement('form');
-          form.className = 'rev-reply-form';
-          const inp = document.createElement('input');
-          inp.type = 'text';
-          inp.placeholder = T('Répondre...', 'Reply...');
-          const send = document.createElement('button');
-          send.type = 'submit'; send.className = 'rev-btn-sm';
-          send.textContent = '↳';
-          send.title = T('Envoyer la réponse', 'Send reply');
-          form.onsubmit = (e) => {
-            e.preventDefault();
-            const v = inp.value.trim();
-            if (!v) return;
-            if (!Array.isArray(c.replies)) c.replies = [];
-            c.replies.push({ id: uid(), author: myLogin(), color: authorColor(myLogin()), ts: Date.now(), text: v });
-            saveReviewStore();
-            broadcastReview({ action: 'comment_update', comment: c });
-            renderReviewPanel();
+        } else {
+          const tag = document.createElement('span');
+          tag.className = `rev-status-tag ${it.status}`;
+          tag.textContent = it.status === 'accepted' ? T('✓ Accepté', '✓ Accepted') : T('✕ Refusé', '✕ Rejected');
+          const del = document.createElement('button');
+          del.type = 'button'; del.className = 'rev-btn-sm';
+          del.textContent = '🗑';
+          del.title = T('Supprimer de l’historique', 'Remove from history');
+          del.onclick = () => {
+            revStore.items = revStore.items.filter((x) => x.id !== it.id);
+            saveStore();
+            broadcastReview({ action: 'item_delete', id: it.id });
+            renderReviewUi();
           };
-          form.append(inp, send);
-          card.appendChild(form);
+          acts.style.justifyContent = 'space-between';
+          acts.append(tag, del);
         }
-
-        // Actions: Edit own comment + Resolve / Reopen
-        const acts = document.createElement('div');
-        acts.className = 'rev-card-acts';
-        if (c.author === me && !c.resolved) {
-          const editBtn = document.createElement('button');
-          editBtn.type = 'button'; editBtn.className = 'rev-btn-sm';
-          editBtn.textContent = T('Modifier', 'Edit');
-          editBtn.onclick = () => {
-            const edited = prompt(T('Modifier votre commentaire :', 'Edit your comment:'), c.text);
-            if (edited !== null && edited.trim()) {
-              c.text = edited.trim();
-              saveReviewStore();
-              broadcastReview({ action: 'comment_update', comment: c });
-              renderReviewPanel();
-            }
-          };
-          acts.appendChild(editBtn);
-        }
-        const resBtn = document.createElement('button');
-        resBtn.type = 'button'; resBtn.className = 'rev-btn-sm' + (c.resolved ? '' : ' ok');
-        resBtn.textContent = c.resolved ? T('↺ Rouvrir', '↺ Reopen') : T('✓ Résoudre', '✓ Resolve');
-        resBtn.onclick = () => {
-          c.resolved = !c.resolved;
-          saveReviewStore();
-          broadcastReview({ action: 'comment_update', comment: c });
-          renderReviewPanel();
-          toast(c.resolved ? T('✓ Discussion résolue', '✓ Thread resolved') : T('Discussion rouverte', 'Thread reopened'));
-        };
-        acts.appendChild(resBtn);
         card.appendChild(acts);
         cardsBox.appendChild(card);
       }
     }
 
-    function openCommentComposer() {
-      const start = ed.selectionStart || 0;
-      const end = ed.selectionEnd || 0;
-      const line = ed.value.slice(0, start).split('\n').length;
-      const sel = ed.value.slice(start, end).trim();
-      const lineTxt = (ed.value.split('\n')[line - 1] || '').trim();
-      pendingCommentAnchor = { file: state.activeFile || 'main.tex', line, quote: (sel || lineTxt).slice(0, 120) };
-      openPanel(true);
-      activeTab = 'active';
-      if (compQuote) compQuote.textContent = `L.${line} · ${pendingCommentAnchor.quote || '(ligne vide)'}`;
-      if (compTxt) compTxt.value = '';
-      if (composer) composer.classList.add('open');
-      if (selCmtFab) selCmtFab.classList.remove('open');
-      setTimeout(() => { if (compTxt) compTxt.focus(); }, 40);
+    function submitComposer() {
+      const comment = (compComment ? compComment.value : '').trim();
+      const proposed = (compReplace ? compReplace.value : '').replace(/\r\n/g, '\n');
+      const hasReplacement = proposed !== composerOrigLine;
+      if (!comment && !hasReplacement) {
+        toast(T('Écrivez un commentaire ou modifiez la ligne proposée.', 'Write a comment or edit the proposed replacement line.'), 3000);
+        if (compComment) compComment.focus();
+        return;
+      }
+      const me = myLogin();
+      const item = {
+        id: uid(),
+        file: state.activeFile || 'main.tex',
+        line: composerLine,
+        oldLine: composerOrigLine,
+        newLine: hasReplacement ? proposed : '',
+        hasReplacement,
+        comment,
+        author: me,
+        color: authorColor(me),
+        ts: Date.now(),
+        status: 'pending',
+      };
+      revStore.items.push(item);
+      if (revStore.items.length > 200) revStore.items.shift();
+      saveStore();
+      broadcastReview({ action: 'item_upsert', item });
+      if (compComment) compComment.value = '';
+      composerDirty = false;
+      activeTab = 'pending';
+      loadComposerForLine(composerLine, true);
+      renderWebEditor();
+      renderReviewUi();
+      toast(T(`✓ Ajouté sur la ligne ${item.line}`, `✓ Added on line ${item.line}`), 2200);
     }
 
-    // Wire toolbar & panel controls
+    // Wire mode dropdown & controls
     const closeMenu = () => { menu.classList.remove('open'); modeBtn.setAttribute('aria-expanded', 'false'); };
     modeBtn.onclick = (e) => {
       e.stopPropagation();
@@ -8140,201 +8088,99 @@ jobs:
     menu.querySelectorAll('.mode-opt').forEach((o) => {
       o.onclick = () => {
         const wantReview = o.dataset.mode === 'review';
-        trackOn = wantReview;
-        if (!wantReview && revStore.trackForAll) {
-          revStore.trackForAll = false;
-          trackScope = 'self';
-          saveReviewStore();
-          broadcastReview({ action: 'track_scope', trackForAll: false });
-        }
-        lastSnapshot = ed.value;
         closeMenu();
-        openPanel(wantReview);
+        setReviewOpen(wantReview);
       };
     });
-    const fmtCmtBtn = $('btn-fmt-comment');
-    if (fmtCmtBtn) fmtCmtBtn.onclick = openCommentComposer;
-    if (revBtn) revBtn.onclick = () => openPanel(!panelOpen);
-    if (closeBtn) closeBtn.onclick = () => openPanel(false);
-    if (trackSwitch) {
-      trackSwitch.onclick = () => {
-        trackOn = !isTrackingActive();
-        if (!trackOn && revStore.trackForAll) {
-          revStore.trackForAll = false;
-          saveReviewStore();
-          broadcastReview({ action: 'track_scope', trackForAll: false });
-        } else if (trackOn && trackScope === 'everyone') {
-          revStore.trackForAll = true;
-          saveReviewStore();
-          broadcastReview({ action: 'track_scope', trackForAll: true });
-        }
-        lastSnapshot = ed.value;
-        renderReviewPanel();
-      };
+    if (backBtn) backBtn.onclick = () => setReviewOpen(false);
+    if (closeBtn) closeBtn.onclick = () => setReviewOpen(false);
+    if (compLineBtn) compLineBtn.onclick = () => jumpToLine(state.activeFile, composerLine);
+    if (compResetBtn) compResetBtn.onclick = () => {
+      if (compReplace) {
+        compReplace.value = composerOrigLine;
+        compReplace.classList.remove('modified');
+      }
+      composerDirty = Boolean(compComment && compComment.value.trim());
+    };
+    if (compComment) {
+      compComment.oninput = () => { composerDirty = Boolean(compComment.value.trim() || (compReplace && compReplace.value !== composerOrigLine)); };
+      compComment.onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); submitComposer(); } };
     }
-    scopeBtns.forEach((b) => {
-      b.onclick = () => {
-        trackScope = b.dataset.scope === 'everyone' ? 'everyone' : 'self';
-        revStore.trackForAll = (trackScope === 'everyone');
-        if (revStore.trackForAll) trackOn = true;
-        saveReviewStore();
-        broadcastReview({ action: 'track_scope', trackForAll: revStore.trackForAll });
-        renderReviewPanel();
-        toast(revStore.trackForAll ? T('Suivi activé pour tous les collaborateurs', 'Track Changes enabled for everyone') : T('Suivi activé pour vous uniquement', 'Track Changes set for you only'));
+    if (compReplace) {
+      compReplace.oninput = () => {
+        const mod = compReplace.value !== composerOrigLine;
+        compReplace.classList.toggle('modified', mod);
+        composerDirty = Boolean(mod || (compComment && compComment.value.trim()));
       };
-    });
+      compReplace.onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); submitComposer(); } };
+    }
+    if (compAddBtn) compAddBtn.onclick = submitComposer;
     tabBtns.forEach((b) => {
-      b.onclick = () => { activeTab = b.dataset.revTab === 'resolved' ? 'resolved' : 'active'; renderReviewPanel(); };
+      b.onclick = () => { activeTab = b.dataset.revTab === 'done' ? 'done' : 'pending'; renderReviewUi(); };
     });
-    if (addCmtBtn) addCmtBtn.onclick = openCommentComposer;
-    if (selCmtFab) selCmtFab.onclick = openCommentComposer;
-    if (compCancel) compCancel.onclick = () => { if (composer) composer.classList.remove('open'); pendingCommentAnchor = null; };
-    if (compPost) {
-      compPost.onclick = () => {
-        const text = (compTxt && compTxt.value || '').trim();
-        if (!text || !pendingCommentAnchor) return;
-        const me = myLogin();
-        const c = {
-          id: uid(),
-          file: pendingCommentAnchor.file,
-          line: pendingCommentAnchor.line,
-          quote: pendingCommentAnchor.quote,
-          author: me,
-          color: authorColor(me),
-          ts: Date.now(),
-          text,
-          replies: [],
-          resolved: false,
-        };
-        revStore.comments.unshift(c);
-        saveReviewStore();
-        broadcastReview({ action: 'comment_add', comment: c });
-        if (composer) composer.classList.remove('open');
-        pendingCommentAnchor = null;
-        renderReviewPanel();
-      };
-    }
     const runBatch = (decision) => {
-      const openSugs = revStore.suggestions.filter((s) => s.status === 'open');
-      const targets = selectedIds.size ? openSugs.filter((s) => selectedIds.has(s.id)) : openSugs;
+      const curFile = state.activeFile || '';
+      const targets = revStore.items
+        .filter((x) => x.status === 'pending' && x.file === curFile)
+        .sort((a, b) => (b.line || 0) - (a.line || 0));
       if (!targets.length) return;
-      // Apply in reverse offset order so multi-rejection offsets stay valid
-      const ordered = targets.slice().sort((a, b) => (b.offset || 0) - (a.offset || 0));
-      for (const s of ordered) applySuggestionDecision(s, decision, false);
+      for (const it of targets) decideItem(it, decision, false);
       toast(decision === 'accepted'
-        ? T(`✓ ${ordered.length} suggestion(s) acceptée(s)`, `✓ ${ordered.length} suggestion(s) accepted`)
-        : T(`${ordered.length} suggestion(s) rejetée(s)`, `${ordered.length} suggestion(s) rejected`));
+        ? T(`✓ ${targets.length} remarque(s) acceptée(s)`, `✓ ${targets.length} review(s) accepted`)
+        : T(`${targets.length} remarque(s) refusée(s)`, `${targets.length} review(s) rejected`));
     };
     if (batchOkBtn) batchOkBtn.onclick = () => runBatch('accepted');
     if (batchNoBtn) batchNoBtn.onclick = () => runBatch('rejected');
 
-    // Show floating "+ Comment" pill when user selects text in the code editor
-    const updateSelFab = () => {
-      if (!selCmtFab) return;
-      const hasSel = document.activeElement === ed && (ed.selectionEnd - ed.selectionStart) >= 2;
-      selCmtFab.classList.toggle('open', hasSel);
+    // Sync composer line automatically when clicking/moving cursor inside the code editor
+    const syncCursorToComposer = () => {
+      if (!reviewOpen) return;
+      const pos = ed.selectionStart || 0;
+      const ln = (ed.value || '').slice(0, pos).split('\n').length;
+      loadComposerForLine(ln, false);
     };
-    ed.addEventListener('select', updateSelFab);
-    ed.addEventListener('mouseup', () => setTimeout(updateSelFab, 10));
-    ed.addEventListener('keyup', updateSelFab);
-    ed.addEventListener('blur', () => setTimeout(() => { if (selCmtFab && document.activeElement !== selCmtFab) selCmtFab.classList.remove('open'); }, 150));
+    ed.addEventListener('click', syncCursorToComposer);
+    ed.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'PageUp' || e.key === 'PageDown') syncCursorToComposer();
+    });
 
     document.addEventListener('click', (e) => { if (!e.target.closest('#mode-menu') && !e.target.closest('#btn-suggest-mode')) closeMenu(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
-    // Record suggestions on input while Track Changes is ON
-    ed.addEventListener('input', () => {
-      if (suppressTrack || !isTrackingActive()) { lastSnapshot = ed.value; return; }
-      clearTimeout(suggestTimer);
-      suggestTimer = setTimeout(() => {
-        const before = lastSnapshot;
-        const after = ed.value;
-        if (before === after) return;
-        let start = 0;
-        while (start < before.length && start < after.length && before[start] === after[start]) start++;
-        let endB = before.length;
-        let endA = after.length;
-        while (endB > start && endA > start && before[endB - 1] === after[endA - 1]) { endB--; endA--; }
-        const removed = before.slice(start, endB).slice(0, 240);
-        const added = after.slice(start, endA).slice(0, 240);
-        lastSnapshot = after;
-        if (!removed && !added) return;
-        const line = after.slice(0, start).split('\n').length;
-        const type = removed && added ? 'replace' : (removed ? 'del' : 'add');
-        const me = myLogin();
-        const curFile = state.activeFile || 'main.tex';
-        // Coalesce contiguous typing by same author on same line within 1.4s
-        const top = revStore.suggestions[0];
-        if (top && top.status === 'open' && top.author === me && top.file === curFile && top.line === line && (Date.now() - top.ts) < 1400 && type === 'add' && top.type === 'add' && top.offset + top.added.length === start) {
-          top.added = (top.added + added).slice(0, 240);
-          top.ts = Date.now();
-          saveReviewStore();
-          broadcastReview({ action: 'suggest_upsert', suggestion: top });
-        } else {
-          const item = { id: uid(), file: curFile, line, offset: start, removed, added, type, author: me, color: authorColor(me), ts: Date.now(), status: 'open' };
-          revStore.suggestions.unshift(item);
-          if (revStore.suggestions.length > 120) revStore.suggestions.pop();
-          saveReviewStore();
-          broadcastReview({ action: 'suggest_upsert', suggestion: item });
-        }
-        renderWebEditor();
-        renderReviewPanel();
-      }, 450);
-    });
-
-    // Realtime & lifecycle hooks
+    // Lifecycle & Realtime E2EE hooks
     window.lncOnReviewProjectOpen = () => {
-      loadReviewStore();
-      lastSnapshot = ed.value;
-      renderReviewPanel();
+      loadStore();
+      setReviewOpen(false);
       setTimeout(() => broadcastReview({ action: 'request_snapshot' }), 900);
     };
     window.lncOnReviewFileSwitch = () => {
-      lastSnapshot = ed.value;
-      if (selCmtFab) selCmtFab.classList.remove('open');
-      renderReviewPanel();
+      loadComposerForLine(1, true);
+      renderReviewUi();
     };
     window.lncOnReviewRemote = (msg, peerLogin) => {
       if (!msg || typeof msg !== 'object') return;
-      if (msg.action === 'track_scope') {
-        revStore.trackForAll = Boolean(msg.trackForAll);
-        if (revStore.trackForAll) { trackOn = true; trackScope = 'everyone'; }
-        saveReviewStore();
-        renderReviewPanel();
-      } else if (msg.action === 'suggest_upsert' && msg.suggestion && msg.suggestion.id) {
-        const s = { ...msg.suggestion, author: `@${peerLogin}`, color: authorColor(`@${peerLogin}`) };
-        const idx = revStore.suggestions.findIndex((x) => x.id === s.id);
-        if (idx >= 0) revStore.suggestions[idx] = s; else revStore.suggestions.unshift(s);
-        saveReviewStore(); renderWebEditor(); renderReviewPanel();
-      } else if (msg.action === 'suggest_decide' && msg.id) {
-        const s = revStore.suggestions.find((x) => x.id === msg.id);
-        if (s) { s.status = msg.status === 'rejected' ? 'rejected' : 'accepted'; saveReviewStore(); renderWebEditor(); renderReviewPanel(); }
-      } else if (msg.action === 'comment_add' && msg.comment && msg.comment.id) {
-        const c = { ...msg.comment, author: `@${peerLogin}`, color: authorColor(`@${peerLogin}`) };
-        if (!revStore.comments.some((x) => x.id === c.id)) revStore.comments.unshift(c);
-        saveReviewStore(); renderReviewPanel();
-      } else if (msg.action === 'comment_update' && msg.comment && msg.comment.id) {
-        const idx = revStore.comments.findIndex((x) => x.id === msg.comment.id);
-        if (idx >= 0) revStore.comments[idx] = msg.comment; else revStore.comments.unshift(msg.comment);
-        saveReviewStore(); renderReviewPanel();
+      if (msg.action === 'item_upsert' && msg.item && msg.item.id) {
+        const it = { ...msg.item, author: `@${peerLogin}`, color: authorColor(`@${peerLogin}`) };
+        const idx = revStore.items.findIndex((x) => x.id === it.id);
+        if (idx >= 0) revStore.items[idx] = it; else revStore.items.push(it);
+        saveStore(); renderWebEditor(); renderReviewUi();
+      } else if (msg.action === 'item_decide' && msg.id) {
+        const it = revStore.items.find((x) => x.id === msg.id);
+        if (it) { it.status = msg.status === 'rejected' ? 'rejected' : 'accepted'; saveStore(); renderWebEditor(); renderReviewUi(); }
+      } else if (msg.action === 'item_delete' && msg.id) {
+        revStore.items = revStore.items.filter((x) => x.id !== msg.id);
+        saveStore(); renderWebEditor(); renderReviewUi();
       } else if (msg.action === 'request_snapshot') {
-        if (revStore.suggestions.length || revStore.comments.length || revStore.trackForAll) {
-          broadcastReview({ action: 'snapshot', store: revStore });
+        if (revStore.items.length) broadcastReview({ action: 'snapshot', items: revStore.items });
+      } else if (msg.action === 'snapshot' && Array.isArray(msg.items)) {
+        for (const it of msg.items) {
+          if (it && it.id && !revStore.items.some((x) => x.id === it.id)) revStore.items.push(it);
         }
-      } else if (msg.action === 'snapshot' && msg.store) {
-        const st = msg.store;
-        if (st.trackForAll) { revStore.trackForAll = true; trackOn = true; trackScope = 'everyone'; }
-        if (Array.isArray(st.suggestions)) {
-          for (const s of st.suggestions) if (s && s.id && !revStore.suggestions.some((x) => x.id === s.id)) revStore.suggestions.push(s);
-        }
-        if (Array.isArray(st.comments)) {
-          for (const c of st.comments) if (c && c.id && !revStore.comments.some((x) => x.id === c.id)) revStore.comments.push(c);
-        }
-        saveReviewStore(); renderWebEditor(); renderReviewPanel();
+        saveStore(); renderWebEditor(); renderReviewUi();
       }
     };
-    window.refreshSuggestUi = renderReviewPanel;
-    renderReviewPanel();
+    window.refreshSuggestUi = renderReviewUi;
+    renderReviewUi();
   })();
 
   // --- Overleaf Math Preview (Self-Hosted MathJax 3 SVG, Hover + Cursor, Custom Macros) ---
@@ -8520,33 +8366,81 @@ jobs:
       return mjPromise;
     }
 
-    // Shared MathJax SVG renderer for Visual Editor (reuses self-hosted MathJax + custom macros, strips assistive MathML!)
+    // Shared MathJax SVG renderer for Visual Editor (dependency-filtered macros + safe fallback without macros!)
+    const NON_MATH_MACRO_RE = /\\(?:includegraphics|vspace|hspace|setlength|definecolor|pagestyle|usetheme|setbeamertemplate|title|author|date|section|chapter|subsection|usepackage|documentclass|input|include|bibliography|href|url|caption|label|begin\{(?:figure|table|frame|tikzpicture|document|center|minipage)\})/;
+    function buildSafeMacroPrefix(tex, macros) {
+      if (!macros || !tex) return '';
+      const needed = new Set();
+      const scanRefs = (str) => {
+        const matches = str.match(/\\([a-zA-Z]+)/g) || [];
+        const newly = [];
+        for (const m of matches) {
+          const name = m.slice(1);
+          if (Object.prototype.hasOwnProperty.call(macros, name) && !needed.has(name)) {
+            const val = macros[name];
+            const body = typeof val === 'string' ? val : (Array.isArray(val) ? String(val[0] || '') : '');
+            if (!body || NON_MATH_MACRO_RE.test(body) || name.includes('@')) continue;
+            needed.add(name);
+            newly.push(body);
+          }
+        }
+        return newly;
+      };
+      let frontier = scanRefs(tex);
+      for (let hop = 0; hop < 3 && frontier.length; hop++) {
+        const next = [];
+        for (const b of frontier) next.push(...scanRefs(b));
+        frontier = next;
+      }
+      let out = '';
+      for (const k of needed) {
+        const v = macros[k];
+        if (typeof v === 'string') out += `\\providecommand{\\${k}}{${v}}`;
+        else if (Array.isArray(v)) {
+          if (v.length === 3) out += `\\providecommand{\\${k}}[${v[1]}][${v[2]}]{${v[0]}}`;
+          else out += `\\providecommand{\\${k}}[${v[1]}]{${v[0]}}`;
+        }
+      }
+      return out;
+    }
+
     window.lncRenderMathSvg = async (rawTex, display = false) => {
       let tex = String(rawTex || '').replace(/\r\n/g, '\n').split('\n').map((l) => {
         for (let j = 0; j < l.length; j++) if (l[j] === '%' && !isEsc(l, j)) return l.slice(0, j);
         return l;
-      }).join('\n').replace(/\\label\s*\{[^{}]*\}/g, '').trim();
+      }).join('\n')
+        .replace(/\\label\s*\{[^{}]*\}/g, '')
+        .replace(/\\(?:nonumber|notag)\b/g, '')
+        .trim();
+      if (/^\\begin\{(equation|displaymath|math)\*?\}/.test(tex)) {
+        tex = tex.replace(/^\\begin\{(?:equation|displaymath|math)\*?\}/, '').replace(/\\end\{(?:equation|displaymath|math)\*?\}\s*$/, '').trim();
+      }
       if (!tex) return '';
       const { macros, hash } = extractMacrosCached();
       const cacheKey = `vis|${tex}|${hash}|${display ? 1 : 0}`;
       if (svgCache.has(cacheKey)) return svgCache.get(cacheKey);
       const MJ = await loadSelfHostedMathJax();
-      let macroPrefix = '';
-      for (const [k, v] of Object.entries(macros)) {
-        if (typeof v === 'string') macroPrefix += `\\providecommand{\\${k}}{${v}}`;
-        else if (Array.isArray(v)) {
-          if (v.length === 3) macroPrefix += `\\providecommand{\\${k}}[${v[1]}][${v[2]}]{${v[0]}}`;
-          else macroPrefix += `\\providecommand{\\${k}}[${v[1]}]{${v[0]}}`;
-        }
+      const macroPrefix = buildSafeMacroPrefix(tex, macros);
+      const tryRender = async (input) => {
+        const node = await MJ.tex2svgPromise(input, { display: Boolean(display) });
+        const hasErr = Boolean(node.querySelector && node.querySelector('[data-mml-node="merror"]'));
+        const svgEl = node.querySelector && node.querySelector('svg');
+        return { hasErr, svgHtml: svgEl ? svgEl.outerHTML : '' };
+      };
+      let res = null;
+      if (macroPrefix) {
+        try {
+          res = await tryRender(`${macroPrefix}${tex}`);
+          if (res.hasErr) res = null;
+        } catch (_) { res = null; }
       }
-      const fullTex = macroPrefix ? `${macroPrefix}${tex}` : tex;
-      const node = await MJ.tex2svgPromise(fullTex, { display: Boolean(display) });
-      const hasErr = node.querySelector && node.querySelector('[data-mml-node="merror"]');
-      const svgEl = node.querySelector && node.querySelector('svg');
-      const html = hasErr
-        ? `<span class="math-err">${esc(tex)}</span>`
-        : (svgEl ? svgEl.outerHTML : esc(tex));
-      if (svgCache.size > 240) svgCache.delete(svgCache.keys().next().value);
+      if (!res) {
+        try { res = await tryRender(tex); } catch (_) { res = { hasErr: true, svgHtml: '' }; }
+      }
+      const html = (!res.hasErr && res.svgHtml)
+        ? res.svgHtml
+        : `<span class="math-err">${esc(tex)}</span>`;
+      if (svgCache.size > 320) svgCache.delete(svgCache.keys().next().value);
       svgCache.set(cacheKey, html);
       return html;
     };
@@ -8709,7 +8603,7 @@ jobs:
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideMathTip(); });
   })();
 
-  // --- Overleaf-style WYSIWYG Visual Editor (Lossless bidirectional sync with .tex + MathJax SVG) ---
+  // --- Overleaf-style WYSIWYG Visual Editor (Recursive containers, Images + PDF figures, Full MathJax SVG, Title/ToC/Beamer/Theorems) ---
   (() => {
     const visShell = $('visual-editor');
     const visDoc = $('visual-doc');
@@ -8728,11 +8622,13 @@ jobs:
 
     let viewMode = 'code'; // 'code' | 'visual'
     let curBlocks = [];
-    let activeBlockIdx = -1;
+    let allFlatBlocks = [];
+    let activeBlockRef = null;
     let visualDirtyLock = false;
     let popCommitFn = null;
     let popIsMath = false;
     let popPrevTimer = null;
+    let docMeta = { title: '', author: '', date: '', graphicsPaths: [] };
 
     const isEn = () => typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
     const T = (fr, en) => (isEn() ? en : fr);
@@ -8746,7 +8642,7 @@ jobs:
     if (popCancel) popCancel.onclick = closeInlinePop;
     if (popClose) popClose.onclick = closeInlinePop;
     document.addEventListener('click', (e) => {
-      if (pop && pop.classList.contains('open') && !e.target.closest('#vis-inline-pop') && !e.target.closest('.vis-inline-math') && !e.target.closest('.vis-chip')) {
+      if (pop && pop.classList.contains('open') && !e.target.closest('#vis-inline-pop') && !e.target.closest('.vis-inline-math') && !e.target.closest('.vis-inline-disp-math') && !e.target.closest('.vis-chip') && !e.target.closest('.vis-inline-img')) {
         closeInlinePop();
       }
     });
@@ -8811,47 +8707,140 @@ jobs:
       return null;
     }
 
-    // Lossless line-range parser: every visual block tracks exact [startLine, endLine] in #code-editor
-    function parseLatexToVisualBlocks(tex) {
-      const lines = String(tex || '').replace(/\r\n/g, '\n').split('\n');
-      const blocks = [];
-      let i = 0;
-
-      const docBeginIdx = lines.findIndex((l) => /\\begin\{document\}/.test(l));
-      if (docBeginIdx >= 0) {
-        blocks.push({ kind: 'preamble', startLine: 0, endLine: docBeginIdx, raw: lines.slice(0, docBeginIdx + 1).join('\n') });
-        i = docBeginIdx + 1;
-      }
-
-      const MATH_ENV_RE = /^\\begin\{(equation|align|alignat|flalign|gather|multline|eqnarray|displaymath)\*?\}/;
-      const HEAD_RE = /^(\s*)\\(part|chapter|section|subsection|subsubsection|paragraph|frametitle|framesubtitle|title)(\*?)(\[[^\]]*\])?\{/;
-
-      const findEnvEnd = (startIdx, envName) => {
-        const escEnv = envName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const endRe = new RegExp(`\\\\end\\{${escEnv}\\}`);
-        for (let k = startIdx; k < lines.length; k++) {
-          if (endRe.test(lines[k])) return k;
+    function readBracketArg(str, openIdx) {
+      if (str[openIdx] !== '[') return null;
+      let depth = 0;
+      for (let k = openIdx; k < str.length; k++) {
+        if (str[k] === '\\') { k++; continue; }
+        if (str[k] === '[') depth++;
+        else if (str[k] === ']') {
+          depth--;
+          if (depth === 0) return { content: str.slice(openIdx + 1, k), end: k + 1 };
         }
-        return lines.length - 1;
+      }
+      return null;
+    }
+
+    function extractPreambleMeta(fullTex) {
+      const meta = { title: '', author: '', date: '', graphicsPaths: [] };
+      const clean = String(fullTex || '').replace(/(^|[^\\])%[^\n]*/g, '$1');
+      const readCmd = (name) => {
+        const re = new RegExp(`\\\\${name}\\s*(?:\\[[^\\]]*\\])?\\s*\\{`);
+        const m = re.exec(clean);
+        if (!m) return '';
+        const grp = readBraceArg(clean, m.index + m[0].length - 1);
+        return grp ? grp.content.replace(/\\\\/g, ' · ').replace(/\s+/g, ' ').trim() : '';
+      };
+      meta.title = readCmd('title');
+      meta.author = readCmd('author');
+      meta.date = readCmd('date');
+      const gpRe = /\\graphicspath\s*\{/g;
+      let gm;
+      while ((gm = gpRe.exec(clean)) !== null) {
+        const outer = readBraceArg(clean, gm.index + gm[0].length - 1);
+        if (outer) {
+          let p = 0;
+          while (p < outer.content.length) {
+            if (outer.content[p] === '{') {
+              const sub = readBraceArg(outer.content, p);
+              if (sub) {
+                const dir = sub.content.trim().replace(/^\.\//, '').replace(/\/+$/, '');
+                if (dir) meta.graphicsPaths.push(dir);
+                p = sub.end;
+                continue;
+              }
+            }
+            p++;
+          }
+        }
+      }
+      return meta;
+    }
+
+    const CONTAINER_ENVS = new Set([
+      'frame', 'block', 'alertblock', 'exampleblock', 'tcolorbox', 'framed', 'mdframed',
+      'theorem', 'lemma', 'proposition', 'corollary', 'definition', 'remark', 'note',
+      'example', 'exercise', 'proof', 'claim', 'conjecture', 'axiom', 'assumption',
+      'abstract', 'center', 'flushleft', 'flushright', 'quote', 'quotation',
+      'minipage', 'columns', 'column', 'multicols', 'subfigure', 'wrapfigure', 'titlepage', 'adjustbox',
+    ]);
+    const CODE_ENVS = new Set(['verbatim', 'verbatim*', 'lstlisting', 'minted', 'Verbatim', 'alltt']);
+    const ENV_ACCENTS = {
+      alertblock: '#EF4444', exampleblock: '#10B981', block: '#3B82F6', tcolorbox: '#3B82F6',
+      theorem: '#3B82F6', lemma: '#6366F1', proposition: '#3B82F6', corollary: '#8B5CF6',
+      definition: '#0EA5E9', remark: '#F59E0B', note: '#F59E0B', example: '#10B981',
+      proof: '#64748B', abstract: '#098842', quote: '#64748B', quotation: '#64748B',
+    };
+
+    // Lossless recursive line-range parser: every block (including nested inside frames/theorems/columns) tracks exact [startLine, endLine]
+    function parseLinesRange(lines, startIdx, endIdx, depth = 0) {
+      const blocks = [];
+      let i = startIdx;
+      const MATH_ENV_RE = /^\\begin\{(equation|align|alignat|flalign|gather|multline|eqnarray|displaymath|split|cases)\*?\}/;
+      const HEAD_RE = /^(\s*)\\(part|chapter|section|subsection|subsubsection|paragraph|frametitle|framesubtitle|title)(\*?)(\[[^\]]*\])?\{/;
+      const SINGLE_IMG_RE = /^\\(?:includegraphics|sceau|logo)(?:\[[^\]]*\])?\{([^}]+)\}/;
+
+      const findEnvEnd = (fromIdx, envName) => {
+        const escEnv = envName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const openRe = new RegExp(`\\\\begin\\{${escEnv}\\}`);
+        const closeRe = new RegExp(`\\\\end\\{${escEnv}\\}`);
+        let nest = 0;
+        for (let k = fromIdx; k <= endIdx; k++) {
+          const line = lines[k];
+          const noCmt = line.replace(/(^|[^\\])%.*$/, '$1');
+          const opens = (noCmt.match(new RegExp(openRe.source, 'g')) || []).length;
+          const closes = (noCmt.match(new RegExp(closeRe.source, 'g')) || []).length;
+          nest += opens - closes;
+          if (nest <= 0) return k;
+        }
+        return endIdx;
       };
 
-      while (i < lines.length) {
+      while (i <= endIdx) {
         const rawLine = lines[i];
         const tr = rawLine.trim();
         if (!tr) { i++; continue; }
 
         if (tr.startsWith('%')) {
           const start = i;
-          while (i + 1 < lines.length && lines[i + 1].trim().startsWith('%')) i++;
-          blocks.push({ kind: 'comment', startLine: start, endLine: i, raw: lines.slice(start, i + 1).join('\n') });
-          i++;
-          continue;
+          while (i + 1 <= endIdx && lines[i + 1].trim().startsWith('%')) i++;
+          const b = { kind: 'comment', startLine: start, endLine: i, raw: lines.slice(start, i + 1).join('\n') };
+          blocks.push(b); allFlatBlocks.push(b);
+          i++; continue;
         }
 
         if (/^\\end\{document\}/.test(tr)) {
-          blocks.push({ kind: 'raw', startLine: i, endLine: i, raw: rawLine, label: 'end{document}' });
-          i++;
-          continue;
+          i++; continue;
+        }
+
+        if (/^\\maketitle\b/.test(tr)) {
+          const b = { kind: 'maketitle', startLine: i, endLine: i, raw: rawLine };
+          blocks.push(b); allFlatBlocks.push(b);
+          i++; continue;
+        }
+        if (/^\\(?:tableofcontents|listoffigures|listoftables)\b/.test(tr)) {
+          const cmd = tr.match(/^\\([a-zA-Z]+)/)[1];
+          const b = { kind: 'toc', cmd, startLine: i, endLine: i, raw: rawLine };
+          blocks.push(b); allFlatBlocks.push(b);
+          i++; continue;
+        }
+        if (/^\\(?:newpage|clearpage|cleardoublepage|pagebreak|hrule)\b/.test(tr)) {
+          const b = { kind: 'pagebreak', startLine: i, endLine: i, raw: rawLine };
+          blocks.push(b); allFlatBlocks.push(b);
+          i++; continue;
+        }
+        const incFileM = tr.match(/^\\(input|include)\{([^}]+)\}/);
+        if (incFileM) {
+          const b = { kind: 'include_file', cmd: incFileM[1], target: incFileM[2].trim(), startLine: i, endLine: i, raw: rawLine };
+          blocks.push(b); allFlatBlocks.push(b);
+          i++; continue;
+        }
+
+        const simg = tr.match(SINGLE_IMG_RE);
+        if (simg) {
+          const b = { kind: 'standalone_img', path: simg[1].trim(), startLine: i, endLine: i, raw: rawLine };
+          blocks.push(b); allFlatBlocks.push(b);
+          i++; continue;
         }
 
         if (tr.startsWith('\\[') || tr.startsWith('$$')) {
@@ -8860,7 +8849,7 @@ jobs:
           let end = i;
           const singleLineClose = isBr ? (tr.indexOf('\\]', 2) >= 0) : (tr.indexOf('$$', 2) >= 0);
           if (!singleLineClose) {
-            for (let k = i + 1; k < lines.length; k++) {
+            for (let k = i + 1; k <= endIdx; k++) {
               if (isBr ? lines[k].includes('\\]') : lines[k].includes('$$')) { end = k; break; }
               end = k;
             }
@@ -8869,9 +8858,9 @@ jobs:
           const inner = isBr
             ? raw.replace(/^\s*\\\[/, '').replace(/\\\]\s*$/, '').trim()
             : raw.replace(/^\s*\$\$/, '').replace(/\$\$\s*$/, '').trim();
-          blocks.push({ kind: 'math_block', env: isBr ? '\\[...\\]' : '$$...$$', startLine: start, endLine: end, raw, math: inner });
-          i = end + 1;
-          continue;
+          const b = { kind: 'math_block', env: isBr ? '\\[...\\]' : '$$...$$', startLine: start, endLine: end, raw, math: inner };
+          blocks.push(b); allFlatBlocks.push(b);
+          i = end + 1; continue;
         }
 
         const mm = tr.match(MATH_ENV_RE);
@@ -8880,34 +8869,35 @@ jobs:
           const start = i;
           const end = findEnvEnd(i, fullEnv);
           const raw = lines.slice(start, end + 1).join('\n');
-          const inner = raw.replace(new RegExp(`^\\s*\\\\begin\\{${fullEnv.replace('*', '\\*')}\\}`), '')
-            .replace(new RegExp(`\\\\end\\{${fullEnv.replace('*', '\\*')}\\}\\s*$`), '').trim();
-          const wrapEnv = /^(align|gather|multline|eqnarray|flalign|alignat)/.test(fullEnv);
-          blocks.push({ kind: 'math_block', env: fullEnv, startLine: start, endLine: end, raw, math: wrapEnv ? `\\begin{${fullEnv}}\n${inner}\n\\end{${fullEnv}}` : inner, innerRaw: inner });
-          i = end + 1;
-          continue;
+          const escE = fullEnv.replace('*', '\\*');
+          const inner = raw.replace(new RegExp(`^\\s*\\\\begin\\{${escE}\\}`), '')
+            .replace(new RegExp(`\\\\end\\{${escE}\\}\\s*$`), '').trim();
+          const wrapEnv = /^(align|gather|multline|eqnarray|flalign|alignat|split|cases)/.test(fullEnv);
+          const b = { kind: 'math_block', env: fullEnv, startLine: start, endLine: end, raw, math: wrapEnv ? `\\begin{${fullEnv}}\n${inner}\n\\end{${fullEnv}}` : inner };
+          blocks.push(b); allFlatBlocks.push(b);
+          i = end + 1; continue;
         }
 
-        const lm = tr.match(/^\\begin\{(itemize|enumerate)\}/);
+        const lm = tr.match(/^\\begin\{(itemize|enumerate|description)\}/);
         if (lm) {
           const env = lm[1];
           const start = i;
           const end = findEnvEnd(i, env);
           const raw = lines.slice(start, end + 1).join('\n');
-          blocks.push({ kind: 'list', env, startLine: start, endLine: end, raw });
-          i = end + 1;
-          continue;
+          const b = { kind: 'list', env, startLine: start, endLine: end, raw };
+          blocks.push(b); allFlatBlocks.push(b);
+          i = end + 1; continue;
         }
 
-        const fm = tr.match(/^\\begin\{(figure\*?)\}/);
+        const fm = tr.match(/^\\begin\{(figure\*?|wrapfigure)\}/);
         if (fm) {
           const env = fm[1];
           const start = i;
           const end = findEnvEnd(i, env);
           const raw = lines.slice(start, end + 1).join('\n');
-          blocks.push({ kind: 'figure', env, startLine: start, endLine: end, raw });
-          i = end + 1;
-          continue;
+          const b = { kind: 'figure', env, startLine: start, endLine: end, raw };
+          blocks.push(b); allFlatBlocks.push(b);
+          i = end + 1; continue;
         }
 
         const tm = tr.match(/^\\begin\{(table\*?|tabular\*?|tabularx|longtable)\}/);
@@ -8916,9 +8906,9 @@ jobs:
           const start = i;
           const end = findEnvEnd(i, env);
           const raw = lines.slice(start, end + 1).join('\n');
-          blocks.push({ kind: 'table', env, startLine: start, endLine: end, raw });
-          i = end + 1;
-          continue;
+          const b = { kind: 'table', env, startLine: start, endLine: end, raw };
+          blocks.push(b); allFlatBlocks.push(b);
+          i = end + 1; continue;
         }
 
         const om = tr.match(/^\\begin\{([^}]+)\}/);
@@ -8927,9 +8917,49 @@ jobs:
           const start = i;
           const end = findEnvEnd(i, env);
           const raw = lines.slice(start, end + 1).join('\n');
-          blocks.push({ kind: 'raw', startLine: start, endLine: end, raw, label: env });
-          i = end + 1;
-          continue;
+          if (CODE_ENVS.has(env)) {
+            const b = { kind: 'code_block', env, startLine: start, endLine: end, raw };
+            blocks.push(b); allFlatBlocks.push(b);
+            i = end + 1; continue;
+          }
+          if (CONTAINER_ENVS.has(env) && depth < 5 && end > start) {
+            // Parse header title (e.g. \begin{frame}[fragile]{Title} or \begin{block}{Title} or \begin{theorem}[Pythagore])
+            let headerTitle = '';
+            const afterBegin = tr.slice(om[0].length).trim();
+            let pos = 0;
+            if (afterBegin[pos] === '[') {
+              const opt = readBracketArg(afterBegin, pos);
+              if (opt) {
+                if (!/^(?:fragile|plain|t|b|c|shrink|allowframebreaks|htbp|[0-9.]+\s*\\)/.test(opt.content.trim())) {
+                  headerTitle = opt.content.trim();
+                }
+                pos = opt.end;
+              }
+            }
+            while (pos < afterBegin.length && /\s/.test(afterBegin[pos])) pos++;
+            if (afterBegin[pos] === '{') {
+              const arg = readBraceArg(afterBegin, pos);
+              if (arg && !/^[0-9.]+\s*\\(?:textwidth|linewidth|columnwidth|cm|mm|pt)/.test(arg.content.trim())) {
+                headerTitle = arg.content.trim();
+              }
+            }
+            const b = {
+              kind: 'container',
+              env,
+              title: headerTitle,
+              startLine: start,
+              endLine: end,
+              raw,
+              children: [],
+            };
+            allFlatBlocks.push(b);
+            b.children = parseLinesRange(lines, start + 1, end - 1, depth + 1);
+            blocks.push(b);
+            i = end + 1; continue;
+          }
+          const b = { kind: 'raw', startLine: start, endLine: end, raw, label: env };
+          blocks.push(b); allFlatBlocks.push(b);
+          i = end + 1; continue;
         }
 
         const hm = rawLine.match(HEAD_RE);
@@ -8937,42 +8967,55 @@ jobs:
           const openBrace = hm[0].length - 1;
           const grp = readBraceArg(rawLine, openBrace);
           if (grp && rawLine.slice(grp.end).trim() === '') {
-            blocks.push({
-              kind: 'heading',
-              startLine: i,
-              endLine: i,
-              raw: rawLine,
-              indent: hm[1] || '',
-              cmd: hm[2],
-              star: hm[3] || '',
-              opt: hm[4] || '',
-              text: grp.content,
-            });
-            i++;
-            continue;
+            const b = {
+              kind: 'heading', startLine: i, endLine: i, raw: rawLine,
+              indent: hm[1] || '', cmd: hm[2], star: hm[3] || '', opt: hm[4] || '', text: grp.content,
+            };
+            blocks.push(b); allFlatBlocks.push(b);
+            i++; continue;
           }
         }
 
-        if (/^\\(?:maketitle|tableofcontents|listoffigures|listoftables|newpage|clearpage|pagebreak|vspace|hspace|setlength|renewcommand|newcommand|bibliography|bibliographystyle|printbibliography|input|include|centering|noindent|smallskip|medskip|bigskip|hline|toprule|midrule|bottomrule|label)\b/.test(tr)) {
-          blocks.push({ kind: 'raw', startLine: i, endLine: i, raw: rawLine });
-          i++;
-          continue;
+        if (/^\\(?:vspace|hspace|setlength|renewcommand|newcommand|bibliography|bibliographystyle|printbibliography|centering|noindent|smallskip|medskip|bigskip|hline|toprule|midrule|bottomrule|label|column|pause|onslide|only|uncover|setbeamertemplate|usebackgroundtemplate)\b/.test(tr)) {
+          if (tr === '\\centering' || tr === '\\noindent' || tr === '\\smallskip' || tr === '\\medskip' || tr === '\\bigskip' || tr === '\\pause') {
+            i++; continue;
+          }
+          const b = { kind: 'raw', startLine: i, endLine: i, raw: rawLine };
+          blocks.push(b); allFlatBlocks.push(b);
+          i++; continue;
         }
 
         const start = i;
-        while (i + 1 < lines.length) {
+        while (i + 1 <= endIdx) {
           const nt = lines[i + 1].trim();
           if (!nt || nt.startsWith('%') || nt.startsWith('\\[') || nt.startsWith('$$')
-            || /^\\(?:begin|end)\{/.test(nt) || HEAD_RE.test(lines[i + 1])
-            || /^\\(?:maketitle|tableofcontents|newpage|clearpage|vspace|setlength|bibliography|input|include)\b/.test(nt)) {
+            || /^\\(?:begin|end)\{/.test(nt) || HEAD_RE.test(lines[i + 1]) || SINGLE_IMG_RE.test(nt)
+            || /^\\(?:maketitle|tableofcontents|listoffigures|listoftables|newpage|clearpage|pagebreak|vspace|setlength|bibliography|input|include)\b/.test(nt)) {
             break;
           }
           i++;
         }
-        blocks.push({ kind: 'paragraph', startLine: start, endLine: i, raw: lines.slice(start, i + 1).join('\n') });
+        const b = { kind: 'paragraph', startLine: start, endLine: i, raw: lines.slice(start, i + 1).join('\n') };
+        blocks.push(b); allFlatBlocks.push(b);
         i++;
       }
       return blocks;
+    }
+
+    function parseLatexToVisualBlocks(tex) {
+      allFlatBlocks = [];
+      const lines = String(tex || '').replace(/\r\n/g, '\n').split('\n');
+      docMeta = extractPreambleMeta(tex);
+      const blocks = [];
+      let startAt = 0;
+      const docBeginIdx = lines.findIndex((l) => /\\begin\{document\}/.test(l));
+      if (docBeginIdx >= 0) {
+        const pre = { kind: 'preamble', startLine: 0, endLine: docBeginIdx, raw: lines.slice(0, docBeginIdx + 1).join('\n') };
+        blocks.push(pre); allFlatBlocks.push(pre);
+        startAt = docBeginIdx + 1;
+      }
+      const bodyBlocks = parseLinesRange(lines, startAt, lines.length - 1, 0);
+      return blocks.concat(bodyBlocks);
     }
 
     function commitVisualBlock(block, newRaw) {
@@ -8980,22 +9023,133 @@ jobs:
       const cleanRaw = String(newRaw || '').replace(/\r\n/g, '\n');
       if (cleanRaw === block.raw) return;
       const lines = ed.value.replace(/\r\n/g, '\n').split('\n');
-      const oldCount = block.endLine - block.startLine + 1;
+      const oldStart = block.startLine;
+      const oldEnd = block.endLine;
+      const oldCount = oldEnd - oldStart + 1;
       const newLines = cleanRaw.split('\n');
       const delta = newLines.length - oldCount;
-      lines.splice(block.startLine, oldCount, ...newLines);
+      lines.splice(oldStart, oldCount, ...newLines);
       block.raw = cleanRaw;
-      block.endLine = block.startLine + newLines.length - 1;
-      for (const b of curBlocks) {
-        if (b !== block && b.startLine > block.startLine) {
-          b.startLine += delta;
-          b.endLine += delta;
+      block.endLine = oldStart + newLines.length - 1;
+      if (delta !== 0) {
+        for (const b of allFlatBlocks) {
+          if (b === block) continue;
+          if (b.startLine > oldEnd) {
+            b.startLine += delta;
+            b.endLine += delta;
+          } else if (b.startLine <= oldStart && b.endLine >= oldEnd) {
+            b.endLine += delta;
+          }
         }
       }
       visualDirtyLock = true;
       ed.value = lines.join('\n');
       ed.dispatchEvent(new Event('input', { bubbles: true }));
       visualDirtyLock = false;
+    }
+
+    // Universal Image + PDF figure resolver (supports \graphicspath, relative dir, extensionless & .pdf via PDF.js!)
+    const IMG_EXT_RE = /\.(png|jpe?g|gif|webp|svg|bmp)$/i;
+    const PDF_EXT_RE = /\.pdf$/i;
+    async function resolveProjectMedia(imgPath) {
+      if (!imgPath || !state.files || !state.activeRepo) return null;
+      const clean = String(imgPath).trim().replace(/^["']|["']$/g, '').replace(/^\.\//, '');
+      if (!clean) return null;
+      const curDir = state.activeFile && state.activeFile.includes('/') ? state.activeFile.slice(0, state.activeFile.lastIndexOf('/')) : '';
+      const candidates = [clean];
+      if (curDir) candidates.push(`${curDir}/${clean}`);
+      for (const gp of (docMeta.graphicsPaths || [])) candidates.push(`${gp}/${clean}`);
+      const candLower = candidates.map((c) => c.toLowerCase());
+      const baseLower = clean.split('/').pop().toLowerCase();
+      const baseNoExt = baseLower.replace(/\.[^.]+$/, '');
+
+      const mediaFiles = state.files.filter((f) => f.isImage || IMG_EXT_RE.test(f.path) || PDF_EXT_RE.test(f.path));
+      let hit = null;
+      // 1) Exact path or extensionless path match against candidates
+      for (const cl of candLower) {
+        hit = mediaFiles.find((f) => {
+          const fl = f.path.toLowerCase();
+          return fl === cl || fl.replace(/\.[^.]+$/, '') === cl;
+        });
+        if (hit) break;
+      }
+      // 2) Suffix / basename fallback
+      if (!hit) {
+        hit = mediaFiles.find((f) => {
+          const fl = f.path.toLowerCase();
+          const fb = fl.split('/').pop();
+          return fl.endsWith(`/${clean.toLowerCase()}`) || fb === baseLower || fb.replace(/\.[^.]+$/, '') === baseNoExt;
+        });
+      }
+      if (!hit) return null;
+
+      const isPdf = PDF_EXT_RE.test(hit.path);
+      const cached = state.fileCache.get(hit.path);
+      if (isPdf && cached && cached.pdfThumbUrl) return { url: cached.pdfThumbUrl, path: hit.path, isPdf: true };
+      if (!isPdf && cached && cached.dataUrl) return { url: cached.dataUrl, path: hit.path, isPdf: false };
+
+      try {
+        if (isPdf) {
+          let bytes = cached && cached.pdfBytes ? cached.pdfBytes.slice() : null;
+          if (!bytes) {
+            const blob = await ghWithRetry(`${repoApi(state.activeRepo)}/git/blobs/${hit.sha}`);
+            const rawB64 = String(blob.json.content || '').replace(/\s+/g, '');
+            bytes = b64ToBytes(rawB64);
+          }
+          const pdfjsLib = window.pdfjsLib || await import('/vendor/pdfjs-6.2.108/build/pdf.mjs').catch(() => null);
+          if (!pdfjsLib) return null;
+          window.pdfjsLib = pdfjsLib;
+          pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs-6.2.108/build/pdf.worker.mjs';
+          const doc = await pdfjsLib.getDocument({ data: bytes, enableScripting: false, cMapUrl: '/vendor/pdfjs-6.2.108/cmaps/', cMapPacked: true, standardFontDataUrl: '/vendor/pdfjs-6.2.108/standard_fonts/', wasmUrl: '/vendor/pdfjs-6.2.108/wasm/' }).promise;
+          const page = await doc.getPage(1);
+          const vp0 = page.getViewport({ scale: 1 });
+          const scale = Math.min(2.2, Math.max(1.2, 640 / Math.max(1, vp0.width)));
+          const vp = page.getViewport({ scale });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(vp.width));
+          canvas.height = Math.max(1, Math.round(vp.height));
+          await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+          const thumbUrl = canvas.toDataURL('image/png');
+          try { await doc.destroy(); } catch (_) {}
+          const prev = state.fileCache.get(hit.path) || {};
+          state.fileCache.set(hit.path, { ...prev, sha: hit.sha, pdfThumbUrl: thumbUrl });
+          return { url: thumbUrl, path: hit.path, isPdf: true };
+        }
+        const blob = await ghWithRetry(`${repoApi(state.activeRepo)}/git/blobs/${hit.sha}`);
+        const rawB64 = String(blob.json.content || '').replace(/\s+/g, '');
+        const ext = hit.path.split('.').pop().toLowerCase().replace('jpg', 'jpeg');
+        const mime = ext === 'svg' ? 'image/svg+xml' : `image/${ext}`;
+        const dataUrl = `data:${mime};base64,${rawB64}`;
+        const prev = state.fileCache.get(hit.path) || {};
+        state.fileCache.set(hit.path, { ...prev, sha: hit.sha, dataUrl });
+        return { url: dataUrl, path: hit.path, isPdf: false };
+      } catch (_) { return null; }
+    }
+
+    function createMediaPlaceholder(imgPath, rawCmd, onEdit) {
+      const box = document.createElement('div');
+      box.className = 'vis-fig-item';
+      const ph = document.createElement('div');
+      ph.className = 'vis-fig-missing notranslate';
+      ph.setAttribute('translate', 'no');
+      ph.textContent = `🖼 ${imgPath}`;
+      box.appendChild(ph);
+      if (onEdit && canWrite()) {
+        box.title = T('Cliquer pour modifier le chemin de l’image', 'Click to edit image path');
+        box.style.cursor = 'pointer';
+        box.onclick = (ev) => { ev.stopPropagation(); onEdit(box); };
+      }
+      resolveProjectMedia(imgPath).then((res) => {
+        if (res && res.url && box.isConnected) {
+          box.innerHTML = '';
+          const img = document.createElement('img');
+          img.src = res.url;
+          img.alt = imgPath;
+          img.title = res.path;
+          box.appendChild(img);
+        }
+      });
+      return box;
     }
 
     function populateInlineRichDom(el, texStr, onChipChanged) {
@@ -9006,96 +9160,162 @@ jobs:
       const appendText = (t) => { if (t) el.appendChild(document.createTextNode(t)); };
       const mathJobs = [];
 
+      const addMathChip = (rawM, inner, openDelim, closeDelim, isDisplay = false) => {
+        const chip = document.createElement('span');
+        chip.className = (isDisplay ? 'vis-inline-disp-math' : 'vis-inline-math') + ' notranslate';
+        chip.setAttribute('translate', 'no');
+        chip.contentEditable = 'false';
+        chip.dataset.rawTex = rawM;
+        chip.title = rawM;
+        chip.textContent = inner;
+        chip.onclick = (ev) => {
+          ev.stopPropagation();
+          if (!canWrite()) return;
+          const curInner = (chip.dataset.rawTex || '').slice(openDelim.length, chip.dataset.rawTex.length - closeDelim.length);
+          openInlinePop(chip, {
+            title: isDisplay ? T('Équation centrée', 'Display equation') : T('Équation en ligne', 'Inline equation'),
+            value: curInner,
+            isMath: true,
+            onApply: async (nextVal) => {
+              const clean = nextVal.trim();
+              chip.dataset.rawTex = `${openDelim}${clean}${closeDelim}`;
+              chip.title = chip.dataset.rawTex;
+              if (typeof window.lncRenderMathSvg === 'function') {
+                try { chip.innerHTML = await window.lncRenderMathSvg(clean, isDisplay); } catch (_) { chip.textContent = clean; }
+              } else chip.textContent = clean;
+              if (typeof onChipChanged === 'function') onChipChanged();
+            },
+          });
+        };
+        el.appendChild(chip);
+        mathJobs.push({ chip, tex: inner, display: isDisplay });
+      };
+
       while (i < n) {
+        // Inline display math $$...$$ inside paragraph
+        if (str[i] === '$' && str[i + 1] === '$' && (i === 0 || str[i - 1] !== '\\')) {
+          let j = i + 2;
+          while (j + 1 < n && !(str[j] === '$' && str[j + 1] === '$' && str[j - 1] !== '\\')) j++;
+          if (j + 1 < n) {
+            addMathChip(str.slice(i, j + 2), str.slice(i + 2, j).trim(), '$$', '$$', true);
+            i = j + 2; continue;
+          }
+        }
+        // Inline $...$
         if (str[i] === '$' && str[i + 1] !== '$' && (i === 0 || str[i - 1] !== '\\')) {
           let j = i + 1;
           while (j < n && !(str[j] === '$' && str[j - 1] !== '\\')) j++;
           if (j < n) {
-            const inner = str.slice(i + 1, j);
-            const rawM = str.slice(i, j + 1);
-            const chip = document.createElement('span');
-            chip.className = 'vis-inline-math notranslate';
-            chip.setAttribute('translate', 'no');
-            chip.contentEditable = 'false';
-            chip.dataset.rawTex = rawM;
-            chip.title = rawM;
-            chip.textContent = inner;
-            chip.onclick = (ev) => {
-              ev.stopPropagation();
-              if (!canWrite()) return;
-              const curInner = (chip.dataset.rawTex || '').replace(/^\$|\$$/g, '');
-              openInlinePop(chip, {
-                title: T('Équation en ligne', 'Inline equation'),
-                value: curInner,
-                isMath: true,
-                onApply: async (nextVal) => {
-                  const clean = nextVal.trim();
-                  chip.dataset.rawTex = `$${clean}$`;
-                  chip.title = `$${clean}$`;
-                  if (typeof window.lncRenderMathSvg === 'function') {
-                    try { chip.innerHTML = await window.lncRenderMathSvg(clean, false); } catch (_) { chip.textContent = clean; }
-                  } else chip.textContent = clean;
-                  if (typeof onChipChanged === 'function') onChipChanged();
-                },
-              });
-            };
-            el.appendChild(chip);
-            mathJobs.push({ chip, tex: inner });
-            i = j + 1;
-            continue;
+            addMathChip(str.slice(i, j + 1), str.slice(i + 1, j), '$', '$', false);
+            i = j + 1; continue;
           }
         }
+        // Inline \[...\] inside paragraph
+        if (str[i] === '\\' && str[i + 1] === '[') {
+          const close = str.indexOf('\\]', i + 2);
+          if (close > i) {
+            addMathChip(str.slice(i, close + 2), str.slice(i + 2, close).trim(), '\\[', '\\]', true);
+            i = close + 2; continue;
+          }
+        }
+        // Inline \(...\)
         if (str[i] === '\\' && str[i + 1] === '(') {
           const close = str.indexOf('\\)', i + 2);
           if (close > i) {
-            const inner = str.slice(i + 2, close);
-            const rawM = str.slice(i, close + 2);
-            const chip = document.createElement('span');
-            chip.className = 'vis-inline-math notranslate';
-            chip.setAttribute('translate', 'no');
-            chip.contentEditable = 'false';
-            chip.dataset.rawTex = rawM;
-            chip.title = rawM;
-            chip.textContent = inner;
-            chip.onclick = (ev) => {
-              ev.stopPropagation();
-              if (!canWrite()) return;
-              const curInner = (chip.dataset.rawTex || '').replace(/^\\\(|\\\)$/g, '');
-              openInlinePop(chip, {
-                title: T('Équation en ligne', 'Inline equation'),
-                value: curInner,
-                isMath: true,
-                onApply: async (nextVal) => {
-                  const clean = nextVal.trim();
-                  chip.dataset.rawTex = `\\(${clean}\\)`;
-                  chip.title = `\\(${clean}\\)`;
-                  if (typeof window.lncRenderMathSvg === 'function') {
-                    try { chip.innerHTML = await window.lncRenderMathSvg(clean, false); } catch (_) { chip.textContent = clean; }
-                  } else chip.textContent = clean;
-                  if (typeof onChipChanged === 'function') onChipChanged();
-                },
-              });
-            };
-            el.appendChild(chip);
-            mathJobs.push({ chip, tex: inner });
-            i = close + 2;
-            continue;
+            addMathChip(str.slice(i, close + 2), str.slice(i + 2, close), '\\(', '\\)', false);
+            i = close + 2; continue;
           }
         }
         if (str[i] === '\\') {
+          // Inline \includegraphics[...]{...}
+          const incM = str.slice(i).match(/^\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/);
+          if (incM) {
+            const imgPath = incM[1].trim();
+            const rawCmd = incM[0];
+            const span = document.createElement('span');
+            span.className = 'vis-chip notranslate';
+            span.setAttribute('translate', 'no');
+            span.contentEditable = 'false';
+            span.dataset.rawTex = rawCmd;
+            span.textContent = `🖼 ${imgPath}`;
+            span.onclick = (ev) => {
+              ev.stopPropagation();
+              if (!canWrite()) return;
+              openInlinePop(span, {
+                title: '\\includegraphics',
+                value: span.dataset.rawTex,
+                onApply: (v) => { span.dataset.rawTex = v; if (onChipChanged) onChipChanged(); },
+              });
+            };
+            el.appendChild(span);
+            resolveProjectMedia(imgPath).then((res) => {
+              if (res && res.url && span.isConnected) {
+                span.className = 'notranslate';
+                span.style.cssText = 'display:inline-block;vertical-align:middle;';
+                span.innerHTML = '';
+                const im = document.createElement('img');
+                im.className = 'vis-inline-img';
+                im.src = res.url;
+                im.alt = imgPath;
+                span.appendChild(im);
+              }
+            });
+            i += rawCmd.length; continue;
+          }
+
           const cm = str.slice(i).match(/^\\([a-zA-Z@]+\*?)/);
           if (cm) {
             const cmd = cm[1];
             const afterCmd = i + cm[0].length;
-            if ((cmd === 'textbf' || cmd === 'textit' || cmd === 'emph' || cmd === 'underline' || cmd === 'texttt') && str[afterCmd] === '{') {
+            if ((cmd === 'textbf' || cmd === 'textit' || cmd === 'emph' || cmd === 'underline' || cmd === 'texttt' || cmd === 'textsc' || cmd === 'textsuperscript' || cmd === 'textsubscript') && str[afterCmd] === '{') {
               const grp = readBraceArg(str, afterCmd);
               if (grp) {
-                const tag = cmd === 'textbf' ? 'strong' : (cmd === 'underline' ? 'u' : (cmd === 'texttt' ? 'code' : 'em'));
+                const tag = cmd === 'textbf' ? 'strong'
+                  : (cmd === 'underline' ? 'u'
+                    : (cmd === 'texttt' ? 'code'
+                      : (cmd === 'textsuperscript' ? 'sup'
+                        : (cmd === 'textsubscript' ? 'sub'
+                          : (cmd === 'textsc' ? 'span' : 'em')))));
                 const node = document.createElement(tag);
+                if (cmd === 'textsc') { node.style.fontVariant = 'small-caps'; node.dataset.visCmd = 'textsc'; }
                 populateInlineRichDom(node, grp.content, onChipChanged);
                 el.appendChild(node);
-                i = grp.end;
-                continue;
+                i = grp.end; continue;
+              }
+            }
+            if (cmd === 'textcolor' && str[afterCmd] === '{') {
+              const colG = readBraceArg(str, afterCmd);
+              const txtG = colG && str[colG.end] === '{' ? readBraceArg(str, colG.end) : null;
+              if (colG && txtG) {
+                const sp = document.createElement('span');
+                sp.dataset.visColor = colG.content;
+                const safeC = /^[a-zA-Z]+$|^#[0-9a-fA-F]{3,6}$/.test(colG.content.trim()) ? colG.content.trim() : '';
+                if (safeC) sp.style.color = safeC;
+                populateInlineRichDom(sp, txtG.content, onChipChanged);
+                el.appendChild(sp);
+                i = txtG.end; continue;
+              }
+            }
+            if (cmd === 'footnote' && str[afterCmd] === '{') {
+              const grp = readBraceArg(str, afterCmd);
+              if (grp) {
+                const chip = document.createElement('span');
+                chip.className = 'vis-chip vis-chip-fn';
+                chip.contentEditable = 'false';
+                chip.dataset.rawTex = str.slice(i, grp.end);
+                chip.title = grp.content;
+                chip.textContent = T('note', 'fn');
+                chip.onclick = (ev) => {
+                  ev.stopPropagation();
+                  if (!canWrite()) return;
+                  openInlinePop(chip, {
+                    title: T('Note de bas de page (\\footnote)', 'Footnote (\\footnote)'),
+                    value: grp.content,
+                    onApply: (v) => { chip.dataset.rawTex = `\\footnote{${v}}`; chip.title = v; if (onChipChanged) onChipChanged(); },
+                  });
+                };
+                el.appendChild(chip);
+                i = grp.end; continue;
               }
             }
             if (cmd === 'href' && str[afterCmd] === '{') {
@@ -9118,37 +9338,43 @@ jobs:
                   });
                 };
                 el.appendChild(chip);
-                i = t.end;
-                continue;
+                i = t.end; continue;
               }
             }
-            if (/^(?:cite[a-z]*|ref|eqref|autoref|cref|Cref|pageref|label|url)$/.test(cmd) && str[afterCmd] === '{') {
-              const grp = readBraceArg(str, afterCmd);
-              if (grp) {
-                const chip = document.createElement('span');
-                chip.className = 'vis-chip' + (cmd === 'label' ? ' vis-chip-label' : (cmd === 'url' ? ' vis-chip-link' : ''));
-                chip.contentEditable = 'false';
-                chip.dataset.rawTex = str.slice(i, grp.end);
-                chip.title = chip.dataset.rawTex;
-                chip.textContent = cmd.startsWith('cite') ? `[${grp.content}]` : (cmd === 'label' ? `# ${grp.content}` : (cmd === 'url' ? grp.content : `§ ${grp.content}`));
-                chip.onclick = (ev) => {
-                  ev.stopPropagation();
-                  if (!canWrite()) return;
-                  openInlinePop(chip, {
-                    title: `\\${cmd}{...}`,
-                    value: grp.content,
-                    onApply: (v) => {
-                      const clean = v.trim();
-                      chip.dataset.rawTex = `\\${cmd}{${clean}}`;
-                      chip.title = chip.dataset.rawTex;
-                      chip.textContent = cmd.startsWith('cite') ? `[${clean}]` : (cmd === 'label' ? `# ${clean}` : (cmd === 'url' ? clean : `§ ${clean}`));
-                      if (onChipChanged) onChipChanged();
-                    },
-                  });
-                };
-                el.appendChild(chip);
-                i = grp.end;
-                continue;
+            if (/^(?:cite[a-z]*|ref|eqref|autoref|cref|Cref|pageref|label|url)$/.test(cmd)) {
+              let optStr = '';
+              let pCur = afterCmd;
+              if (str[pCur] === '[') {
+                const og = readBracketArg(str, pCur);
+                if (og) { optStr = `[${og.content}]`; pCur = og.end; }
+              }
+              if (str[pCur] === '{') {
+                const grp = readBraceArg(str, pCur);
+                if (grp) {
+                  const chip = document.createElement('span');
+                  chip.className = 'vis-chip' + (cmd === 'label' ? ' vis-chip-label' : (cmd === 'url' ? ' vis-chip-link' : ''));
+                  chip.contentEditable = 'false';
+                  chip.dataset.rawTex = str.slice(i, grp.end);
+                  chip.title = chip.dataset.rawTex;
+                  chip.textContent = cmd.startsWith('cite') ? `[${grp.content}]` : (cmd === 'label' ? `# ${grp.content}` : (cmd === 'url' ? grp.content : `§ ${grp.content}`));
+                  chip.onclick = (ev) => {
+                    ev.stopPropagation();
+                    if (!canWrite()) return;
+                    openInlinePop(chip, {
+                      title: `\\${cmd}${optStr}{...}`,
+                      value: grp.content,
+                      onApply: (v) => {
+                        const clean = v.trim();
+                        chip.dataset.rawTex = `\\${cmd}${optStr}{${clean}}`;
+                        chip.title = chip.dataset.rawTex;
+                        chip.textContent = cmd.startsWith('cite') ? `[${clean}]` : (cmd === 'label' ? `# ${clean}` : (cmd === 'url' ? clean : `§ ${clean}`));
+                        if (onChipChanged) onChipChanged();
+                      },
+                    });
+                  };
+                  el.appendChild(chip);
+                  i = grp.end; continue;
+                }
               }
             }
           }
@@ -9160,9 +9386,9 @@ jobs:
       }
 
       if (mathJobs.length && typeof window.lncRenderMathSvg === 'function') {
-        Promise.all(mathJobs.map(async ({ chip, tex }) => {
+        Promise.all(mathJobs.map(async ({ chip, tex, display }) => {
           try {
-            const svg = await window.lncRenderMathSvg(tex, false);
+            const svg = await window.lncRenderMathSvg(tex, Boolean(display));
             if (chip.isConnected && svg) chip.innerHTML = svg;
           } catch (_) {}
         }));
@@ -9177,6 +9403,12 @@ jobs:
         } else if (ch.nodeType === 1) {
           if (ch.dataset && typeof ch.dataset.rawTex === 'string') {
             out += ch.dataset.rawTex;
+          } else if (ch.dataset && ch.dataset.visCmd === 'textsc') {
+            const inner = domToInlineTex(ch);
+            out += inner ? `\\textsc{${inner}}` : '';
+          } else if (ch.dataset && ch.dataset.visColor) {
+            const inner = domToInlineTex(ch);
+            out += inner ? `\\textcolor{${ch.dataset.visColor}}{${inner}}` : '';
           } else if (ch.tagName === 'BR') {
             out += '\n';
           } else if (ch.tagName === 'STRONG' || ch.tagName === 'B') {
@@ -9191,6 +9423,12 @@ jobs:
           } else if (ch.tagName === 'CODE') {
             const inner = domToInlineTex(ch);
             out += inner ? `\\texttt{${inner}}` : '';
+          } else if (ch.tagName === 'SUP') {
+            const inner = domToInlineTex(ch);
+            out += inner ? `\\textsuperscript{${inner}}` : '';
+          } else if (ch.tagName === 'SUB') {
+            const inner = domToInlineTex(ch);
+            out += inner ? `\\textsubscript{${inner}}` : '';
           } else if (ch.tagName === 'DIV' || ch.tagName === 'P') {
             const inner = domToInlineTex(ch);
             out += (out && !out.endsWith('\n') ? '\n' : '') + inner;
@@ -9202,54 +9440,8 @@ jobs:
       return out;
     }
 
-    async function resolveProjectImageUrl(imgPath) {
-      if (!imgPath || !state.files || !state.activeRepo) return null;
-      const clean = imgPath.replace(/^\.\//, '').trim();
-      const base = clean.split('/').pop().toLowerCase();
-      const hit = state.files.find((f) => f.isImage && (
-        f.path.toLowerCase() === clean.toLowerCase()
-        || f.path.toLowerCase().startsWith(`${clean.toLowerCase()}.`)
-        || f.path.split('/').pop().toLowerCase() === base
-        || f.path.split('/').pop().toLowerCase().replace(/\.[^.]+$/, '') === base.replace(/\.[^.]+$/, '')
-      ));
-      if (!hit) return null;
-      const cached = state.fileCache.get(hit.path);
-      if (cached && cached.dataUrl) return cached.dataUrl;
-      try {
-        const blob = await ghWithRetry(`${repoApi(state.activeRepo)}/git/blobs/${hit.sha}`);
-        const rawB64 = String(blob.json.content || '').replace(/\s+/g, '');
-        const ext = hit.path.split('.').pop().toLowerCase().replace('jpg', 'jpeg');
-        const mime = ext === 'svg' ? 'image/svg+xml' : `image/${ext}`;
-        const dataUrl = `data:${mime};base64,${rawB64}`;
-        state.fileCache.set(hit.path, { sha: hit.sha, dataUrl });
-        return dataUrl;
-      } catch (_) { return null; }
-    }
-
-    function renderVisualEditor() {
-      if (viewMode !== 'visual') return;
-      const editable = canWrite();
-      curBlocks = parseLatexToVisualBlocks(ed.value || '');
-      visDoc.innerHTML = '';
-
-      if (!curBlocks.length) {
-        const empty = document.createElement('div');
-        empty.className = 'vis-block';
-        const p = document.createElement('div');
-        p.className = 'vis-para';
-        p.contentEditable = editable ? 'true' : 'false';
-        p.oninput = () => {
-          visualDirtyLock = true;
-          ed.value = domToInlineTex(p);
-          ed.dispatchEvent(new Event('input', { bubbles: true }));
-          visualDirtyLock = false;
-        };
-        empty.appendChild(p);
-        visDoc.appendChild(empty);
-        return;
-      }
-
-      curBlocks.forEach((blk, idx) => {
+    function renderVisualBlockList(blocks, containerEl, editable) {
+      for (const blk of blocks) {
         if (blk.kind === 'preamble') {
           const box = document.createElement('div');
           box.className = 'vis-preamble-box';
@@ -9266,15 +9458,235 @@ jobs:
           ta.value = blk.raw;
           ta.oninput = () => commitVisualBlock(blk, ta.value);
           btn.onclick = () => box.classList.toggle('expanded');
-          box.appendChild(btn);
-          box.appendChild(ta);
-          visDoc.appendChild(box);
-          return;
+          box.append(btn, ta);
+          containerEl.appendChild(box);
+          continue;
+        }
+
+        if (blk.kind === 'pagebreak') {
+          const div = document.createElement('div');
+          div.className = 'vis-pagebreak';
+          div.textContent = T('Saut de page', 'Page break');
+          containerEl.appendChild(div);
+          continue;
         }
 
         const wrap = document.createElement('div');
         wrap.className = 'vis-block';
-        wrap.addEventListener('focusin', () => { activeBlockIdx = idx; });
+        wrap.dataset.startLine = String(blk.startLine);
+        wrap.addEventListener('focusin', () => { activeBlockRef = blk; });
+
+        if (blk.kind === 'maketitle') {
+          const card = document.createElement('div');
+          card.className = 'vis-title-card';
+          const mainT = document.createElement('div');
+          mainT.className = 'vis-title-main';
+          populateInlineRichDom(mainT, docMeta.title || T('Titre du document', 'Document Title'), null);
+          card.appendChild(mainT);
+          if (docMeta.author) {
+            const au = document.createElement('div');
+            au.className = 'vis-title-author';
+            populateInlineRichDom(au, docMeta.author, null);
+            card.appendChild(au);
+          }
+          if (docMeta.date) {
+            const dt = document.createElement('div');
+            dt.className = 'vis-title-date';
+            dt.textContent = docMeta.date === '\\today' ? new Date().toLocaleDateString(isEn() ? 'en-US' : 'fr-FR', { dateStyle: 'long' }) : docMeta.date;
+            card.appendChild(dt);
+          }
+          wrap.appendChild(card);
+          containerEl.appendChild(wrap);
+          continue;
+        }
+
+        if (blk.kind === 'toc') {
+          const card = document.createElement('div');
+          card.className = 'vis-toc-card';
+          const title = document.createElement('div');
+          title.className = 'vis-toc-title';
+          title.textContent = blk.cmd === 'listoffigures' ? T('Table des figures', 'List of Figures')
+            : (blk.cmd === 'listoftables' ? T('Liste des tableaux', 'List of Tables') : T('Table des matières', 'Table of Contents'));
+          card.appendChild(title);
+          const heads = allFlatBlocks.filter((x) => x.kind === 'heading' && /^(?:part|chapter|section|subsection|subsubsection)$/.test(x.cmd));
+          if (!heads.length) {
+            const none = document.createElement('div');
+            none.style.cssText = 'color:var(--vis-muted);font-size:12px;';
+            none.textContent = T('Les sections du document apparaîtront ici.', 'Document sections will appear here.');
+            card.appendChild(none);
+          } else {
+            for (const hd of heads) {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'vis-toc-item';
+              const indent = hd.cmd === 'subsection' ? 14 : (hd.cmd === 'subsubsection' ? 28 : 0);
+              b.style.paddingLeft = `${6 + indent}px`;
+              b.textContent = hd.text.replace(/\\[a-zA-Z]+\{([^}]*)\}/g, '$1');
+              b.onclick = () => {
+                const targetEl = visDoc.querySelector(`[data-start-line="${hd.startLine}"]`);
+                if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              };
+              card.appendChild(b);
+            }
+          }
+          wrap.appendChild(card);
+          containerEl.appendChild(wrap);
+          continue;
+        }
+
+        if (blk.kind === 'include_file') {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'vis-chip notranslate';
+          chip.setAttribute('translate', 'no');
+          chip.textContent = `📄 \\${blk.cmd}{${blk.target}}`;
+          chip.title = T('Cliquer pour ouvrir ce fichier', 'Click to open this file');
+          chip.onclick = () => {
+            const want = blk.target.endsWith('.tex') ? blk.target : `${blk.target}.tex`;
+            const hit = (state.files || []).find((f) => f.path.toLowerCase() === want.toLowerCase() || f.path.toLowerCase().endsWith(`/${want.toLowerCase()}`));
+            if (hit) openFile(hit.path);
+            else toast(`${T('Fichier introuvable :', 'File not found:')} ${want}`, 3000);
+          };
+          wrap.appendChild(chip);
+          containerEl.appendChild(wrap);
+          continue;
+        }
+
+        if (blk.kind === 'standalone_img') {
+          const card = document.createElement('div');
+          card.className = 'vis-fig-card';
+          const grid = document.createElement('div');
+          grid.className = 'vis-fig-grid';
+          grid.appendChild(createMediaPlaceholder(blk.path, blk.raw, (anchor) => {
+            openInlinePop(anchor, {
+              title: T('Image LaTeX', 'LaTeX Image'),
+              value: blk.raw.trim(),
+              onApply: (v) => { commitVisualBlock(blk, v); renderVisualEditor(); },
+            });
+          }));
+          card.appendChild(grid);
+          wrap.appendChild(card);
+          containerEl.appendChild(wrap);
+          continue;
+        }
+
+        if (blk.kind === 'container') {
+          if (blk.env === 'frame') {
+            const card = document.createElement('div');
+            card.className = 'vis-frame-card';
+            const head = document.createElement('div');
+            head.className = 'vis-frame-head';
+            const pill = document.createElement('span');
+            pill.className = 'vis-tag-pill notranslate';
+            pill.setAttribute('translate', 'no');
+            pill.style.marginBottom = '0';
+            pill.textContent = 'Slide';
+            const ft = document.createElement('div');
+            ft.className = 'vis-frame-title';
+            // If title is inside a child \frametitle, keep head compact
+            const ftChild = blk.children.find((c) => c.kind === 'heading' && c.cmd === 'frametitle');
+            if (blk.title) populateInlineRichDom(ft, blk.title, null);
+            else if (ftChild) populateInlineRichDom(ft, ftChild.text, null);
+            else ft.textContent = T('Diapositive', 'Slide');
+            head.append(pill, ft);
+            const body = document.createElement('div');
+            body.className = 'vis-frame-body';
+            const kids = ftChild && !blk.title ? blk.children.filter((c) => c !== ftChild) : blk.children;
+            renderVisualBlockList(kids, body, editable);
+            card.append(head, body);
+            wrap.appendChild(card);
+            containerEl.appendChild(wrap);
+            continue;
+          }
+          if (blk.env === 'columns' || blk.env === 'multicols') {
+            const row = document.createElement('div');
+            row.className = 'vis-columns-row';
+            const hasColChildren = blk.children.some((c) => c.kind === 'container' && (c.env === 'column' || c.env === 'minipage'));
+            const hasColCmd = !hasColChildren && blk.children.some((c) => c.kind === 'raw' && /^\\column\b/.test(c.raw.trim()));
+            if (hasColChildren) {
+              for (const ch of blk.children) {
+                const colBox = document.createElement('div');
+                colBox.className = 'vis-col-item';
+                renderVisualBlockList(ch.kind === 'container' && (ch.env === 'column' || ch.env === 'minipage') ? ch.children : [ch], colBox, editable);
+                row.appendChild(colBox);
+              }
+            } else if (hasColCmd) {
+              let bucket = [];
+              const flushBucket = () => {
+                if (!bucket.length) return;
+                const colBox = document.createElement('div');
+                colBox.className = 'vis-col-item';
+                renderVisualBlockList(bucket, colBox, editable);
+                row.appendChild(colBox);
+                bucket = [];
+              };
+              for (const ch of blk.children) {
+                if (ch.kind === 'raw' && /^\\column\b/.test(ch.raw.trim())) { flushBucket(); continue; }
+                bucket.push(ch);
+              }
+              flushBucket();
+            } else {
+              const colBox = document.createElement('div');
+              colBox.className = 'vis-col-item';
+              renderVisualBlockList(blk.children, colBox, editable);
+              row.appendChild(colBox);
+            }
+            wrap.appendChild(row);
+            containerEl.appendChild(wrap);
+            continue;
+          }
+          if (blk.env === 'center' || blk.env === 'flushleft' || blk.env === 'flushright' || blk.env === 'minipage' || blk.env === 'column' || blk.env === 'subfigure' || blk.env === 'titlepage' || blk.env === 'adjustbox') {
+            const innerWrap = document.createElement('div');
+            innerWrap.className = blk.env === 'center' ? 'vis-env-center' : '';
+            const body = document.createElement('div');
+            body.className = 'vis-env-body';
+            if (blk.env === 'flushright') body.style.textAlign = 'right';
+            renderVisualBlockList(blk.children, body, editable);
+            innerWrap.appendChild(body);
+            wrap.appendChild(innerWrap);
+            containerEl.appendChild(wrap);
+            continue;
+          }
+          // Callout / Theorem / Proof / Abstract / Block / Quote card
+          const card = document.createElement('div');
+          card.className = 'vis-env-card';
+          card.style.setProperty('--env-accent', ENV_ACCENTS[blk.env] || 'var(--accent)');
+          const head = document.createElement('div');
+          head.className = 'vis-env-head';
+          const niceName = blk.env.charAt(0).toUpperCase() + blk.env.slice(1);
+          head.textContent = blk.title ? `${niceName} — ${blk.title}` : niceName;
+          const body = document.createElement('div');
+          body.className = 'vis-env-body';
+          renderVisualBlockList(blk.children, body, editable);
+          card.append(head, body);
+          wrap.appendChild(card);
+          containerEl.appendChild(wrap);
+          continue;
+        }
+
+        if (blk.kind === 'code_block') {
+          const card = document.createElement('div');
+          card.className = 'vis-code-card';
+          const head = document.createElement('div');
+          head.className = 'vis-code-head notranslate';
+          head.setAttribute('translate', 'no');
+          head.textContent = blk.env;
+          const pre = document.createElement('pre');
+          pre.className = 'vis-code-pre notranslate';
+          pre.setAttribute('translate', 'no');
+          pre.contentEditable = editable ? 'true' : 'false';
+          const escE = blk.env.replace('*', '\\*');
+          const openM = blk.raw.match(new RegExp(`^\\s*\\\\begin\\{${escE}\\}(?:\\[[^\\]]*\\])?(?:\\{[^}]*\\})?\\n?`));
+          const closeRe = new RegExp(`\\n?\\s*\\\\end\\{${escE}\\}\\s*$`);
+          const openPrefix = openM ? openM[0] : `\\begin{${blk.env}}\n`;
+          const innerCode = blk.raw.slice(openPrefix.length).replace(closeRe, '');
+          pre.textContent = innerCode;
+          pre.oninput = () => commitVisualBlock(blk, `${openPrefix}${pre.textContent || ''}\n\\end{${blk.env}}`);
+          card.append(head, pre);
+          wrap.appendChild(card);
+          containerEl.appendChild(wrap);
+          continue;
+        }
 
         if (blk.kind === 'heading') {
           const pill = document.createElement('span');
@@ -9291,10 +9703,9 @@ jobs:
           populateInlineRichDom(h, blk.text, syncHeading);
           h.oninput = syncHeading;
           h.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); h.blur(); } };
-          wrap.appendChild(pill);
-          wrap.appendChild(h);
-          visDoc.appendChild(wrap);
-          return;
+          wrap.append(pill, h);
+          containerEl.appendChild(wrap);
+          continue;
         }
 
         if (blk.kind === 'math_block') {
@@ -9302,7 +9713,7 @@ jobs:
           card.className = 'vis-math-block';
           const topRow = document.createElement('div');
           topRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;';
-          topRow.innerHTML = `<span class="vis-tag-pill notranslate" translate="no">${esc(blk.env)}</span><span style="font-family:var(--font-ui);font-size:11px;color:var(--text-3);">${T('Cliquer pour modifier', 'Click to edit')}</span>`;
+          topRow.innerHTML = `<span class="vis-tag-pill notranslate" translate="no">${esc(blk.env)}</span><span style="font-family:var(--font-ui);font-size:11px;color:var(--vis-muted);">${T('Cliquer pour modifier', 'Click to edit')}</span>`;
           const prev = document.createElement('div');
           prev.className = 'vis-math-render notranslate';
           prev.setAttribute('translate', 'no');
@@ -9321,9 +9732,6 @@ jobs:
             let body = source.trim();
             if (body.startsWith('\\[')) body = body.replace(/^\\\[/, '').replace(/\\\]$/, '').trim();
             else if (body.startsWith('$$')) body = body.replace(/^\$\$/, '').replace(/\$\$$/, '').trim();
-            else if (/^\\begin\{(equation|displaymath)\*?\}/.test(body)) {
-              body = body.replace(/^\\begin\{[^}]+\}/, '').replace(/\\end\{[^}]+\}$/, '').trim();
-            }
             try {
               const svg = await window.lncRenderMathSvg(body, true);
               if (prev.isConnected && svg) prev.innerHTML = svg;
@@ -9340,19 +9748,17 @@ jobs:
             card.classList.toggle('editing');
             if (card.classList.contains('editing') && editable) ta.focus();
           };
-          card.appendChild(topRow);
-          card.appendChild(prev);
-          card.appendChild(editBox);
+          card.append(topRow, prev, editBox);
           wrap.appendChild(card);
-          visDoc.appendChild(wrap);
+          containerEl.appendChild(wrap);
           renderEq(blk.raw);
-          return;
+          continue;
         }
 
         if (blk.kind === 'list') {
           const listEl = document.createElement(blk.env === 'enumerate' ? 'ol' : 'ul');
           listEl.className = 'vis-list';
-          const inner = blk.raw.replace(/^[\s\S]*?\\begin\{(?:itemize|enumerate)\}/, '').replace(/\\end\{(?:itemize|enumerate)\}[\s\S]*$/, '');
+          const inner = blk.raw.replace(/^[\s\S]*?\\begin\{(?:itemize|enumerate|description)\}(?:\[[^\]]*\])?/, '').replace(/\\end\{(?:itemize|enumerate|description)\}[\s\S]*$/, '');
           const itemParts = inner.split(/\\item\b/).slice(1).map((s) => s.trim());
           const itemsData = itemParts.length ? itemParts : [''];
           const syncList = () => {
@@ -9378,46 +9784,57 @@ jobs:
             addBtn.onclick = () => { const li = addLi(''); syncList(); li.focus(); };
             wrap.appendChild(addBtn);
           }
-          visDoc.appendChild(wrap);
-          return;
+          containerEl.appendChild(wrap);
+          continue;
         }
 
         if (blk.kind === 'figure') {
           const card = document.createElement('div');
           card.className = 'vis-fig-card';
-          const incM = blk.raw.match(/\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/);
-          const capM = blk.raw.match(/\\caption\{([^}]*)\}/);
+          const incRe = /\\(?:includegraphics|sceau)(?:\[[^\]]*\])?\{([^}]+)\}/g;
+          const incMatches = [];
+          let im;
+          while ((im = incRe.exec(blk.raw)) !== null) incMatches.push({ full: im[0], path: im[1].trim() });
+          // Extract outer caption (last \caption in figure if subfigures also have captions)
+          const capMatches = [...blk.raw.matchAll(/\\caption(?:\[[^\]]*\])?\{/g)];
+          const lastCapM = capMatches.length ? capMatches[capMatches.length - 1] : null;
+          const capGrp = lastCapM ? readBraceArg(blk.raw, lastCapM.index + lastCapM[0].length - 1) : null;
           const lblM = blk.raw.match(/\\label\{([^}]*)\}/);
-          const imgWrap = document.createElement('div');
-          imgWrap.style.cssText = 'display:flex;justify-content:center;width:100%;';
-          if (incM) {
+
+          const grid = document.createElement('div');
+          grid.className = 'vis-fig-grid';
+          if (incMatches.length) {
+            for (const item of incMatches) {
+              grid.appendChild(createMediaPlaceholder(item.path, item.full, (anchor) => {
+                openInlinePop(anchor, {
+                  title: '\\includegraphics',
+                  value: item.full,
+                  onApply: (v) => {
+                    commitVisualBlock(blk, blk.raw.replace(item.full, v));
+                    renderVisualEditor();
+                  },
+                });
+              }));
+            }
+          } else {
             const ph = document.createElement('div');
-            ph.className = 'vis-fig-missing notranslate';
-            ph.setAttribute('translate', 'no');
-            ph.textContent = incM[1];
-            imgWrap.appendChild(ph);
-            resolveProjectImageUrl(incM[1]).then((url) => {
-              if (url && imgWrap.isConnected) {
-                imgWrap.innerHTML = '';
-                const img = document.createElement('img');
-                img.src = url;
-                img.alt = incM[1];
-                imgWrap.appendChild(img);
-              }
-            });
+            ph.className = 'vis-fig-missing';
+            ph.textContent = T('Figure (aucune image \\includegraphics)', 'Figure (no \\includegraphics)');
+            grid.appendChild(ph);
           }
-          card.appendChild(imgWrap);
+          card.appendChild(grid);
+
           const capEl = document.createElement('div');
           capEl.className = 'vis-fig-caption';
           capEl.contentEditable = editable ? 'true' : 'false';
           const syncCap = () => {
             const nextCap = domToInlineTex(capEl).replace(/\n+/g, ' ');
-            const updated = capM
-              ? blk.raw.replace(/\\caption\{[^}]*\}/, `\\caption{${nextCap}}`)
-              : blk.raw.replace(/\\end\{figure\*?\}/, `  \\caption{${nextCap}}\n\\end{${blk.env}}`);
+            const updated = lastCapM && capGrp
+              ? blk.raw.slice(0, lastCapM.index + lastCapM[0].length) + nextCap + blk.raw.slice(capGrp.end - 1)
+              : blk.raw.replace(new RegExp(`\\\\end\\{${blk.env.replace('*', '\\*')}\\}`), `  \\caption{${nextCap}}\n\\end{${blk.env}}`);
             commitVisualBlock(blk, updated);
           };
-          populateInlineRichDom(capEl, capM ? capM[1] : T('Légende de la figure', 'Figure caption'), syncCap);
+          populateInlineRichDom(capEl, capGrp ? capGrp.content : T('Légende de la figure', 'Figure caption'), syncCap);
           capEl.oninput = syncCap;
           card.appendChild(capEl);
           if (lblM) {
@@ -9428,17 +9845,17 @@ jobs:
             card.appendChild(chip);
           }
           wrap.appendChild(card);
-          visDoc.appendChild(wrap);
-          return;
+          containerEl.appendChild(wrap);
+          continue;
         }
 
         if (blk.kind === 'table') {
-          const tabM = blk.raw.match(/(\\begin\{tabular\*?\}[\s\S]*?\{[^}]*\})([\s\S]*?)(\\end\{tabular\*?\})/);
+          const tabM = blk.raw.match(/(\\begin\{(?:tabular\*?|tabularx|longtable)\}[\s\S]*?\{[^}]*\})([\s\S]*?)(\\end\{(?:tabular\*?|tabularx|longtable)\})/);
           if (tabM) {
             const box = document.createElement('div');
             box.className = 'vis-table-wrap';
             const bodyLines = tabM[2].split('\n').map((l) => l.trim()).filter(Boolean);
-            const dataRows = bodyLines.filter((l) => !/^\\(?:hline|toprule|midrule|bottomrule|cline\b|cmidrule\b)/.test(l));
+            const dataRows = bodyLines.filter((l) => !/^\\(?:hline|toprule|midrule|bottomrule|cline\b|cmidrule\b|endhead|endfirsthead|endfoot|endlastfoot)/.test(l));
             const tbl = document.createElement('table');
             tbl.className = 'vis-table';
             const parsedRows = dataRows.map((l) => l.replace(/\\\\.*$/, '').split('&').map((c) => c.trim()));
@@ -9450,9 +9867,9 @@ jobs:
               tabM[0] = nextBlock;
               commitVisualBlock(blk, nextRaw);
             };
-            for (const rCells of parsedRows) {
+            const addRow = (cells) => {
               const tr = document.createElement('tr');
-              for (const cell of rCells) {
+              for (const cell of cells) {
                 const td = document.createElement('td');
                 td.contentEditable = editable ? 'true' : 'false';
                 populateInlineRichDom(td, cell, syncTable);
@@ -9460,25 +9877,54 @@ jobs:
                 tr.appendChild(td);
               }
               tbl.appendChild(tr);
-            }
+            };
+            for (const rCells of parsedRows) addRow(rCells);
             box.appendChild(tbl);
-            const capM = blk.raw.match(/\\caption\{([^}]*)\}/);
-            if (capM) {
+            if (editable) {
+              const acts = document.createElement('div');
+              acts.className = 'vis-table-acts';
+              const btnR = document.createElement('button');
+              btnR.type = 'button'; btnR.className = 'vis-add-item-btn';
+              btnR.textContent = `+ ${T('Ligne', 'Row')}`;
+              btnR.onclick = () => {
+                const cols = (tbl.rows[0] ? tbl.rows[0].cells.length : 3);
+                addRow(Array(cols).fill(''));
+                syncTable();
+              };
+              const btnC = document.createElement('button');
+              btnC.type = 'button'; btnC.className = 'vis-add-item-btn';
+              btnC.textContent = `+ ${T('Colonne', 'Column')}`;
+              btnC.onclick = () => {
+                Array.from(tbl.rows).forEach((tr) => {
+                  const td = document.createElement('td');
+                  td.contentEditable = 'true';
+                  td.oninput = syncTable;
+                  tr.appendChild(td);
+                });
+                syncTable();
+              };
+              acts.append(btnR, btnC);
+              box.appendChild(acts);
+            }
+            const capM = blk.raw.match(/\\caption(?:\[[^\]]*\])?\{/);
+            const capGrp = capM ? readBraceArg(blk.raw, capM.index + capM[0].length - 1) : null;
+            if (capM && capGrp) {
               const capEl = document.createElement('div');
               capEl.className = 'vis-fig-caption';
               capEl.style.marginTop = '6px';
               capEl.contentEditable = editable ? 'true' : 'false';
               const syncCap = () => {
                 const nextCap = domToInlineTex(capEl).replace(/\n+/g, ' ');
-                commitVisualBlock(blk, blk.raw.replace(/\\caption\{[^}]*\}/, `\\caption{${nextCap}}`));
+                const updated = blk.raw.slice(0, capM.index + capM[0].length) + nextCap + blk.raw.slice(capGrp.end - 1);
+                commitVisualBlock(blk, updated);
               };
-              populateInlineRichDom(capEl, capM[1], syncCap);
+              populateInlineRichDom(capEl, capGrp.content, syncCap);
               capEl.oninput = syncCap;
               box.appendChild(capEl);
             }
             wrap.appendChild(box);
-            visDoc.appendChild(wrap);
-            return;
+            containerEl.appendChild(wrap);
+            continue;
           }
         }
 
@@ -9489,8 +9935,8 @@ jobs:
           c.textContent = blk.raw;
           c.oninput = () => commitVisualBlock(blk, c.textContent || '');
           wrap.appendChild(c);
-          visDoc.appendChild(wrap);
-          return;
+          containerEl.appendChild(wrap);
+          continue;
         }
 
         if (blk.kind === 'raw') {
@@ -9501,8 +9947,8 @@ jobs:
           box.textContent = blk.raw;
           box.oninput = () => commitVisualBlock(blk, box.textContent || '');
           wrap.appendChild(box);
-          visDoc.appendChild(wrap);
-          return;
+          containerEl.appendChild(wrap);
+          continue;
         }
 
         const p = document.createElement('div');
@@ -9512,8 +9958,33 @@ jobs:
         populateInlineRichDom(p, blk.raw, syncPara);
         p.oninput = syncPara;
         wrap.appendChild(p);
-        visDoc.appendChild(wrap);
-      });
+        containerEl.appendChild(wrap);
+      }
+    }
+
+    function renderVisualEditor() {
+      if (viewMode !== 'visual') return;
+      const editable = canWrite();
+      curBlocks = parseLatexToVisualBlocks(ed.value || '');
+      visDoc.innerHTML = '';
+
+      if (!curBlocks.length) {
+        const empty = document.createElement('div');
+        empty.className = 'vis-block';
+        const p = document.createElement('div');
+        p.className = 'vis-para';
+        p.contentEditable = editable ? 'true' : 'false';
+        p.oninput = () => {
+          visualDirtyLock = true;
+          ed.value = domToInlineTex(p);
+          ed.dispatchEvent(new Event('input', { bubbles: true }));
+          visualDirtyLock = false;
+        };
+        empty.appendChild(p);
+        visDoc.appendChild(empty);
+        return;
+      }
+      renderVisualBlockList(curBlocks, visDoc, editable);
     }
 
     function setEditorViewMode(nextMode) {
@@ -9543,6 +10014,7 @@ jobs:
 
     btnCode.onclick = () => setEditorViewMode('code');
     btnVis.onclick = () => setEditorViewMode('visual');
+    window.lncSetCodeViewMode = () => { if (viewMode === 'visual') setEditorViewMode('code'); };
 
     window.lncHandleVisualFormat = (action, val) => {
       if (viewMode !== 'visual' || !canWrite()) return false;
@@ -9559,8 +10031,8 @@ jobs:
       if (!snippet) return true;
       const lines = ed.value.replace(/\r\n/g, '\n').split('\n');
       let insertAt = lines.length;
-      if (activeBlockIdx >= 0 && curBlocks[activeBlockIdx]) {
-        insertAt = curBlocks[activeBlockIdx].endLine + 1;
+      if (activeBlockRef && typeof activeBlockRef.endLine === 'number') {
+        insertAt = activeBlockRef.endLine + 1;
       } else {
         const endIdx = lines.findIndex((l) => /\\end\{document\}/.test(l));
         if (endIdx >= 0) insertAt = endIdx;
@@ -9735,12 +10207,37 @@ jobs:
 
   if ($('code-gutter')) {
     $('code-gutter').addEventListener('click', (ev) => {
+      const revDot = ev.target && ev.target.closest ? ev.target.closest('.rev-gut-dot') : null;
+      if (revDot) {
+        ev.stopPropagation();
+        const ln = parseInt(revDot.dataset.revLine || '0', 10);
+        if (ln > 0 && typeof window.lncFocusReviewLine === 'function') window.lncFocusReviewLine(ln);
+        return;
+      }
+      const revAdd = ev.target && ev.target.closest ? ev.target.closest('.rev-gut-add') : null;
+      if (revAdd) {
+        ev.stopPropagation();
+        const ln = parseInt(revAdd.dataset.revAddLine || '0', 10);
+        if (ln > 0 && typeof window.lncComposeReviewLine === 'function') window.lncComposeReviewLine(ln, true);
+        return;
+      }
       const fBtn = ev.target && ev.target.closest ? ev.target.closest('.fold-btn') : null;
       if (fBtn) {
         ev.stopPropagation();
         const ln = parseInt(fBtn.dataset.foldLine || '0', 10);
         if (ln > 0) toggleFoldAtLine(ln);
         return;
+      }
+      const studio = $('studio-shell');
+      if (studio && studio.classList.contains('in-review')) {
+        const gl = ev.target && ev.target.closest ? ev.target.closest('.gl') : null;
+        if (gl) {
+          const ln = parseInt(gl.dataset.line || '0', 10);
+          if (ln > 0 && typeof window.lncComposeReviewLine === 'function') {
+            window.lncComposeReviewLine(ln, true);
+            return;
+          }
+        }
       }
       const row = ev.target && ev.target.closest ? ev.target.closest('.gl.has-err') : null;
       if (!row) return;
@@ -11029,8 +11526,8 @@ jobs:
 
   // --- UI language (FR / EN native, any language through Google Translate) ---
   const I18N = {
-    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Suggestion', modeReviewingDesc: 'Les modifications deviennent des suggestions', reviewPanel: 'Révision', trackChanges: 'Suivi des modifications', trackForYou: 'Pour moi', trackForAll: 'Pour tous', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashInvites: 'Invitations', dashTrash: 'Corbeille', dashModeration: 'Modération', visualMode: 'Visuel', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section', gtTitle: 'Google Traduction (toutes langues)', gtHint: 'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.' },
-    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', modeEditing: 'Editing', modeEditingDesc: 'Edit content directly', modeReviewing: 'Reviewing', modeReviewingDesc: 'Edits become suggestions', reviewPanel: 'Review', trackChanges: 'Track Changes', trackForYou: 'For you', trackForAll: 'For everyone', dashAll: 'All projects', dashMine: 'Your projects', dashShared: 'Shared with you', dashInvites: 'Invitations', dashTrash: 'Trash', dashModeration: 'Moderation', visualMode: 'Visual', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections', gtTitle: 'Google Translate (all languages)', gtHint: 'Translates the interface only — your LaTeX code, formulas and file names stay untouched.' },
+    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Révision', modeReviewingDesc: 'Commenter chaque ligne et proposer un remplacement', reviewPanel: 'Révision', trackChanges: 'Suivi des modifications', trackForYou: 'Pour moi', trackForAll: 'Pour tous', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashInvites: 'Invitations', dashTrash: 'Corbeille', dashModeration: 'Modération', visualMode: 'Visuel', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section', gtTitle: 'Google Traduction (toutes langues)', gtHint: 'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.' },
+    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', modeEditing: 'Editing', modeEditingDesc: 'Edit content directly', modeReviewing: 'Reviewing', modeReviewingDesc: 'Comment on any line and suggest a replacement', reviewPanel: 'Review', trackChanges: 'Track Changes', trackForYou: 'For you', trackForAll: 'For everyone', dashAll: 'All projects', dashMine: 'Your projects', dashShared: 'Shared with you', dashInvites: 'Invitations', dashTrash: 'Trash', dashModeration: 'Moderation', visualMode: 'Visual', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections', gtTitle: 'Google Translate (all languages)', gtHint: 'Translates the interface only — your LaTeX code, formulas and file names stay untouched.' },
   };
   let uiLang = 'fr';
   try { uiLang = localStorage.getItem('latexnc_ui_lang') || 'fr'; } catch (_) {}
@@ -11372,8 +11869,16 @@ jobs:
     [/^✓ Word converti en LaTeX \((\d+) fichier\(s\)\)$/, '✓ Word converted to LaTeX ($1 file(s))'],
     [/^✓ « (.+)\.docx » téléchargé$/, '✓ "$1.docx" downloaded'],
     [/^Ligne (\d+) : (.+)$/, 'Line $1: $2'],
+    [/^Ligne (\d+)$/, 'Line $1'],
+    [/^En attente \((\d+)\)$/, 'Pending ($1)'],
+    [/^Traités \((\d+)\)$/, 'Resolved ($1)'],
     [/^Actifs \((\d+)\)$/, 'Active ($1)'],
     [/^Résolus \((\d+)\)$/, 'Resolved ($1)'],
+    [/^Retour aux fichiers$/, 'Back to files'],
+    [/^Quitter le mode Révision$/, 'Exit Review mode'],
+    [/^Aller à cette ligne$/, 'Jump to this line'],
+    [/^Réinitialiser avec la ligne actuelle$/, 'Reset to current line'],
+    [/^Cliquez une ligne du code$/, 'Click any code line'],
     [/^✓ (\d+) fichier\(s\) prêts \((\d+) \.tex\)$/, '✓ $1 file(s) ready ($2 .tex)'],
     [/^🗑 Supprimer la sélection \((\d+)\)$/, '🗑 Delete selection ($1)'],
     [/^❌ (\d+) erreur\(s\) LaTeX$/, '❌ $1 LaTeX error(s)'],
