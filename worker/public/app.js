@@ -9509,19 +9509,25 @@ jobs:
       return meta;
     }
 
-    const CONTAINER_ENVS = new Set([
-      'frame', 'block', 'alertblock', 'exampleblock', 'tcolorbox', 'framed', 'mdframed',
-      'eqbox', 'mathbox', 'keybox', 'infobox', 'warnbox', 'tipbox', 'summarybox', 'defbox', 'thmbox', 'rembox', 'oralbox', 'important', 'attention',
-      'theorem', 'lemma', 'proposition', 'corollary', 'definition', 'remark', 'note',
-      'example', 'exercise', 'proof', 'claim', 'conjecture', 'axiom', 'assumption',
-      'abstract', 'center', 'flushleft', 'flushright', 'quote', 'quotation',
-      'minipage', 'columns', 'column', 'multicols', 'subfigure', 'wrapfigure', 'titlepage', 'adjustbox',
+    // Environments that must stay raw (TikZ diagrams, algorithms, raw verbatim-like blocks)
+    const RAW_ONLY_ENVS = new Set([
+      'tikzpicture', 'pgfpicture', 'pspicture', 'circuitikz', 'forest', 'chemfig',
+      'algorithm', 'algorithmic', 'filecontents', 'filecontents*', 'comment',
+      'lrbox', 'picture', 'axis', 'semilogyaxis', 'semilogxaxis', 'loglogaxis', 'thebibliography',
+    ]);
+    // Alignment / layout wrappers rendered without a titled callout header
+    const ALIGN_ENVS = new Set([
+      'center', 'flushleft', 'flushright', 'minipage', 'column', 'subfigure', 'titlepage', 'adjustbox',
     ]);
     const CODE_ENVS = new Set(['verbatim', 'verbatim*', 'lstlisting', 'minted', 'Verbatim', 'alltt']);
     const ENV_ACCENTS = {
-      alertblock: '#EF4444', exampleblock: '#10B981', block: '#3B82F6', tcolorbox: '#3B82F6',
-      theorem: '#3B82F6', lemma: '#6366F1', proposition: '#3B82F6', corollary: '#8B5CF6',
-      definition: '#0EA5E9', remark: '#F59E0B', note: '#F59E0B', example: '#10B981',
+      alertblock: '#EF4444', warnbox: '#EF4444', attention: '#EF4444', important: '#EF4444',
+      exampleblock: '#10B981', example: '#10B981', tipbox: '#10B981', astuce: '#10B981',
+      block: '#3B82F6', tcolorbox: '#3B82F6', eqbox: '#3B82F6', eqsteps: '#3B82F6', mathbox: '#3B82F6',
+      theorem: '#3B82F6', thmbox: '#3B82F6', lemma: '#6366F1', proposition: '#3B82F6', corollary: '#8B5CF6',
+      definition: '#0EA5E9', defbox: '#0EA5E9', infobox: '#0EA5E9',
+      remark: '#F59E0B', remarque: '#F59E0B', rembox: '#F59E0B', note: '#F59E0B',
+      questionoral: '#8B5CF6', oralbox: '#8B5CF6',
       proof: '#64748B', abstract: '#098842', quote: '#64748B', quotation: '#64748B',
     };
 
@@ -9675,27 +9681,41 @@ jobs:
             blocks.push(b); allFlatBlocks.push(b);
             i = end + 1; continue;
           }
-          if (CONTAINER_ENVS.has(env) && depth < 5 && end > start) {
-            // Parse header title (e.g. \begin{frame}[fragile]{Title} or \begin{block}{Title} or \begin{theorem}[Pythagore])
+          if (!RAW_ONLY_ENVS.has(env) && depth < 6) {
+            // Parse optional [opt] and {title} directly from raw (supports multi-line titles)
             let headerTitle = '';
-            const afterBegin = tr.slice(om[0].length).trim();
-            let pos = 0;
-            if (afterBegin[pos] === '[') {
-              const opt = readBracketArg(afterBegin, pos);
+            const beginPos = raw.indexOf(om[0]);
+            let pos = beginPos >= 0 ? beginPos + om[0].length : om[0].length;
+            const skipSpaces = () => { while (pos < raw.length && (raw[pos] === ' ' || raw[pos] === '\t')) pos++; };
+            skipSpaces();
+            if (raw[pos] === '[') {
+              const opt = readBracketArg(raw, pos);
               if (opt) {
-                if (!/^(?:fragile|plain|t|b|c|shrink|allowframebreaks|htbp|[0-9.]+\s*\\)/.test(opt.content.trim())) {
+                if (!ALIGN_ENVS.has(env) && !/^(?:fragile|plain|t|b|c|shrink|allowframebreaks|htbp|[0-9.]+\s*\\)/.test(opt.content.trim())) {
                   headerTitle = opt.content.trim();
                 }
                 pos = opt.end;
               }
             }
-            while (pos < afterBegin.length && /\s/.test(afterBegin[pos])) pos++;
-            if (afterBegin[pos] === '{') {
-              const arg = readBraceArg(afterBegin, pos);
-              if (arg && !/^[0-9.]+\s*\\(?:textwidth|linewidth|columnwidth|cm|mm|pt)/.test(arg.content.trim())) {
-                headerTitle = arg.content.trim();
+            skipSpaces();
+            if (!ALIGN_ENVS.has(env) && raw[pos] === '{') {
+              const arg = readBraceArg(raw, pos);
+              if (arg) {
+                if (!/^[0-9.]+\s*\\(?:textwidth|linewidth|columnwidth|cm|mm|pt)/.test(arg.content.trim())) {
+                  headerTitle = arg.content.trim();
+                }
+                pos = arg.end;
               }
             }
+            const openEnd = pos;
+            const closeStart = raw.lastIndexOf(`\\end{${env}}`);
+            const innerStr = closeStart >= openEnd ? raw.slice(openEnd, closeStart) : '';
+            const firstNl = innerStr.indexOf('\n');
+            const hasTextOnOpenLine = firstNl < 0 ? innerStr.trim().length > 0 : innerStr.slice(0, firstNl).trim().length > 0;
+            const lastNlBeforeClose = closeStart > openEnd ? raw.lastIndexOf('\n', closeStart - 1) : -1;
+            const hasTextOnCloseLine = closeStart > openEnd && (lastNlBeforeClose < openEnd
+              ? innerStr.trim().length > 0
+              : raw.slice(lastNlBeforeClose + 1, closeStart).trim().length > 0);
             const b = {
               kind: 'container',
               env,
@@ -9706,7 +9726,17 @@ jobs:
               children: [],
             };
             allFlatBlocks.push(b);
-            b.children = parseLinesRange(lines, start + 1, end - 1, depth + 1);
+            if (!hasTextOnOpenLine && !hasTextOnCloseLine && closeStart > openEnd) {
+              const openLineSpan = raw.slice(0, openEnd).split('\n').length;
+              const bodyStartLine = start + openLineSpan;
+              if (bodyStartLine <= end - 1) {
+                b.children = parseLinesRange(lines, bodyStartLine, end - 1, depth + 1);
+              }
+            } else {
+              b.inlineBody = innerStr;
+              b.openPrefix = raw.slice(0, openEnd);
+              b.closeSuffix = closeStart >= openEnd ? raw.slice(closeStart) : '';
+            }
             blocks.push(b);
             i = end + 1; continue;
           }
@@ -9729,10 +9759,10 @@ jobs:
           }
         }
 
-        if (/^\\(?:vspace|hspace|setlength|renewcommand|newcommand|bibliography|bibliographystyle|printbibliography|centering|noindent|smallskip|medskip|bigskip|hline|toprule|midrule|bottomrule|label|column|pause|onslide|only|uncover|setbeamertemplate|usebackgroundtemplate)\b/.test(tr)) {
-          if (tr === '\\centering' || tr === '\\noindent' || tr === '\\smallskip' || tr === '\\medskip' || tr === '\\bigskip' || tr === '\\pause') {
-            i++; continue;
-          }
+        if (/^\\(?:centering|noindent|raggedright|raggedleft|smallskip|medskip|bigskip|pause|tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)$/.test(tr)) {
+          i++; continue;
+        }
+        if (/^\\(?:vspace|hspace|setlength|renewcommand|newcommand|bibliography|bibliographystyle|printbibliography|hline|toprule|midrule|bottomrule|label|column|onslide|only|uncover|setbeamertemplate|usebackgroundtemplate)\b/.test(tr)) {
           const b = { kind: 'raw', startLine: i, endLine: i, raw: rawLine };
           blocks.push(b); allFlatBlocks.push(b);
           i++; continue;
@@ -10054,10 +10084,60 @@ jobs:
             i += rawCmd.length; continue;
           }
 
+          // Line break \\ or \\[len]
+          if (str[i + 1] === '\\') {
+            const brM = str.slice(i).match(/^\\\\\*?(?:\[[^\]]*\])?/);
+            const rawBr = brM ? brM[0] : '\\\\';
+            const sp = document.createElement('span');
+            sp.contentEditable = 'false';
+            sp.dataset.rawTex = rawBr;
+            sp.appendChild(document.createElement('br'));
+            el.appendChild(sp);
+            i += rawBr.length; continue;
+          }
+          // Escaped punctuation: \%, \&, \_, \#, \$
+          if (/[%&_#$]/.test(str[i + 1] || '')) {
+            const sp = document.createElement('span');
+            sp.contentEditable = 'false';
+            sp.dataset.rawTex = str.slice(i, i + 2);
+            sp.textContent = str[i + 1];
+            el.appendChild(sp);
+            i += 2; continue;
+          }
+
           const cm = str.slice(i).match(/^\\([a-zA-Z@]+\*?)/);
           if (cm) {
             const cmd = cm[1];
             const afterCmd = i + cm[0].length;
+            // Zero-arg layout & font-size switches (hidden visually, preserved verbatim in rawTex)
+            if (/^(?:noindent|centering|raggedright|raggedleft|tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)$/.test(cmd)) {
+              const trailSpace = str[afterCmd] === ' ' ? ' ' : '';
+              const sp = document.createElement('span');
+              sp.contentEditable = 'false';
+              sp.dataset.rawTex = cm[0] + trailSpace;
+              el.appendChild(sp);
+              i = afterCmd + trailSpace.length; continue;
+            }
+            // Paragraph break \par
+            if (cmd === 'par') {
+              const sp = document.createElement('span');
+              sp.contentEditable = 'false';
+              sp.dataset.rawTex = cm[0];
+              sp.appendChild(document.createElement('br'));
+              el.appendChild(sp);
+              i = afterCmd; continue;
+            }
+            // French guillemets \og{} / \fg{}
+            if (cmd === 'og' || cmd === 'fg') {
+              const hasEmptyBraces = str.slice(afterCmd, afterCmd + 2) === '{}';
+              const rawTok = cm[0] + (hasEmptyBraces ? '{}' : '');
+              const sp = document.createElement('span');
+              sp.contentEditable = 'false';
+              sp.dataset.rawTex = rawTok;
+              sp.textContent = cmd === 'og' ? '«\u00A0' : '\u00A0»';
+              el.appendChild(sp);
+              i = afterCmd + (hasEmptyBraces ? 2 : 0); continue;
+            }
             if ((cmd === 'textbf' || cmd === 'textit' || cmd === 'emph' || cmd === 'underline' || cmd === 'texttt' || cmd === 'textsc' || cmd === 'textsuperscript' || cmd === 'textsubscript') && str[afterCmd] === '{') {
               const grp = readBraceArg(str, afterCmd);
               if (grp) {
@@ -10132,7 +10212,7 @@ jobs:
                 i = t.end; continue;
               }
             }
-            if (/^(?:cite[a-z]*|ref|eqref|autoref|cref|Cref|pageref|label|url)$/.test(cmd)) {
+            if (/^(?:cite[a-z]*|ref|eqref|autoref|cref|Cref|pageref|label|url|slideref)$/.test(cmd)) {
               let optStr = '';
               let pCur = afterCmd;
               if (str[pCur] === '[') {
@@ -10147,7 +10227,9 @@ jobs:
                   chip.contentEditable = 'false';
                   chip.dataset.rawTex = str.slice(i, grp.end);
                   chip.title = chip.dataset.rawTex;
-                  chip.textContent = cmd.startsWith('cite') ? `[${grp.content}]` : (cmd === 'label' ? `# ${grp.content}` : (cmd === 'url' ? grp.content : `§ ${grp.content}`));
+                  chip.textContent = cmd.startsWith('cite') ? `[${grp.content}]`
+                    : (cmd === 'label' ? `# ${grp.content}`
+                      : (cmd === 'url' || cmd === 'slideref' ? grp.content.replace(/--/g, '–') : `§ ${grp.content}`));
                   chip.onclick = (ev) => {
                     ev.stopPropagation();
                     if (!canWrite()) return;
@@ -10158,7 +10240,9 @@ jobs:
                         const clean = v.trim();
                         chip.dataset.rawTex = `\\${cmd}${optStr}{${clean}}`;
                         chip.title = chip.dataset.rawTex;
-                        chip.textContent = cmd.startsWith('cite') ? `[${clean}]` : (cmd === 'label' ? `# ${clean}` : (cmd === 'url' ? clean : `§ ${clean}`));
+                        chip.textContent = cmd.startsWith('cite') ? `[${clean}]`
+                          : (cmd === 'label' ? `# ${clean}`
+                            : (cmd === 'url' || cmd === 'slideref' ? clean.replace(/--/g, '–') : `§ ${clean}`));
                         if (onChipChanged) onChipChanged();
                       },
                     });
@@ -10170,8 +10254,27 @@ jobs:
             }
           }
         }
+        // Typographic dashes --- (em-dash) and -- (en-dash), and non-breaking space ~
+        if (str[i] === '-' && str[i + 1] === '-') {
+          const isEm = str[i + 2] === '-';
+          const rawD = isEm ? '---' : '--';
+          const sp = document.createElement('span');
+          sp.contentEditable = 'false';
+          sp.dataset.rawTex = rawD;
+          sp.textContent = isEm ? '—' : '–';
+          el.appendChild(sp);
+          i += rawD.length; continue;
+        }
+        if (str[i] === '~') {
+          const sp = document.createElement('span');
+          sp.contentEditable = 'false';
+          sp.dataset.rawTex = '~';
+          sp.textContent = '\u00A0';
+          el.appendChild(sp);
+          i++; continue;
+        }
         let j = i + 1;
-        while (j < n && str[j] !== '$' && str[j] !== '\\') j++;
+        while (j < n && str[j] !== '$' && str[j] !== '\\' && str[j] !== '~' && !(str[j] === '-' && str[j + 1] === '-')) j++;
         appendText(str.slice(i, j));
         i = j;
       }
@@ -10362,6 +10465,21 @@ jobs:
         }
 
         if (blk.kind === 'container') {
+          const fillContainerBody = (bodyEl) => {
+            if (typeof blk.inlineBody === 'string') {
+              const p = document.createElement('div');
+              p.className = 'vis-para';
+              p.contentEditable = editable ? 'true' : 'false';
+              const sync = () => {
+                commitVisualBlock(blk, `${blk.openPrefix || ''}${domToInlineTex(p)}${blk.closeSuffix || ''}`);
+              };
+              populateInlineRichDom(p, blk.inlineBody, sync);
+              p.oninput = sync;
+              bodyEl.appendChild(p);
+            } else {
+              renderVisualBlockList(blk.children, bodyEl, editable);
+            }
+          };
           if (blk.env === 'frame') {
             const card = document.createElement('div');
             card.className = 'vis-frame-card';
@@ -10383,7 +10501,8 @@ jobs:
             const body = document.createElement('div');
             body.className = 'vis-frame-body';
             const kids = ftChild && !blk.title ? blk.children.filter((c) => c !== ftChild) : blk.children;
-            renderVisualBlockList(kids, body, editable);
+            if (typeof blk.inlineBody === 'string') fillContainerBody(body);
+            else renderVisualBlockList(kids, body, editable);
             card.append(head, body);
             wrap.appendChild(card);
             containerEl.appendChild(wrap);
@@ -10419,36 +10538,45 @@ jobs:
             } else {
               const colBox = document.createElement('div');
               colBox.className = 'vis-col-item';
-              renderVisualBlockList(blk.children, colBox, editable);
+              fillContainerBody(colBox);
               row.appendChild(colBox);
             }
             wrap.appendChild(row);
             containerEl.appendChild(wrap);
             continue;
           }
-          if (blk.env === 'center' || blk.env === 'flushleft' || blk.env === 'flushright' || blk.env === 'minipage' || blk.env === 'column' || blk.env === 'subfigure' || blk.env === 'titlepage' || blk.env === 'adjustbox') {
+          if (ALIGN_ENVS.has(blk.env)) {
             const innerWrap = document.createElement('div');
             innerWrap.className = blk.env === 'center' ? 'vis-env-center' : '';
             const body = document.createElement('div');
             body.className = 'vis-env-body';
             if (blk.env === 'flushright') body.style.textAlign = 'right';
-            renderVisualBlockList(blk.children, body, editable);
+            fillContainerBody(body);
             innerWrap.appendChild(body);
             wrap.appendChild(innerWrap);
             containerEl.appendChild(wrap);
             continue;
           }
-          // Callout / Theorem / Proof / Abstract / Block / Quote card
+          // Callout / Theorem / Proof / Abstract / Block / Quote / Custom tcolorbox card
           const card = document.createElement('div');
           card.className = 'vis-env-card';
           card.style.setProperty('--env-accent', ENV_ACCENTS[blk.env] || 'var(--accent)');
           const head = document.createElement('div');
           head.className = 'vis-env-head';
           const niceName = blk.env.charAt(0).toUpperCase() + blk.env.slice(1);
-          head.textContent = blk.title ? `${niceName} — ${blk.title}` : niceName;
+          if (blk.title) {
+            head.style.display = 'block';
+            const prefix = document.createElement('span');
+            prefix.textContent = `${niceName} — `;
+            const titleSpan = document.createElement('span');
+            populateInlineRichDom(titleSpan, blk.title, null);
+            head.append(prefix, titleSpan);
+          } else {
+            head.textContent = niceName;
+          }
           const body = document.createElement('div');
           body.className = 'vis-env-body';
-          renderVisualBlockList(blk.children, body, editable);
+          fillContainerBody(body);
           card.append(head, body);
           wrap.appendChild(card);
           containerEl.appendChild(wrap);
