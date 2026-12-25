@@ -214,7 +214,15 @@
 
   /* Panels & Dashboard */
   .panel { flex: 1; min-height: 0; display: none; flex-direction: column; overflow: hidden; background: var(--bg-1); }
-  .panel.active { display: flex; }
+  .panel.active { display: flex; animation: emilPanelIn 180ms var(--ease-out-strong); }
+  @keyframes emilPanelIn {
+    from { opacity: 0; transform: translateY(4px) scale(0.993); }
+    to   { opacity: 1; transform: none; }
+  }
+  @keyframes emilSideIn {
+    from { opacity: 0; transform: translateX(-8px); }
+    to   { opacity: 1; transform: none; }
+  }
   .scroll-pad {
     flex: 1; overflow-y: auto; padding: var(--sp-5) var(--sp-6);
     display: flex; flex-direction: column; gap: 14px;
@@ -747,9 +755,10 @@
     width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: var(--rad-sm);
     background: transparent; color: var(--text-2); cursor: pointer; flex-shrink: 0;
     display: inline-flex; align-items: center; justify-content: center;
-    transition: background var(--tr-fast), color var(--tr-fast);
+    transition: transform var(--tr-fast), background var(--tr-fast), color var(--tr-fast);
   }
   .ed-home-btn:hover { background: var(--bg-surface-hover); color: var(--ol-green-text); }
+  .ed-home-btn:active { transform: scale(0.94); }
   #btn-ed-home-collapsed { display: none; margin-left: 6px; }
   .sidebar.collapsed ~ .editor-col #btn-ed-home-collapsed { display: inline-flex; }
   /* Minimalist Compact Multi-File Tab Strip + Single-Row Icon Formatting Bar */
@@ -1440,7 +1449,8 @@
     to   { opacity: 1; transform: scale(1) translateY(0); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .btn, .tab, .fmt-btn, .btn-hist-icon, .toast,
+    .btn, .tab, .fmt-btn, .btn-hist-icon, .ed-home-btn, .toast,
+    .panel.active, #app-view:not(.in-editor) #dash-side,
     .ctx-menu.open, .compile-opts-menu.open, .ed-more-menu.open,
     .gt-popover.open, .modal-bg.open > .modal,
     .math-preview-tip.open, .img-hover-tip.open {
@@ -1492,6 +1502,7 @@
   #app-view { flex-direction: row; }
   #app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; }
   #app-view.in-editor #dash-side { display: none; }
+  #app-view:not(.in-editor) #dash-side { animation: emilSideIn 180ms var(--ease-out-strong); }
   .topbar { display: none !important; }
   .dash-brand { display: flex; align-items: center; padding: 4px 8px 12px; color: var(--text-1); }
   .dash-badge {
