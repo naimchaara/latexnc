@@ -866,30 +866,43 @@
     background: var(--bg-2); color: var(--text-1); font-size: 14px; cursor: pointer;
   }
   .web-sym-grid button:hover { background: var(--ol-green-soft); border-color: var(--ol-green); color: var(--ol-green-text); }
-  /* Overleaf 2025 Pure White (Default) & Dark Syntax-Highlighted LaTeX Editor */
+  /* Overleaf 2025 Pure White (Default) & Dark Syntax-Highlighted LaTeX Editor — Single Native GPU Scroller */
   .code-shell {
-    flex: 1; min-height: 0; display: flex; position: relative;
-    overflow: hidden; background: var(--ed-bg);
+    flex: 1; min-height: 0; position: relative; display: block;
+    overflow-y: auto; overflow-x: hidden; background: var(--ed-bg);
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin; scrollbar-color: var(--border-2) transparent;
   }
-  .code-gutter-vp {
-    width: calc(var(--gutter-digits, 3) * 0.62em + 1.45em); flex-shrink: 0;
-    overflow: hidden; contain: strict; position: relative;
-    background: var(--ed-gutter); border-right: 1px solid var(--ed-gutter-border);
-    font-family: var(--font-mono); font-size: var(--ed-size); line-height: var(--ed-lh);
+  .code-shell.no-wrap { overflow-x: auto; }
+  .code-shell::-webkit-scrollbar { width: 7px; height: 7px; }
+  .code-shell::-webkit-scrollbar-track { background: transparent; }
+  .code-shell::-webkit-scrollbar-thumb {
+    background: var(--border-2); border-radius: 999px;
+    border: 1px solid transparent; background-clip: content-box; min-height: 36px;
   }
+  .code-shell::-webkit-scrollbar-thumb:hover { background: var(--text-3); }
+  .code-shell::-webkit-scrollbar-corner { background: transparent; }
+  .code-scroll-inner {
+    display: flex; align-items: stretch; min-height: 100%; width: 100%; position: relative;
+  }
+  .code-shell.no-wrap .code-scroll-inner { width: max-content; min-width: 100%; }
   .code-gutter {
-    width: 100%; height: auto; user-select: none; box-sizing: border-box;
-    padding: 8px 0.4em 48px 0.15em; text-align: right;
-    color: var(--ed-gutter-text);
+    flex-shrink: 0;
+    width: calc(var(--gutter-digits, 3) * 0.62em + 1.66em);
+    min-height: 100%; user-select: none; box-sizing: border-box;
+    padding: 8px 0.36em 48px 0.12em; text-align: right;
+    background: var(--ed-gutter); color: var(--ed-gutter-text);
+    border-right: 1px solid var(--ed-gutter-border);
     font-family: var(--font-mono); font-size: var(--ed-size); line-height: var(--ed-lh);
-    will-change: transform;
   }
-  .code-gutter .gl { min-height: calc(var(--ed-size) * var(--ed-lh)); line-height: var(--ed-lh); position: relative; padding-left: 1.05em; box-sizing: border-box; }
+  .code-shell.no-wrap .code-gutter { position: sticky; left: 0; z-index: 4; }
+  .code-shell.zooming .remote-cursors-layer { display: none; }
+  .code-gutter .gl { min-height: calc(var(--ed-size) * var(--ed-lh)); line-height: var(--ed-lh); position: relative; padding-left: 1.12em; box-sizing: border-box; }
   .code-gutter .gl .fold-btn {
-    position: absolute; left: 0.08em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5); transform: translateY(-50%);
-    width: 1.15em; height: 1.15em; padding: 0; border: none; background: transparent;
+    position: absolute; left: 0.04em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5); transform: translateY(-50%);
+    width: 0.96em; height: 0.96em; padding: 0; border: none; background: transparent;
     color: var(--ed-gutter-text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
-    font-size: 1.08em; line-height: 1; opacity: 0.72; border-radius: 3px;
+    font-size: 1.18em; line-height: 1; opacity: 0.84; border-radius: 3px;
     transition: opacity var(--tr-fast), color var(--tr-fast), background var(--tr-fast);
   }
   .code-gutter:hover .gl .fold-btn, .code-gutter .gl.is-folded .fold-btn { opacity: 1; }
@@ -908,18 +921,17 @@
     background: var(--ed-synctex-jump); border-radius: var(--rad-xs);
     padding-right: 0.2em;
   }
-  /* Per-line Review gutter markers & hover '+' button when Review Mode is active */
-  #studio-shell.in-review .code-gutter-vp { width: calc(var(--gutter-digits, 3) * 0.62em + 1.85em); cursor: pointer; }
-  #studio-shell.in-review .code-gutter .gl { padding-left: 1.45em; }
+  /* Review Mode reuses the EXACT SAME gray gutter column & width (no layout shift, no separate system) */
+  #studio-shell.in-review .code-gutter { cursor: pointer; }
   #studio-shell.in-review .code-gutter .gl:hover { color: var(--ed-gutter-active); }
   #studio-shell.in-review .code-gutter .gl:hover .fold-btn,
   #studio-shell.in-review .code-gutter .gl.cur-line .fold-btn,
   #studio-shell.in-review .code-gutter .gl.has-rev .fold-btn { opacity: 0; pointer-events: none; }
   .code-gutter .gl .rev-gut-add {
-    display: none; position: absolute; left: 0.14em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5);
-    transform: translateY(-50%); width: 1.18em; height: 1.18em; padding: 0; border-radius: 4px;
+    display: none; position: absolute; left: 0.06em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5);
+    transform: translateY(-50%); width: 1.14em; height: 1.14em; padding: 0; border-radius: 4px;
     border: 1px solid var(--border-2); background: var(--bg-surface); color: var(--text-2);
-    font-family: var(--font-ui); font-size: 0.88em; font-weight: 700; line-height: 1;
+    font-family: var(--font-ui); font-size: 0.86em; font-weight: 700; line-height: 1;
     cursor: pointer; align-items: center; justify-content: center;
     transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
   }
@@ -927,10 +939,10 @@
   #studio-shell.in-review .code-gutter .gl.cur-line .rev-gut-add { display: inline-flex; }
   .code-gutter .gl .rev-gut-add:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
   .code-gutter .gl .rev-gut-dot {
-    position: absolute; left: 0.14em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5);
-    transform: translateY(-50%); min-width: 1.18em; height: 1.18em; padding: 0 0.28em;
+    position: absolute; left: 0.06em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5);
+    transform: translateY(-50%); min-width: 1.14em; height: 1.14em; padding: 0 0.24em;
     border-radius: 9999px; border: none; background: var(--rev-c, var(--accent)); color: #fff;
-    font-family: var(--font-ui); font-size: 0.76em; font-weight: 700; line-height: 1.18em;
+    font-family: var(--font-ui); font-size: 0.74em; font-weight: 700; line-height: 1.14em;
     cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22); z-index: 2;
   }
@@ -990,53 +1002,35 @@
   .psearch-ln { color: var(--text-3); font-size: 11px; flex-shrink: 0; min-width: 30px; text-align: right; }
   .psearch-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .psearch-txt mark { background: var(--ol-green-soft); color: var(--ol-green-text); border-radius: 2px; padding: 0 2px; }
-  .code-stage { flex: 1; min-width: 0; position: relative; overflow: hidden; background: var(--ed-bg); contain: strict; }
+  .code-stage { flex: 1; min-width: 0; min-height: 100%; position: relative; background: var(--ed-bg); }
   .code-highlight, .code-area {
-    position: absolute; inset: 0; width: 100%; height: 100%;
-    margin: 0; padding: 8px 8px 48px 10px; border: none; border-radius: 0;
+    margin: 0; padding: 8px 10px 48px 10px; border: none; border-radius: 0;
     font-family: var(--font-mono); font-size: var(--ed-size); line-height: var(--ed-lh);
     tab-size: 2; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
     letter-spacing: 0; word-spacing: 0; font-variant-ligatures: none;
     box-sizing: border-box;
   }
   .code-highlight {
-    pointer-events: none; z-index: 1; color: var(--ed-text); background: var(--ed-bg);
-    top: 0; left: 0; right: auto; bottom: auto; height: auto; min-height: 100%;
-    overflow: visible; will-change: transform;
+    position: relative; z-index: 1; display: block; width: 100%; min-height: 100%;
+    pointer-events: none; color: var(--ed-text); background: var(--ed-bg);
   }
   .hl-line {
     display: block; min-height: calc(var(--ed-size) * var(--ed-lh));
     white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
     contain: layout style;
   }
-  .code-shell.no-wrap .code-highlight { width: max-content !important; min-width: 100%; }
   .code-shell.no-wrap .code-highlight,
   .code-shell.no-wrap .code-area,
   .code-shell.no-wrap .hl-line {
     white-space: pre; overflow-wrap: normal; word-break: normal;
   }
-  .code-shell.no-wrap .code-area { overflow-x: auto; }
   .code-area {
+    position: absolute; inset: 0; width: 100%; height: 100%;
     z-index: 2; resize: none; background: transparent;
     color: transparent; caret-color: var(--ed-text);
     -webkit-text-fill-color: transparent; outline: none;
-    overflow-y: scroll; overflow-x: hidden;
-    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-2) transparent;
+    overflow: hidden;
   }
-  .code-area::-webkit-scrollbar { width: 7px; height: 7px; }
-  .code-area::-webkit-scrollbar-track { background: transparent; }
-  .code-area::-webkit-scrollbar-thumb {
-    background: var(--border-2); border-radius: 999px;
-    border: 1px solid transparent; background-clip: content-box;
-    min-height: 36px;
-  }
-  .code-area::-webkit-scrollbar-thumb:hover {
-    background: var(--text-3);
-    border: 2px solid transparent; background-clip: content-box;
-  }
-  .code-area::-webkit-scrollbar-corner { background: transparent; }
   .code-area:focus, .code-area:focus-visible { outline: none !important; box-shadow: none !important; border: none !important; }
   .code-area::selection { background: var(--ed-selection); color: transparent; }
   .tok-cmd { color: var(--syn-cmd); }
@@ -2420,20 +2414,20 @@
         </div>
         <div class="ed-body-split" id="ed-body-split">
           <div class="code-shell ed-theme-light notranslate" translate="no" id="code-shell">
-            <div class="code-gutter-vp" id="code-gutter-vp" aria-hidden="true">
-              <div class="code-gutter" id="code-gutter"></div>
-            </div>
-            <div class="code-stage" id="code-stage">
-              <pre class="code-highlight" id="code-highlight" aria-hidden="true"></pre>
-              <textarea class="code-area" id="code-editor" spellcheck="false"></textarea>
-              <div class="remote-cursors-layer" id="remote-cursors-layer" aria-hidden="true"></div>
-              <div class="ed-ac-pop" id="ed-ac-pop" role="listbox"></div>
-              <div class="paste-table-bar" id="paste-table-bar">
-                <span id="paste-table-msg"></span>
-                <button class="btn btn-ol" id="btn-paste-table-conv" style="height:24px;padding:0 9px;font-size:11.5px;">Convertir en tableau LaTeX</button>
-                <button class="btn btn-ghost" id="btn-paste-table-dismiss" style="height:24px;padding:0 6px;font-size:12px;">✕</button>
+            <div class="code-scroll-inner" id="code-scroll-inner">
+              <div class="code-gutter" id="code-gutter" aria-hidden="true"></div>
+              <div class="code-stage" id="code-stage">
+                <pre class="code-highlight" id="code-highlight" aria-hidden="true"></pre>
+                <textarea class="code-area" id="code-editor" spellcheck="false"></textarea>
+                <div class="remote-cursors-layer" id="remote-cursors-layer" aria-hidden="true"></div>
               </div>
             </div>
+          </div>
+          <div class="ed-ac-pop" id="ed-ac-pop" role="listbox"></div>
+          <div class="paste-table-bar" id="paste-table-bar">
+            <span id="paste-table-msg"></span>
+            <button class="btn btn-ol" id="btn-paste-table-conv" style="height:24px;padding:0 9px;font-size:11.5px;">Convertir en tableau LaTeX</button>
+            <button class="btn btn-ghost" id="btn-paste-table-dismiss" style="height:24px;padding:0 6px;font-size:12px;">✕</button>
           </div>
           <div class="visual-shell" id="visual-editor" aria-label="Éditeur visuel">
             <div class="visual-doc" id="visual-doc"></div>

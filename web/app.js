@@ -3055,12 +3055,10 @@ jobs:
       const gut = $('code-gutter');
       if (!ed || !hl || !gut || ed.clientWidth <= 0) return;
       if ($('code-shell') && $('code-shell').classList.contains('no-wrap')) {
-        hl.style.width = '';
         const gutKids = gut.children;
         for (let i = 0; i < gutKids.length; i++) if (gutKids[i].style.height) gutKids[i].style.height = '';
         return;
       }
-      hl.style.width = `${ed.clientWidth}px`;
       const hlKids = hl.children;
       const gutKids = gut.children;
       const count = Math.min(hlKids.length, gutKids.length);
@@ -3140,8 +3138,6 @@ jobs:
       }
     }
 
-    if ($('code-shell') && $('code-shell').classList.contains('no-wrap')) hl.style.width = '';
-    else if (ed.clientWidth > 0) hl.style.width = `${ed.clientWidth}px`;
     hl.innerHTML = highlightLatex(src, state.jumpHighlightLine, state.activeLineNum, isBib);
     const errMap = state.compileErrors instanceof Map ? state.compileErrors : null;
     const curFile = state.activeFile || '';
@@ -3156,6 +3152,7 @@ jobs:
       }
       return t;
     };
+    const isReviewMode = Boolean($('studio-shell') && $('studio-shell').classList.contains('in-review'));
     const trueLineMap = new Array(n + 1);
     for (let i = 1; i <= n; i++) {
       const lineTxt = srcLines[i - 1] || '';
@@ -3176,7 +3173,7 @@ jobs:
       if (hasRev) cls += ' has-rev';
       const revBtn = hasRev
         ? `<button type="button" class="rev-gut-dot" data-rev-line="${i}" style="--rev-c:${revMeta.color}" title="${esc(revMeta.title)}">${revMeta.count}</button>`
-        : `<button type="button" class="rev-gut-add" data-rev-add-line="${i}" title="+">+</button>`;
+        : (isReviewMode ? `<button type="button" class="rev-gut-add" data-rev-add-line="${i}" title="+">+</button>` : '');
       const foldBtn = isFolded
         ? `<button type="button" class="fold-btn" data-fold-line="${i}" title="Déplier">▸</button>`
         : (isFoldable ? `<button type="button" class="fold-btn" data-fold-line="${i}" title="Replier">▾</button>` : '');
@@ -3197,42 +3194,55 @@ jobs:
     scheduleWordPageCount();
   }
 
-  // 120fps GPU-composited scroll sync (translate3d on highlight & gutter — ZERO scrollTop main-thread repaints!)
+  // Native Single-Scroller (#code-shell) — ZERO JS runs on scroll! Gutter, syntax highlight, textarea & remote cursors scroll together on GPU at 120fps!
   const _edEl = $('code-editor');
-  const _hlEl = $('code-highlight');
-  const _gutEl = $('code-gutter');
-  let cursorScrollRaf = 0;
-  let lastSyncTop = -1;
-  let lastSyncLeft = -1;
-  function syncWebScroll(force = false) {
+  const _shellEl = $('code-shell');
+  function syncWebScroll() {
+    // No-op: #code-shell is the single native GPU scroll container for gutter + highlight + textarea!
+  }
+  function ensureCaretVisible() {
     const ed = _edEl || $('code-editor');
-    const hl = _hlEl || $('code-highlight');
-    const gut = _gutEl || $('code-gutter');
-    if (!ed) return;
-    const st = ed.scrollTop;
-    const sl = ed.scrollLeft;
-    if (!force && st === lastSyncTop && sl === lastSyncLeft) return;
-    lastSyncTop = st;
-    lastSyncLeft = sl;
-    if (hl) {
-      hl.style.transform = sl ? `translate3d(${-sl}px, ${-st}px, 0)` : `translate3d(0, ${-st}px, 0)`;
+    const shell = _shellEl || $('code-shell');
+    const hl = $('code-highlight');
+    if (ed) {
+      if (ed.scrollTop) ed.scrollTop = 0;
+      if (ed.scrollLeft) ed.scrollLeft = 0;
     }
-    if (gut) {
-      gut.style.transform = `translate3d(0, ${-st}px, 0)`;
-    }
-    if (rt && rt.peers && rt.peers.size > 0 && !cursorScrollRaf) {
-      cursorScrollRaf = requestAnimationFrame(() => {
-        cursorScrollRaf = 0;
-        renderRemoteCursors();
-      });
+    const ln = state.activeLineNum || 1;
+    if (!shell || !hl || !hl.children[ln - 1]) return;
+    const row = hl.children[ln - 1];
+    const top = row.offsetTop;
+    const bot = top + row.offsetHeight;
+    const pad = 28;
+    if (top < shell.scrollTop + pad) shell.scrollTop = Math.max(0, top - pad);
+    else if (bot > shell.scrollTop + shell.clientHeight - pad) shell.scrollTop = Math.max(0, bot - shell.clientHeight + pad);
+    if (ed && shell.scrollWidth > shell.clientWidth) {
+      const pos = ed.selectionStart || 0;
+      const lineStart = ed.value.lastIndexOf('\n', pos - 1) + 1;
+      const colPx = 10 + (pos - lineStart) * (codeFontSize * 0.605);
+      const gutW = $('code-gutter') ? $('code-gutter').offsetWidth : 44;
+      const visW = Math.max(80, shell.clientWidth - gutW);
+      if (colPx < shell.scrollLeft + 24) shell.scrollLeft = Math.max(0, Math.round(colPx - 24));
+      else if (colPx > shell.scrollLeft + visW - 24) shell.scrollLeft = Math.max(0, Math.round(colPx - visW + 24));
     }
   }
-  if ($('code-gutter-vp')) {
-    $('code-gutter-vp').addEventListener('wheel', (e) => {
-      if (e.ctrlKey || e.metaKey) return;
-      const ed = _edEl || $('code-editor');
-      if (ed && e.deltaY) { ed.scrollTop += e.deltaY; syncWebScroll(); }
-    }, { passive: true });
+  function lineIndexFromClientY(clientY) {
+    const hl = $('code-highlight');
+    if (!hl || !hl.children.length) return -1;
+    const rect = hl.getBoundingClientRect();
+    const relY = clientY - rect.top;
+    if (relY < 0 || relY > rect.height) return -1;
+    const kids = hl.children;
+    let lo = 0, hi = kids.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const top = kids[mid].offsetTop;
+      const bot = top + kids[mid].offsetHeight;
+      if (relY < top) hi = mid - 1;
+      else if (relY >= bot) lo = mid + 1;
+      else return mid;
+    }
+    return Math.max(0, Math.min(kids.length - 1, hi));
   }
 
   // Unified Editor Theme Switcher (Code AND Visual ALWAYS share the exact same light/dark mode!)
@@ -3298,48 +3308,63 @@ jobs:
     try { localStorage.setItem('latexnc_web_side_zoom', String(sideZoom)); } catch (_) {}
   }
 
+  // Snappy 1-per-rAF immediate Code Zoom (ZERO 20-frame syrupy reflow loop, ResizeObserver paused during zoom!)
   let codeZoomRaf = 0;
   let codeZoomTargetPx = codeFontSize;
   let codeZoomSaveTimer = null;
   let lastAppliedCodePx = 0;
+  let codeZoomAnchorLine = null;
   function commitCodeZoom(px, fromBoot = false) {
-    const prevPx = codeFontSize || 12;
     codeFontSize = Math.max(8.5, Math.min(26, +px.toFixed(2)));
-    const qPx = Math.round(codeFontSize * 4) / 4; // 0.25px quantization avoids redundant sub-pixel reflows
+    const qPx = fromBoot ? (Math.round(codeFontSize * 4) / 4) : (Math.round(codeFontSize * 2) / 2);
     $('code-zoom-lbl').textContent = `${Math.round((codeFontSize / 12) * 100)}%`;
+    const shell = _shellEl || $('code-shell');
     if (qPx !== lastAppliedCodePx) {
-      const ed = _edEl || $('code-editor');
-      const anchorLine = (!fromBoot && ed && prevPx > 0) ? (ed.scrollTop / (prevPx * 1.52)) : null;
+      if (!fromBoot && codeZoomAnchorLine === null && shell && lastAppliedCodePx > 0) {
+        codeZoomAnchorLine = shell.scrollTop / (lastAppliedCodePx * 1.52);
+      }
       lastAppliedCodePx = qPx;
-      $('code-shell').style.setProperty('--ed-size', `${qPx}px`);
-      if (anchorLine !== null && ed) {
-        ed.scrollTop = Math.max(0, Math.round(anchorLine * qPx * 1.52));
-        syncWebScroll(true);
+      if (shell) shell.style.setProperty('--ed-size', `${qPx}px`);
+      if (codeZoomAnchorLine !== null && shell) {
+        shell.scrollTop = Math.max(0, Math.round(codeZoomAnchorLine * qPx * 1.52));
       }
     }
+    if (fromBoot) return;
     clearTimeout(codeZoomSaveTimer);
     codeZoomSaveTimer = setTimeout(() => {
+      const exactPx = Math.round(codeFontSize * 4) / 4;
+      if (exactPx !== lastAppliedCodePx && shell) {
+        lastAppliedCodePx = exactPx;
+        shell.style.setProperty('--ed-size', `${exactPx}px`);
+        if (codeZoomAnchorLine !== null) {
+          shell.scrollTop = Math.max(0, Math.round(codeZoomAnchorLine * exactPx * 1.52));
+        }
+      }
+      codeZoomAnchorLine = null;
       isCodeZooming = false;
+      if (shell) shell.classList.remove('zooming');
       try { localStorage.setItem('latexnc_web_code_px', String(codeFontSize)); } catch (_) {}
       syncGutterWrapHeights();
-      syncWebScroll(true);
       if (bootDone) renderRemoteCursors();
-    }, 110);
-  }
-  function stepCodeZoom() {
-    const diff = codeZoomTargetPx - codeFontSize;
-    if (Math.abs(diff) < 0.14) {
-      codeZoomRaf = 0;
-      commitCodeZoom(codeZoomTargetPx);
-      return;
-    }
-    commitCodeZoom(codeFontSize + diff * 0.52);
-    codeZoomRaf = requestAnimationFrame(stepCodeZoom);
+    }, 125);
   }
   function applyCodeZoom(px) {
-    isCodeZooming = true;
+    const shell = _shellEl || $('code-shell');
+    if (!isCodeZooming) {
+      isCodeZooming = true;
+      if (wrapSyncRaf) { cancelAnimationFrame(wrapSyncRaf); wrapSyncRaf = 0; }
+      if (shell) {
+        if (lastAppliedCodePx > 0) codeZoomAnchorLine = shell.scrollTop / (lastAppliedCodePx * 1.52);
+        shell.classList.add('zooming');
+      }
+    }
     codeZoomTargetPx = Math.max(8.5, Math.min(26, px));
-    if (!codeZoomRaf) codeZoomRaf = requestAnimationFrame(stepCodeZoom);
+    if (!codeZoomRaf) {
+      codeZoomRaf = requestAnimationFrame(() => {
+        codeZoomRaf = 0;
+        commitCodeZoom(codeZoomTargetPx);
+      });
+    }
   }
 
   let pdfZoomRaf = 0;
@@ -3946,12 +3971,14 @@ jobs:
     const ed = $('code-editor');
     const lineH = parseFloat(getComputedStyle(ed).lineHeight) || (codeFontSize * 1.5);
     const charW = measureMonoCharWidth();
+    const hl = $('code-highlight');
     const now = Date.now();
     for (const [id, p] of rt.peers.entries()) {
       if (now - p.lastSeen > 25000 || p.file !== state.activeFile) continue;
-      const top = 12 + (Math.max(1, p.line) - 1) * lineH - ed.scrollTop;
-      const left = 14 + Math.max(0, p.col) * charW - ed.scrollLeft;
-      if (top < -lineH || top > layer.clientHeight + lineH) continue;
+      const lineIdx = Math.max(0, (Number(p.line) || 1) - 1);
+      const hlKid = hl && hl.children[lineIdx];
+      const top = hlKid ? hlKid.offsetTop : (8 + lineIdx * lineH);
+      const left = 10 + Math.max(0, p.col) * charW;
       const caret = document.createElement('div');
       caret.className = 'remote-caret';
       caret.style.left = `${left}px`;
@@ -3982,11 +4009,12 @@ jobs:
     const delta = newEnd - oldEnd;
     const adj = (pos) => (pos <= pref ? pos : pos >= oldEnd ? Math.max(pref, pos + delta) : pref);
     rt.applyingRemote = true;
-    const st = ed.scrollTop, sl = ed.scrollLeft;
+    const shell = _shellEl || $('code-shell');
+    const st = shell ? shell.scrollTop : 0, sl = shell ? shell.scrollLeft : 0;
     ed.value = newText;
     if (document.activeElement === ed) ed.setSelectionRange(adj(selStart), adj(selEnd));
-    ed.scrollTop = st; ed.scrollLeft = sl;
     renderWebEditor();
+    if (shell) { shell.scrollTop = st; shell.scrollLeft = sl; }
     rt.applyingRemote = false;
   }
 
@@ -4373,13 +4401,18 @@ jobs:
         selEnd = offset + hintWord.length;
       }
     }
-    ed.focus();
+    try { ed.focus({ preventScroll: true }); } catch (_) { ed.focus(); }
     ed.setSelectionRange(offset, selEnd);
-    const linePx = parseFloat(getComputedStyle(ed).lineHeight) || 19.5;
-    ed.scrollTop = Math.max(0, idx * linePx - ed.clientHeight * 0.45);
     state.activeLineNum = idx + 1;
     state.jumpHighlightLine = idx + 1;
     renderWebEditor();
+    const shell = _shellEl || $('code-shell');
+    const hlKid = $('code-highlight') && $('code-highlight').children[idx];
+    if (shell) {
+      const linePx = parseFloat(getComputedStyle(ed).lineHeight) || (codeFontSize * 1.52);
+      const targetY = hlKid ? hlKid.offsetTop : idx * linePx;
+      shell.scrollTop = Math.max(0, targetY - shell.clientHeight * 0.42);
+    }
     clearTimeout(state.jumpClearTimer);
     state.jumpClearTimer = setTimeout(() => {
       state.jumpHighlightLine = null;
@@ -5148,7 +5181,7 @@ jobs:
         state.dirty = false;
         $('img-view').style.display = 'none';
         if ($('ed-body-split')) $('ed-body-split').style.display = 'flex';
-        $('code-shell').style.display = 'flex';
+        $('code-shell').style.display = 'block';
         $('code-editor').value = '';
         undoStack.length = 0; redoStack.length = 0;
         updateUndoRedoBtns();
@@ -5255,7 +5288,9 @@ jobs:
         $('img-view').style.display = 'none';
         if ($('asset-pdf-view')) { $('asset-pdf-view').style.display = 'none'; $('asset-pdf-view').innerHTML = ''; }
         if ($('ed-body-split')) $('ed-body-split').style.display = 'flex';
-        $('code-shell').style.display = 'flex';
+        $('code-shell').style.display = 'block';
+        $('code-shell').scrollTop = 0;
+        $('code-shell').scrollLeft = 0;
         state.foldedBlocks = new Map();
         $('code-editor').value = cached.text || '';
         undoStack.length = 0; redoStack.length = 0;
@@ -5297,8 +5332,9 @@ jobs:
   }
   function applyHistoryEntry(entry) {
     const ed = $('code-editor');
-    const prevScrollTop = ed.scrollTop;
-    const prevScrollLeft = ed.scrollLeft;
+    const shell = _shellEl || $('code-shell');
+    const prevScrollTop = shell ? shell.scrollTop : 0;
+    const prevScrollLeft = shell ? shell.scrollLeft : 0;
     const prevText = ed.value;
     const nextText = entry.text;
     // Keep cursor at exact edit spot (or previous cursor position), never jumping to line 1!
@@ -5313,15 +5349,12 @@ jobs:
     ed.value = nextText;
     try { ed.focus({ preventScroll: true }); } catch (_) { ed.focus(); }
     ed.setSelectionRange(targetPos, targetPos);
-    ed.scrollTop = prevScrollTop;
-    ed.scrollLeft = prevScrollLeft;
-    requestAnimationFrame(() => {
-      ed.scrollTop = prevScrollTop;
-      ed.scrollLeft = prevScrollLeft;
-      syncWebScroll();
-    });
     updateWebActiveLine();
     renderWebEditor();
+    if (shell) { shell.scrollTop = prevScrollTop; shell.scrollLeft = prevScrollLeft; }
+    requestAnimationFrame(() => {
+      if (shell) { shell.scrollTop = prevScrollTop; shell.scrollLeft = prevScrollLeft; }
+    });
     if (typeof window.lncRefreshVisualIfOpen === 'function') window.lncRefreshVisualIfOpen(true);
     state.dirty = true;
     updateDirtyUi(true);
@@ -5349,31 +5382,34 @@ jobs:
   function webWrapSel(before, after, placeholder = '') {
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     const ed = $('code-editor');
-    const st = ed.scrollTop, sl = ed.scrollLeft;
+    const shell = _shellEl || $('code-shell');
+    const st = shell ? shell.scrollTop : 0, sl = shell ? shell.scrollLeft : 0;
     const s = ed.selectionStart, end = ed.selectionEnd;
     const sel = ed.value.slice(s, end) || placeholder;
     ed.value = ed.value.slice(0, s) + before + sel + after + ed.value.slice(end);
     try { ed.focus({ preventScroll: true }); } catch (_) { ed.focus(); }
     ed.setSelectionRange(s + before.length, s + before.length + sel.length);
-    ed.scrollTop = st; ed.scrollLeft = sl;
     ed.dispatchEvent(new Event('input', { bubbles: true }));
+    if (shell) { shell.scrollTop = st; shell.scrollLeft = sl; }
   }
   function webInsertSnippet(snippet, cursorBack = 0) {
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     const ed = $('code-editor');
-    const st = ed.scrollTop, sl = ed.scrollLeft;
+    const shell = _shellEl || $('code-shell');
+    const st = shell ? shell.scrollTop : 0, sl = shell ? shell.scrollLeft : 0;
     const s = ed.selectionStart, end = ed.selectionEnd;
     ed.value = ed.value.slice(0, s) + snippet + ed.value.slice(end);
     const pos = Math.max(s, s + snippet.length - cursorBack);
     try { ed.focus({ preventScroll: true }); } catch (_) { ed.focus(); }
     ed.setSelectionRange(pos, pos);
-    ed.scrollTop = st; ed.scrollLeft = sl;
     ed.dispatchEvent(new Event('input', { bubbles: true }));
+    if (shell) { shell.scrollTop = st; shell.scrollLeft = sl; }
   }
   function webToggleComment() {
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     const ed = $('code-editor');
-    const st = ed.scrollTop, sl = ed.scrollLeft;
+    const shell = _shellEl || $('code-shell');
+    const st = shell ? shell.scrollTop : 0, sl = shell ? shell.scrollLeft : 0;
     const val = ed.value, s = ed.selectionStart, end = ed.selectionEnd;
     const ls = val.lastIndexOf('\n', s - 1) + 1;
     const leIdx = val.indexOf('\n', end);
@@ -5384,8 +5420,8 @@ jobs:
     ed.value = val.slice(0, ls) + rep + val.slice(le);
     try { ed.focus({ preventScroll: true }); } catch (_) { ed.focus(); }
     ed.setSelectionRange(ls, ls + rep.length);
-    ed.scrollTop = st; ed.scrollLeft = sl;
     ed.dispatchEvent(new Event('input', { bubbles: true }));
+    if (shell) { shell.scrollTop = st; shell.scrollLeft = sl; }
   }
 
   if ($('web-style-sel')) $('web-style-sel').onchange = (e) => {
@@ -5503,6 +5539,7 @@ jobs:
   $('code-editor').oninput = () => {
     updateWebActiveLine();
     renderWebEditor(true);
+    ensureCaretVisible();
     updateEditorAutocomplete();
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     recordUndoSnapshot();
@@ -5519,13 +5556,27 @@ jobs:
   $('code-editor').addEventListener('keyup', (e) => {
     if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key)) updateEditorAutocomplete();
     updateWebActiveLine();
+    if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp', 'Enter', 'Home', 'End'].includes(e.key)) ensureCaretVisible();
     scheduleRealtimeBroadcast(false);
   });
-  $('code-editor').addEventListener('scroll', () => {
-    syncWebScroll();
-    const ac = $('ed-ac-pop');
-    if (ac && ac.classList.contains('open')) hideEditorAutocomplete();
-  }, { passive: true });
+  let navCaretRaf = 0;
+  $('code-editor').addEventListener('keydown', (e) => {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) {
+      if (!navCaretRaf) {
+        navCaretRaf = requestAnimationFrame(() => {
+          navCaretRaf = 0;
+          updateWebActiveLine();
+          ensureCaretVisible();
+        });
+      }
+    }
+  });
+  if ($('code-shell')) {
+    $('code-shell').addEventListener('scroll', () => {
+      const ac = $('ed-ac-pop');
+      if (ac && ac.classList.contains('open')) hideEditorAutocomplete();
+    }, { passive: true });
+  }
 
   $('code-editor').addEventListener('keydown', (e) => {
     if (handleAutocompleteKeydown(e)) return;
@@ -7870,12 +7921,12 @@ jobs:
         for (let i = 0; i < Math.min(ln - 1, lines.length); i++) pos += lines[i].length + 1;
         state.jumpHighlightLine = ln;
         state.activeLineNum = ln;
-        ed.focus();
+        try { ed.focus({ preventScroll: true }); } catch (_) { ed.focus(); }
         ed.setSelectionRange(pos, pos);
         renderWebEditor();
+        const shell = _shellEl || $('code-shell');
         const hlKid = $('code-highlight') && $('code-highlight').children[ln - 1];
-        if (hlKid) ed.scrollTop = Math.max(0, hlKid.offsetTop - ed.clientHeight * 0.35);
-        syncWebScroll();
+        if (shell && hlKid) shell.scrollTop = Math.max(0, hlKid.offsetTop - shell.clientHeight * 0.35);
         setTimeout(() => { if (state.jumpHighlightLine === ln) { state.jumpHighlightLine = null; renderWebEditor(); } }, 1500);
       };
       if (file && file !== state.activeFile) {
@@ -8582,10 +8633,11 @@ jobs:
 
     function positionMathTip(lineIndex, colIndex) {
       const stageRect = $('code-stage').getBoundingClientRect();
-      const lineH = parseFloat(getComputedStyle(ed).lineHeight) || (codeFontSize * 1.5);
+      const lineH = parseFloat(getComputedStyle(ed).lineHeight) || (codeFontSize * 1.52);
       const charW = measureMonoCharWidth();
-      const anchorX = stageRect.left + 14 + Math.max(0, colIndex) * charW - ed.scrollLeft;
-      const lineTop = stageRect.top + 12 + lineIndex * lineH - ed.scrollTop;
+      const hlKid = $('code-highlight') && $('code-highlight').children[lineIndex];
+      const anchorX = stageRect.left + 10 + Math.max(0, colIndex) * charW;
+      const lineTop = stageRect.top + (hlKid ? hlKid.offsetTop : 8 + lineIndex * lineH);
       const lineBot = lineTop + lineH;
       tip.style.visibility = 'hidden';
       tip.classList.add('open');
@@ -8688,10 +8740,9 @@ jobs:
 
     function offsetFromMouse(ev) {
       const rect = ed.getBoundingClientRect();
-      const lineH = parseFloat(getComputedStyle(ed).lineHeight) || (codeFontSize * 1.5);
       const charW = measureMonoCharWidth();
-      const lineIdx = Math.floor((ev.clientY - rect.top - 12 + ed.scrollTop) / lineH);
-      const colIdx = Math.floor((ev.clientX - rect.left - 14 + ed.scrollLeft) / charW);
+      const lineIdx = lineIndexFromClientY(ev.clientY);
+      const colIdx = Math.floor((ev.clientX - rect.left - 10) / charW);
       const lines = ed.value.split('\n');
       if (lineIdx < 0 || lineIdx >= lines.length || colIdx < 0) return -1;
       let off = 0;
@@ -8705,10 +8756,10 @@ jobs:
     ed.addEventListener('click', hideMathTip);
     ed.addEventListener('keydown', hideMathTip);
     ed.addEventListener('blur', () => { hideTimer = setTimeout(() => { if (!pointerInTip) hideMathTip(); }, 180); });
-    ed.addEventListener('scroll', () => { if (tip.classList.contains('open')) hideMathTip(); }, { passive: true });
+    if ($('code-shell')) $('code-shell').addEventListener('scroll', () => { if (tip.classList.contains('open')) hideMathTip(); }, { passive: true });
     ed.addEventListener('contextmenu', hideMathTip);
     ed.addEventListener('mousemove', (ev) => {
-      if (!enabled || ev.buttons) { hideMathTip(); return; }
+      if (!enabled || ev.buttons || isCodeZooming) { hideMathTip(); return; }
       clearTimeout(hoverTimer);
       clearTimeout(hideTimer);
       hoverTimer = setTimeout(() => {
@@ -8718,7 +8769,7 @@ jobs:
         if (hit) showMathForRange(hit);
         else if (!pointerInTip && document.activeElement !== ed) hideMathTip();
       }, 300);
-    });
+    }, { passive: true });
     ed.addEventListener('mouseleave', () => {
       clearTimeout(hoverTimer);
       hideTimer = setTimeout(() => { if (!pointerInTip && document.activeElement !== ed) hideMathTip(); }, 220);
@@ -10133,7 +10184,7 @@ jobs:
         closeInlinePop();
         visShell.classList.remove('open');
         if ($('img-view') && $('img-view').style.display !== 'flex') {
-          codeShell.style.display = 'flex';
+          codeShell.style.display = 'block';
           renderWebEditor();
         }
         btnVis.classList.remove('active'); btnVis.setAttribute('aria-selected', 'false');
@@ -10311,7 +10362,8 @@ jobs:
     if (idx < 0 || idx >= lines.length) return;
     const line = lines[idx];
     const m = line.match(/  % ▸\[FOLD:(f\d+):\d+L\]\s*$/);
-    const prevScroll = ed.scrollTop;
+    const shell = _shellEl || $('code-shell');
+    const prevScroll = shell ? shell.scrollTop : 0;
     if (m) {
       // Unfold
       const entry = state.foldedBlocks.get(m[1]);
@@ -10330,8 +10382,8 @@ jobs:
       lines.splice(idx, endIdx - idx + 1, `${line}  % ▸[FOLD:${id}:${hiddenLines.length}L]`);
     }
     ed.value = lines.join('\n');
-    ed.scrollTop = prevScroll;
     renderWebEditor();
+    if (shell) shell.scrollTop = prevScroll;
   }
 
   if ($('code-gutter')) {
@@ -10561,11 +10613,16 @@ jobs:
     const lines = before.split('\n');
     const lineIdx = lines.length - 1;
     const col = lines[lineIdx].length;
-    const lineH = codeFontSize * 1.55;
-    const stageH = $('code-stage') ? $('code-stage').clientHeight : 400;
-    const stageW = $('code-stage') ? $('code-stage').clientWidth : 500;
-    const topPx = Math.max(8, Math.min(stageH - 220, 12 + (lineIdx + 1) * lineH - ed.scrollTop));
-    const leftPx = Math.max(8, Math.min(stageW - 260, 14 + col * (codeFontSize * 0.6) - ed.scrollLeft));
+    const lineH = codeFontSize * 1.52;
+    const split = $('ed-body-split');
+    const stage = $('code-stage');
+    const hlKid = $('code-highlight') && $('code-highlight').children[lineIdx];
+    const splitR = split ? split.getBoundingClientRect() : { top: 0, left: 0, height: 400, width: 500 };
+    const stageR = stage ? stage.getBoundingClientRect() : splitR;
+    const topBase = (stageR.top - splitR.top) + (hlKid ? hlKid.offsetTop + hlKid.offsetHeight : 8 + (lineIdx + 1) * lineH);
+    const leftBase = (stageR.left - splitR.left) + 10 + col * (codeFontSize * 0.6);
+    const topPx = Math.max(8, Math.min(splitR.height - 220, topBase));
+    const leftPx = Math.max(8, Math.min(splitR.width - 260, leftBase));
     pop.style.top = `${Math.round(topPx)}px`;
     pop.style.left = `${Math.round(leftPx)}px`;
     pop.classList.add('open');
@@ -10940,8 +10997,9 @@ jobs:
         const nextVal = cur + sep + bib + '\n';
         ed.value = nextVal;
         ed.setSelectionRange(nextVal.length, nextVal.length);
-        ed.scrollTop = ed.scrollHeight;
         ed.dispatchEvent(new Event('input', { bubbles: true }));
+        const shell = _shellEl || $('code-shell');
+        if (shell) shell.scrollTop = shell.scrollHeight;
         $('doi-modal').classList.remove('open');
         toast('✓ Citation BibTeX ajoutée !');
       } catch (e) {
@@ -11552,50 +11610,58 @@ jobs:
       }
       return null;
     };
-    ed.addEventListener('mousemove', async (e) => {
-      if (!state.activeRepo || !state.files || !state.files.length) return;
-      const rect = ed.getBoundingClientRect();
-      const lineH = codeFontSize * 1.55;
-      const lineIdx = Math.floor((e.clientY - rect.top + ed.scrollTop - 12) / lineH);
-      const lines = (ed.value || '').split('\n');
-      const line = lines[lineIdx] || '';
-      const m = line.match(/\\(?:includegraphics(?:\[[^\]]*\])?|insererImage(?:\[[^\]]*\])?)\{([^}]+)\}/);
-      if (!m) { hideTip(); return; }
-      const f = resolveImageFile(m[1]);
-      if (!f) { hideTip(); return; }
-      clearTimeout(hideTimer);
-      if (lastKey !== f.path) {
-        lastKey = f.path;
-        let cached = state.fileCache.get(f.path);
-        if (!cached || !cached.dataUrl) {
-          try {
-            const blob = await gh(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
-            const rawB64 = String(blob.json.content || '').replace(/\s+/g, '');
-            const ext = f.path.split('.').pop().toLowerCase().replace('jpg', 'jpeg');
-            const mime = ext === 'svg' ? 'image/svg+xml' : `image/${ext}`;
-            cached = { sha: f.sha, dataUrl: `data:${mime};base64,${rawB64}` };
-            state.fileCache.set(f.path, cached);
-          } catch (_) { return; }
-        }
-        if (lastKey !== f.path || !cached || !cached.dataUrl) return;
-        tip.textContent = '';
-        const imgEl = document.createElement('img');
-        imgEl.src = cached.dataUrl;
-        imgEl.alt = '';
-        const nameEl = document.createElement('div');
-        nameEl.className = 'ih-name';
-        nameEl.textContent = f.path;
-        tip.appendChild(imgEl);
-        tip.appendChild(nameEl);
+    let hoverMoveTimer = null;
+    ed.addEventListener('mousemove', (e) => {
+      if (!state.activeRepo || !state.files || !state.files.length || e.buttons || isCodeZooming) {
+        clearTimeout(hoverMoveTimer);
+        if (tip.classList.contains('open')) hideTip();
+        return;
       }
-      tip.classList.add('open');
-      const left = Math.max(8, Math.min(window.innerWidth - 250, e.clientX + 14));
-      const top = Math.max(8, e.clientY - 190);
-      tip.style.left = `${Math.round(left)}px`;
-      tip.style.top = `${Math.round(top)}px`;
-    });
-    ed.addEventListener('mouseleave', () => { hideTimer = setTimeout(hideTip, 120); });
-    ed.addEventListener('scroll', hideTip);
+      const cx = e.clientX, cy = e.clientY;
+      clearTimeout(hoverMoveTimer);
+      hoverMoveTimer = setTimeout(async () => {
+        const lineIdx = lineIndexFromClientY(cy);
+        if (lineIdx < 0) { hideTip(); return; }
+        const lines = (ed.value || '').split('\n');
+        const line = lines[lineIdx] || '';
+        const m = line.match(/\\(?:includegraphics(?:\[[^\]]*\])?|insererImage(?:\[[^\]]*\])?)\{([^}]+)\}/);
+        if (!m) { hideTip(); return; }
+        const f = resolveImageFile(m[1]);
+        if (!f) { hideTip(); return; }
+        clearTimeout(hideTimer);
+        if (lastKey !== f.path) {
+          lastKey = f.path;
+          let cached = state.fileCache.get(f.path);
+          if (!cached || !cached.dataUrl) {
+            try {
+              const blob = await gh(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
+              const rawB64 = String(blob.json.content || '').replace(/\s+/g, '');
+              const ext = f.path.split('.').pop().toLowerCase().replace('jpg', 'jpeg');
+              const mime = ext === 'svg' ? 'image/svg+xml' : `image/${ext}`;
+              cached = { sha: f.sha, dataUrl: `data:${mime};base64,${rawB64}` };
+              state.fileCache.set(f.path, cached);
+            } catch (_) { return; }
+          }
+          if (lastKey !== f.path || !cached || !cached.dataUrl) return;
+          tip.textContent = '';
+          const imgEl = document.createElement('img');
+          imgEl.src = cached.dataUrl;
+          imgEl.alt = '';
+          const nameEl = document.createElement('div');
+          nameEl.className = 'ih-name';
+          nameEl.textContent = f.path;
+          tip.appendChild(imgEl);
+          tip.appendChild(nameEl);
+        }
+        tip.classList.add('open');
+        const left = Math.max(8, Math.min(window.innerWidth - 250, cx + 14));
+        const top = Math.max(8, cy - 190);
+        tip.style.left = `${Math.round(left)}px`;
+        tip.style.top = `${Math.round(top)}px`;
+      }, 140);
+    }, { passive: true });
+    ed.addEventListener('mouseleave', () => { clearTimeout(hoverMoveTimer); hideTimer = setTimeout(hideTip, 120); });
+    if ($('code-shell')) $('code-shell').addEventListener('scroll', () => { clearTimeout(hoverMoveTimer); if (tip.classList.contains('open')) hideTip(); }, { passive: true });
   })();
 
   // --- Overleaf-style editing assists: auto-close pairs, \begin{x} -> \end{x}, skip-over, pair delete ---
