@@ -1179,7 +1179,7 @@
   .pdf-pages-wrap.busy { cursor: wait; }
   .pdf-pages-wrap.zooming .pdf-text-layer { display: none; }
   .pdf-pages-wrap.zooming .pdf-page-card { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16); }
-  .pdf-pages-wrap.zooming .pdf-pages-inner { will-change: transform; }
+  .pdf-pages-wrap.zooming .pdf-pages-inner { will-change: transform; backface-visibility: hidden; }
   .pdf-pages-inner { position: relative; min-width: max-content; user-select: text; -webkit-user-select: text; }
   .pdf-page-card {
     position: relative; background: var(--pdf-page-bg);
@@ -1194,7 +1194,7 @@
     user-select: text; -webkit-user-select: text;
   }
   .pdf-page-card:last-child { margin-bottom: 0; }
-  .pdf-page-card canvas { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; pointer-events: none; }
+  .pdf-page-card canvas { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; pointer-events: none; image-rendering: auto; }
   .pdf-text-layer {
     position: absolute; inset: 0; width: 100% !important; height: 100% !important;
     overflow: clip;
@@ -1204,9 +1204,8 @@
     forced-color-adjust: none;
     transform-origin: 0 0;
     z-index: 2;
-    pointer-events: auto;
-    cursor: text;
-    user-select: text; -webkit-user-select: text;
+    pointer-events: none;
+    user-select: none; -webkit-user-select: none;
     --font-height: 10px;
     --scale-x: 1;
     --rotate: 0deg;
@@ -2057,7 +2056,13 @@
     .scroll-pad { padding: 14px 12px; }
   }
 
-  @media (max-width: 900px) {
+  .pane-splitter { touch-action: none; }
+  @media (pointer: coarse) {
+    .pane-splitter { width: 10px !important; }
+    .splitter-toggle { width: 20px !important; height: 40px !important; }
+  }
+
+  @media (max-width: 768px) {
     input[type="text"], input[type="password"], select, textarea:not(.code-area) { font-size: 16px; }
     .modal { max-width: calc(100vw - 16px); max-height: 90dvh; }
     .pane-splitter { display: none !important; }

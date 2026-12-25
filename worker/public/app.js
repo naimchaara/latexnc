@@ -3932,7 +3932,7 @@ jobs:
       }
       if (!pdfZoomRaf) pdfZoomRaf = requestAnimationFrame(stepPdfZoom);
       clearTimeout(pdfZoomCrispTimer);
-      pdfZoomCrispTimer = setTimeout(settlePdfZoom, 155);
+      pdfZoomCrispTimer = setTimeout(settlePdfZoom, 140);
       return;
     }
     if (!pdfZoomRaf) pdfZoomRaf = requestAnimationFrame(stepPdfZoom);
@@ -4023,7 +4023,7 @@ jobs:
     });
     if ($('side-files')) {
       $('side-files').addEventListener('click', (e) => {
-        if (window.innerWidth <= 900 && e.target && e.target.closest('.file-row:not(.is-dir)')) {
+        if (window.innerWidth <= 768 && e.target && e.target.closest('.file-row:not(.is-dir)')) {
           setMobPane('code');
         }
       });
@@ -4066,14 +4066,14 @@ jobs:
       }
     } catch (_) {}
 
-    foldSide.onmousedown = (e) => e.stopPropagation();
+    foldSide.onpointerdown = (e) => e.stopPropagation();
     foldSide.onclick = (e) => {
       e.stopPropagation();
       const activeLeft = getActiveLeft();
       if (activeLeft) activeLeft.classList.toggle('collapsed');
       updateFoldArrows();
     };
-    foldPdf.onmousedown = (e) => e.stopPropagation();
+    foldPdf.onpointerdown = (e) => e.stopPropagation();
     foldPdf.onclick = (e) => {
       e.stopPropagation();
       if (codeCol.classList.contains('collapsed')) {
@@ -4094,21 +4094,31 @@ jobs:
 
     const startDrag = (splitter, onMove) => (ev) => {
       if (ev.target.closest('.splitter-toggle')) return;
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
       ev.preventDefault();
       document.body.classList.add('resizing');
       splitter.classList.add('dragging');
-      const move = (e) => onMove(e.clientX);
-      const up = () => {
+      const pid = ev.pointerId;
+      try { if (splitter.setPointerCapture) splitter.setPointerCapture(pid); } catch (_) {}
+      const move = (e) => {
+        if (e.pointerId !== undefined && pid !== undefined && e.pointerId !== pid) return;
+        onMove(e.clientX);
+      };
+      const up = (e) => {
+        if (e && e.pointerId !== undefined && pid !== undefined && e.pointerId !== pid) return;
         document.body.classList.remove('resizing');
         splitter.classList.remove('dragging');
-        window.removeEventListener('mousemove', move);
-        window.removeEventListener('mouseup', up);
+        try { if (splitter.releasePointerCapture) splitter.releasePointerCapture(pid); } catch (_) {}
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
       };
-      window.addEventListener('mousemove', move);
-      window.addEventListener('mouseup', up);
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
     };
 
-    sp1.addEventListener('mousedown', startDrag(sp1, (cx) => {
+    sp1.addEventListener('pointerdown', startDrag(sp1, (cx) => {
       const studioRect = $('studio-shell').getBoundingClientRect();
       const activeLeft = getActiveLeft();
       const rawW = Math.round(cx - studioRect.left);
@@ -4124,7 +4134,7 @@ jobs:
       updateFoldArrows();
     }));
 
-    sp2.addEventListener('mousedown', startDrag(sp2, (cx) => {
+    sp2.addEventListener('pointerdown', startDrag(sp2, (cx) => {
       const studioRect = $('studio-shell').getBoundingClientRect();
       const activeLeft = getActiveLeft();
       const sideW = (!activeLeft || activeLeft.classList.contains('collapsed') ? 0 : activeLeft.getBoundingClientRect().width) + sp1.getBoundingClientRect().width;
@@ -6380,7 +6390,7 @@ jobs:
     let selClientY = 0;
     let selScrollRaf = 0;
 
-    const caretPointInPdf = (x, y) => {
+    const caretTextNodeInPdf = (x, y) => {
       let node = null, offset = 0;
       if (document.caretPositionFromPoint) {
         const pos = document.caretPositionFromPoint(x, y);
@@ -6389,46 +6399,49 @@ jobs:
         const rng = document.caretRangeFromPoint(x, y);
         if (rng) { node = rng.startContainer; offset = rng.startOffset; }
       }
-      if (!node) return null;
-      const el = node.nodeType === 3 ? node.parentElement : node;
-      if (!el || !el.closest || !el.closest('#pdf-pages-wrap .pdf-text-layer')) return null;
+      // ONLY accept an actual Text node inside a .pdf-text-layer span (never a container div, so selection never jumps across the whole page!)
+      if (!node || node.nodeType !== 3) return null;
+      const el = node.parentElement;
+      if (!el || el.tagName !== 'SPAN' || !el.closest || !el.closest('#pdf-pages-wrap .pdf-text-layer')) return null;
       return { node, offset };
     };
 
     const stepPdfSelectionAutoScroll = () => {
       if (!pdfSelecting) { selScrollRaf = 0; return; }
-      const r = wrap.getBoundingClientRect();
-      const edge = 54;
-      let vx = 0, vy = 0;
-      if (selClientX < r.left + edge) {
-        const t = Math.min(1.8, (r.left + edge - selClientX) / edge);
-        vx = -Math.round(2 + t * t * 10);
-      } else if (selClientX > r.right - edge) {
-        const t = Math.min(1.8, (selClientX - (r.right - edge)) / edge);
-        vx = Math.round(2 + t * t * 10);
-      }
-      if (selClientY < r.top + edge) {
-        const t = Math.min(1.8, (r.top + edge - selClientY) / edge);
-        vy = -Math.round(2 + t * t * 11);
-      } else if (selClientY > r.bottom - edge) {
-        const t = Math.min(1.8, (selClientY - (r.bottom - edge)) / edge);
-        vy = Math.round(2 + t * t * 11);
-      }
-      if (vx !== 0 || vy !== 0) {
-        const prevL = wrap.scrollLeft, prevT = wrap.scrollTop;
-        if (vx !== 0) wrap.scrollLeft = Math.max(0, Math.min(wrap.scrollWidth - wrap.clientWidth, prevL + vx));
-        if (vy !== 0) wrap.scrollTop = Math.max(0, Math.min(wrap.scrollHeight - wrap.clientHeight, prevT + vy));
-        if (wrap.scrollLeft !== prevL || wrap.scrollTop !== prevT) {
-          const sel = window.getSelection && window.getSelection();
-          if (sel && sel.rangeCount > 0 && typeof sel.extend === 'function') {
-            const px = Math.max(r.left + 12, Math.min(r.right - 12, selClientX));
-            const py = Math.max(r.top + 12, Math.min(r.bottom - 12, selClientY));
-            const hit = caretPointInPdf(px, py);
-            if (hit) {
-              try { sel.extend(hit.node, hit.offset); } catch (_) {}
+      const sel = window.getSelection && window.getSelection();
+      if (sel && !sel.isCollapsed) {
+        const r = wrap.getBoundingClientRect();
+        const edge = 38;
+        let vx = 0, vy = 0;
+        if (selClientX < r.left + edge) {
+          const t = Math.min(1.8, (r.left + edge - selClientX) / edge);
+          vx = -Math.round(2 + t * t * 9);
+        } else if (selClientX > r.right - edge) {
+          const t = Math.min(1.8, (selClientX - (r.right - edge)) / edge);
+          vx = Math.round(2 + t * t * 9);
+        }
+        if (selClientY < r.top + edge) {
+          const t = Math.min(1.8, (r.top + edge - selClientY) / edge);
+          vy = -Math.round(2 + t * t * 10);
+        } else if (selClientY > r.bottom - edge) {
+          const t = Math.min(1.8, (selClientY - (r.bottom - edge)) / edge);
+          vy = Math.round(2 + t * t * 10);
+        }
+        if (vx !== 0 || vy !== 0) {
+          const prevL = wrap.scrollLeft, prevT = wrap.scrollTop;
+          if (vx !== 0) wrap.scrollLeft = Math.max(0, Math.min(wrap.scrollWidth - wrap.clientWidth, prevL + vx));
+          if (vy !== 0) wrap.scrollTop = Math.max(0, Math.min(wrap.scrollHeight - wrap.clientHeight, prevT + vy));
+          if (wrap.scrollLeft !== prevL || wrap.scrollTop !== prevT) {
+            if (sel.rangeCount > 0 && typeof sel.extend === 'function') {
+              const px = Math.max(r.left + 12, Math.min(r.right - 12, selClientX));
+              const py = Math.max(r.top + 12, Math.min(r.bottom - 12, selClientY));
+              const hit = caretTextNodeInPdf(px, py);
+              if (hit) {
+                try { sel.extend(hit.node, hit.offset); } catch (_) {}
+              }
             }
+            if (vy !== 0) scheduleVisiblePdfRender(true);
           }
-          if (vy !== 0) scheduleVisiblePdfRender(true);
         }
       }
       selScrollRaf = requestAnimationFrame(stepPdfSelectionAutoScroll);
@@ -6436,9 +6449,10 @@ jobs:
 
     wrap.addEventListener('mousedown', (ev) => {
       if (ev.button !== 0) return;
-      if (!ev.target || (ev.target.tagName !== 'SPAN' && !ev.target.classList.contains('pdf-text-layer'))) {
+      if (!ev.target || ev.target.tagName !== 'SPAN') {
         const sel = window.getSelection && window.getSelection();
         if (sel && !sel.isCollapsed) sel.removeAllRanges();
+        return;
       }
       pdfSelecting = true;
       selClientX = ev.clientX;
