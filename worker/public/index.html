@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="theme-color" content="#0B0C0E" />
@@ -79,6 +79,7 @@
     line-height: 1.45; overflow: hidden;
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
   a { color: var(--accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
@@ -2067,7 +2068,8 @@
   @media (max-width: 768px) {
     input[type="text"], input[type="password"], select, textarea:not(.code-area) { font-size: 16px; }
     .modal { max-width: calc(100vw - 16px); max-height: 90dvh; }
-    .pane-splitter { display: none !important; }
+    .pane-splitter, .outline-vsplit, .outline-pane { display: none !important; }
+    .side-body { flex: 1 1 auto !important; }
     .mob-ed-bar { display: flex; }
     .studio { flex-direction: column; overflow: hidden; }
     .studio .sidebar, .studio .review-left-pane, .studio .editor-col, .studio .preview-col {

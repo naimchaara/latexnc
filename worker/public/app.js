@@ -3968,7 +3968,13 @@ jobs:
   }, { passive: false });
 
   // Mobile / Tablet 2-finger Touch Pinch-to-Zoom (Android & iOS Safari/Chrome) for PDF Preview & Code Editor
+  // Prevents outer browser viewport pinch-zoom from trapping toolbars off-screen on iOS/Android
   (() => {
+    const preventOuterGesture = (e) => { e.preventDefault(); };
+    document.addEventListener('gesturestart', preventOuterGesture, { passive: false });
+    document.addEventListener('gesturechange', preventOuterGesture, { passive: false });
+    document.addEventListener('gestureend', preventOuterGesture, { passive: false });
+
     const bindPinchZoom = (el, getCurrent, onZoom, onEnd) => {
       if (!el) return;
       let startDist = 0;
@@ -3977,7 +3983,7 @@ jobs:
       el.addEventListener('touchstart', (e) => {
         if (e.touches && e.touches.length === 2) {
           const t0 = e.touches[0], t1 = e.touches[1];
-          startDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1;
+          startDist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
           startVal = getCurrent();
           pinching = true;
         }
@@ -3986,7 +3992,7 @@ jobs:
         if (!pinching || !e.touches || e.touches.length !== 2) return;
         e.preventDefault();
         const t0 = e.touches[0], t1 = e.touches[1];
-        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || startDist;
+        const dist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
         const midX = (t0.clientX + t1.clientX) * 0.5;
         const midY = (t0.clientY + t1.clientY) * 0.5;
         onZoom(startVal * (dist / startDist), midX, midY);
@@ -4000,8 +4006,20 @@ jobs:
       el.addEventListener('touchend', endPinch, { passive: true });
       el.addEventListener('touchcancel', endPinch, { passive: true });
     };
-    bindPinchZoom($('pdf-pages-wrap'), () => pdfZoomTarget || state.pdfZoom || 1, (z, mx, my) => applyPdfZoom(z, mx, my), null);
-    bindPinchZoom($('code-shell'), () => codeZoomTargetPx || codeFontSize || 12, (px, _mx, my) => applyCodeZoom(px, my), null);
+    bindPinchZoom($('pdf-pages-wrap'), () => state.pdfZoom || pdfZoomTarget || 1, (z, mx, my) => applyPdfZoom(z, mx, my), () => { if (pdfIsZooming) settlePdfZoom(); });
+    bindPinchZoom($('code-shell'), () => codeFontSize || codeZoomTargetPx || 12, (px, _mx, my) => applyCodeZoom(px, my), () => { if (isCodeZooming) settleCodeZoom(); });
+
+    // 1-tap reset to 100% zoom when tapping/clicking the % label
+    if ($('pdf-zoom-lbl')) {
+      $('pdf-zoom-lbl').style.cursor = 'pointer';
+      $('pdf-zoom-lbl').title = '100%';
+      $('pdf-zoom-lbl').onclick = () => { applyPdfZoom(1); };
+    }
+    if ($('code-zoom-lbl')) {
+      $('code-zoom-lbl').style.cursor = 'pointer';
+      $('code-zoom-lbl').title = '100%';
+      $('code-zoom-lbl').onclick = () => { applyCodeZoom(12); };
+    }
   })();
 
   // Mobile / Tablet Editor Bottom Navigation Bar (Files / Code / PDF)
