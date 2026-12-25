@@ -3893,7 +3893,7 @@ jobs:
     pdfZoomRaf = requestAnimationFrame(stepPdfZoom);
   }
 
-  function applyPdfZoom(z, clientX = null, clientY = null) {
+  function applyPdfZoom(z, clientX = null, clientY = null, directTouch = false) {
     const wrap = $('pdf-pages-wrap');
     const inner = $('pdf-pages-inner');
     const cards = state.pdfCards || [];
@@ -3932,9 +3932,14 @@ jobs:
         pdfZoomUseGpu = Boolean(inner && inner.offsetHeight > 0 && inner.offsetHeight <= 14000);
         wrap.classList.add('zooming');
       }
-      if (!pdfZoomRaf) pdfZoomRaf = requestAnimationFrame(stepPdfZoom);
+      if (directTouch) {
+        if (pdfZoomRaf) { cancelAnimationFrame(pdfZoomRaf); pdfZoomRaf = 0; }
+        commitPdfZoom(pdfZoomTarget);
+      } else if (!pdfZoomRaf) {
+        pdfZoomRaf = requestAnimationFrame(stepPdfZoom);
+      }
       clearTimeout(pdfZoomCrispTimer);
-      pdfZoomCrispTimer = setTimeout(settlePdfZoom, 140);
+      pdfZoomCrispTimer = setTimeout(settlePdfZoom, directTouch ? 180 : 140);
       return;
     }
     if (!pdfZoomRaf) pdfZoomRaf = requestAnimationFrame(stepPdfZoom);
@@ -3968,47 +3973,48 @@ jobs:
     }
   }, { passive: false });
 
-  // Mobile / Tablet 2-finger Touch Pinch-to-Zoom (Android & iOS Safari/Chrome) for PDF Preview & Code Editor
-  // Prevents outer browser viewport pinch-zoom from trapping toolbars off-screen on iOS/Android
+  // Mobile / Tablet 2-finger Touch Pinch-to-Zoom ONLY on PDF Preview (never on Code Editor, never traps outer browser viewport!)
   (() => {
     const preventOuterGesture = (e) => { e.preventDefault(); };
     document.addEventListener('gesturestart', preventOuterGesture, { passive: false });
     document.addEventListener('gesturechange', preventOuterGesture, { passive: false });
     document.addEventListener('gestureend', preventOuterGesture, { passive: false });
+    // Prevent 2-finger browser pinch-zoom anywhere outside PDF so toolbars/buttons can NEVER get zoomed off-screen
+    document.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches.length >= 2) e.preventDefault();
+    }, { passive: false });
 
-    const bindPinchZoom = (el, getCurrent, onZoom, onEnd) => {
-      if (!el) return;
+    const pdfCol = $('ed-pdf-col');
+    if (pdfCol) {
       let startDist = 0;
       let startVal = 1;
       let pinching = false;
-      el.addEventListener('touchstart', (e) => {
+      pdfCol.addEventListener('touchstart', (e) => {
         if (e.touches && e.touches.length === 2) {
+          e.preventDefault();
           const t0 = e.touches[0], t1 = e.touches[1];
           startDist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
-          startVal = getCurrent();
+          startVal = pdfIsZooming ? (pdfZoomVisual || state.pdfZoom || 1) : (state.pdfZoom || 1);
           pinching = true;
         }
-      }, { passive: true });
-      el.addEventListener('touchmove', (e) => {
+      }, { passive: false });
+      pdfCol.addEventListener('touchmove', (e) => {
         if (!pinching || !e.touches || e.touches.length !== 2) return;
         e.preventDefault();
         const t0 = e.touches[0], t1 = e.touches[1];
         const dist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
         const midX = (t0.clientX + t1.clientX) * 0.5;
         const midY = (t0.clientY + t1.clientY) * 0.5;
-        onZoom(startVal * (dist / startDist), midX, midY);
+        applyPdfZoom(startVal * (dist / startDist), midX, midY, true);
       }, { passive: false });
       const endPinch = (e) => {
         if (pinching && (!e.touches || e.touches.length < 2)) {
           pinching = false;
-          if (onEnd) onEnd();
         }
       };
-      el.addEventListener('touchend', endPinch, { passive: true });
-      el.addEventListener('touchcancel', endPinch, { passive: true });
-    };
-    bindPinchZoom($('pdf-pages-wrap'), () => state.pdfZoom || pdfZoomTarget || 1, (z, mx, my) => applyPdfZoom(z, mx, my), () => { if (pdfIsZooming) settlePdfZoom(); });
-    bindPinchZoom($('code-shell'), () => codeFontSize || codeZoomTargetPx || 12, (px, _mx, my) => applyCodeZoom(px, my), () => { if (isCodeZooming) settleCodeZoom(); });
+      pdfCol.addEventListener('touchend', endPinch, { passive: true });
+      pdfCol.addEventListener('touchcancel', endPinch, { passive: true });
+    }
 
     // 1-tap reset to 100% zoom when tapping/clicking the % label
     if ($('pdf-zoom-lbl')) {
