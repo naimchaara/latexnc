@@ -3043,24 +3043,28 @@ jobs:
     }
   }
 
+  let isCodeZooming = false;
   let wrapSyncRaf = 0;
   function syncGutterWrapHeights() {
-    if (wrapSyncRaf) return;
+    if (isCodeZooming || wrapSyncRaf) return;
     wrapSyncRaf = requestAnimationFrame(() => {
       wrapSyncRaf = 0;
+      if (isCodeZooming) return;
       const ed = $('code-editor');
       const hl = $('code-highlight');
       const gut = $('code-gutter');
       if (!ed || !hl || !gut || ed.clientWidth <= 0) return;
+      if ($('code-shell') && $('code-shell').classList.contains('no-wrap')) {
+        hl.style.width = '';
+        const gutKids = gut.children;
+        for (let i = 0; i < gutKids.length; i++) if (gutKids[i].style.height) gutKids[i].style.height = '';
+        return;
+      }
       hl.style.width = `${ed.clientWidth}px`;
       const hlKids = hl.children;
       const gutKids = gut.children;
       const count = Math.min(hlKids.length, gutKids.length);
       if (!count) return;
-      if ($('code-shell') && $('code-shell').classList.contains('no-wrap')) {
-        for (let i = 0; i < count; i++) if (gutKids[i].style.height) gutKids[i].style.height = '';
-        return;
-      }
       // Fast estimate of max chars per single visual line so short lines skip layout measurement!
       const innerW = Math.max(120, ed.clientWidth - 20);
       const charW = codeFontSize * 0.605;
@@ -3084,7 +3088,7 @@ jobs:
     });
   }
   if (typeof ResizeObserver !== 'undefined' && $('code-stage')) {
-    new ResizeObserver(() => syncGutterWrapHeights()).observe($('code-stage'));
+    new ResizeObserver(() => { if (!isCodeZooming) syncGutterWrapHeights(); }).observe($('code-stage'));
   }
 
   let outlineDebounceTimer = null;
@@ -3136,7 +3140,8 @@ jobs:
       }
     }
 
-    if (ed.clientWidth > 0) hl.style.width = `${ed.clientWidth}px`;
+    if ($('code-shell') && $('code-shell').classList.contains('no-wrap')) hl.style.width = '';
+    else if (ed.clientWidth > 0) hl.style.width = `${ed.clientWidth}px`;
     hl.innerHTML = highlightLatex(src, state.jumpHighlightLine, state.activeLineNum, isBib);
     const errMap = state.compileErrors instanceof Map ? state.compileErrors : null;
     const curFile = state.activeFile || '';
@@ -3181,31 +3186,53 @@ jobs:
     }
     state.trueLineMap = trueLineMap;
     const maxTrueLine = Math.max(1, dispNum - 1);
-    gut.style.setProperty('--gutter-digits', String(Math.max(2, String(maxTrueLine).length)));
+    const digits = String(Math.max(2, String(maxTrueLine).length));
+    if ($('code-shell')) $('code-shell').style.setProperty('--gutter-digits', digits);
+    gut.style.setProperty('--gutter-digits', digits);
     gut.innerHTML = g.join('');
     syncGutterWrapHeights();
-    syncWebScroll();
+    syncWebScroll(true);
     if (fastSingleLine) scheduleWebOutline();
     else renderWebOutline();
     scheduleWordPageCount();
   }
 
+  // 120fps GPU-composited scroll sync (translate3d on highlight & gutter — ZERO scrollTop main-thread repaints!)
+  const _edEl = $('code-editor');
+  const _hlEl = $('code-highlight');
+  const _gutEl = $('code-gutter');
   let cursorScrollRaf = 0;
-  function syncWebScroll() {
-    const ed = $('code-editor');
-    const hl = $('code-highlight');
-    const gut = $('code-gutter');
+  let lastSyncTop = -1;
+  let lastSyncLeft = -1;
+  function syncWebScroll(force = false) {
+    const ed = _edEl || $('code-editor');
+    const hl = _hlEl || $('code-highlight');
+    const gut = _gutEl || $('code-gutter');
+    if (!ed) return;
+    const st = ed.scrollTop;
+    const sl = ed.scrollLeft;
+    if (!force && st === lastSyncTop && sl === lastSyncLeft) return;
+    lastSyncTop = st;
+    lastSyncLeft = sl;
     if (hl) {
-      hl.scrollTop = ed.scrollTop;
-      if (hl.scrollLeft !== ed.scrollLeft) hl.scrollLeft = ed.scrollLeft;
+      hl.style.transform = sl ? `translate3d(${-sl}px, ${-st}px, 0)` : `translate3d(0, ${-st}px, 0)`;
     }
-    if (gut) gut.scrollTop = ed.scrollTop;
+    if (gut) {
+      gut.style.transform = `translate3d(0, ${-st}px, 0)`;
+    }
     if (rt && rt.peers && rt.peers.size > 0 && !cursorScrollRaf) {
       cursorScrollRaf = requestAnimationFrame(() => {
         cursorScrollRaf = 0;
         renderRemoteCursors();
       });
     }
+  }
+  if ($('code-gutter-vp')) {
+    $('code-gutter-vp').addEventListener('wheel', (e) => {
+      if (e.ctrlKey || e.metaKey) return;
+      const ed = _edEl || $('code-editor');
+      if (ed && e.deltaY) { ed.scrollTop += e.deltaY; syncWebScroll(); }
+    }, { passive: true });
   }
 
   // Unified Editor Theme Switcher (Code AND Visual ALWAYS share the exact same light/dark mode!)
@@ -3221,7 +3248,7 @@ jobs:
     try { localStorage.setItem('latexnc_web_word_wrap', wordWrapOn ? '1' : '0'); } catch (_) {}
     if (!bootDone) return;
     syncGutterWrapHeights();
-    syncWebScroll();
+    syncWebScroll(true);
   }
   function applyEditorTheme(themeName) {
     const t = themeName === 'dark' ? 'dark' : 'light';
@@ -3274,29 +3301,43 @@ jobs:
   let codeZoomRaf = 0;
   let codeZoomTargetPx = codeFontSize;
   let codeZoomSaveTimer = null;
-  function commitCodeZoom(px) {
+  let lastAppliedCodePx = 0;
+  function commitCodeZoom(px, fromBoot = false) {
+    const prevPx = codeFontSize || 12;
     codeFontSize = Math.max(8.5, Math.min(26, +px.toFixed(2)));
-    $('code-shell').style.setProperty('--ed-size', `${codeFontSize}px`);
+    const qPx = Math.round(codeFontSize * 4) / 4; // 0.25px quantization avoids redundant sub-pixel reflows
     $('code-zoom-lbl').textContent = `${Math.round((codeFontSize / 12) * 100)}%`;
+    if (qPx !== lastAppliedCodePx) {
+      const ed = _edEl || $('code-editor');
+      const anchorLine = (!fromBoot && ed && prevPx > 0) ? (ed.scrollTop / (prevPx * 1.52)) : null;
+      lastAppliedCodePx = qPx;
+      $('code-shell').style.setProperty('--ed-size', `${qPx}px`);
+      if (anchorLine !== null && ed) {
+        ed.scrollTop = Math.max(0, Math.round(anchorLine * qPx * 1.52));
+        syncWebScroll(true);
+      }
+    }
     clearTimeout(codeZoomSaveTimer);
     codeZoomSaveTimer = setTimeout(() => {
+      isCodeZooming = false;
       try { localStorage.setItem('latexnc_web_code_px', String(codeFontSize)); } catch (_) {}
       syncGutterWrapHeights();
-      renderRemoteCursors();
-    }, 120);
+      syncWebScroll(true);
+      if (bootDone) renderRemoteCursors();
+    }, 110);
   }
   function stepCodeZoom() {
     const diff = codeZoomTargetPx - codeFontSize;
-    if (Math.abs(diff) < 0.04) {
+    if (Math.abs(diff) < 0.14) {
       codeZoomRaf = 0;
       commitCodeZoom(codeZoomTargetPx);
-      syncGutterWrapHeights();
       return;
     }
-    commitCodeZoom(codeFontSize + diff * 0.36);
+    commitCodeZoom(codeFontSize + diff * 0.52);
     codeZoomRaf = requestAnimationFrame(stepCodeZoom);
   }
   function applyCodeZoom(px) {
+    isCodeZooming = true;
     codeZoomTargetPx = Math.max(8.5, Math.min(26, px));
     if (!codeZoomRaf) codeZoomRaf = requestAnimationFrame(stepCodeZoom);
   }
@@ -3621,7 +3662,7 @@ jobs:
     if (!pdfZoomRaf) pdfZoomRaf = requestAnimationFrame(stepPdfZoom);
   }
   applySideZoom(sideZoom);
-  commitCodeZoom(codeFontSize);
+  commitCodeZoom(codeFontSize, true);
   $('pdf-zoom-lbl').textContent = `${Math.round(state.pdfZoom * 100)}%`;
 
   $('btn-side-zout').onclick = () => applySideZoom(sideZoom / 1.096);
@@ -8664,7 +8705,7 @@ jobs:
     ed.addEventListener('click', hideMathTip);
     ed.addEventListener('keydown', hideMathTip);
     ed.addEventListener('blur', () => { hideTimer = setTimeout(() => { if (!pointerInTip) hideMathTip(); }, 180); });
-    ed.addEventListener('scroll', hideMathTip, { passive: true });
+    ed.addEventListener('scroll', () => { if (tip.classList.contains('open')) hideMathTip(); }, { passive: true });
     ed.addEventListener('contextmenu', hideMathTip);
     ed.addEventListener('mousemove', (ev) => {
       if (!enabled || ev.buttons) { hideMathTip(); return; }
