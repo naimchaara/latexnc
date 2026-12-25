@@ -3141,9 +3141,20 @@ jobs:
     const errMap = state.compileErrors instanceof Map ? state.compileErrors : null;
     const curFile = state.activeFile || '';
     const g = [];
+    let dispNum = 1;
+    const foldTotal = (id, depth = 0) => {
+      const ent = state.foldedBlocks instanceof Map ? state.foldedBlocks.get(id) : null;
+      if (!ent || depth > 12) return 0;
+      let t = ent.lineCount || 0;
+      for (const mm of String(ent.hidden || '').matchAll(/% ▸\[FOLD:(f\d+):\d+L\]/g)) t += foldTotal(mm[1], depth + 1);
+      return t;
+    };
     for (let i = 1; i <= n; i++) {
       const lineTxt = srcLines[i - 1] || '';
-      const isFolded = /% ▸\[FOLD:f\d+:\d+L\]\s*$/.test(lineTxt);
+      const foldM = lineTxt.match(/% ▸\[FOLD:(f\d+):\d+L\]\s*$/);
+      const isFolded = Boolean(foldM);
+      const myNum = dispNum;
+      dispNum += 1 + (foldM ? foldTotal(foldM[1]) : 0);
       const isFoldable = !isFolded && isFoldableLatexLine(lineTxt);
       let cls = 'gl';
       if (state.jumpHighlightLine === i) cls += ' active-jump';
@@ -3161,8 +3172,8 @@ jobs:
         ? `<button type="button" class="fold-btn" data-fold-line="${i}" title="Déplier">▸</button>`
         : (isFoldable ? `<button type="button" class="fold-btn" data-fold-line="${i}" title="Replier">▾</button>` : '');
       g.push(errMsg
-        ? `<div class="${cls}" data-line="${i}" data-err-line="${i}" title="${esc(errMsg)}">${revBtn}${foldBtn}${i}</div>`
-        : `<div class="${cls}" data-line="${i}">${revBtn}${foldBtn}${i}</div>`);
+        ? `<div class="${cls}" data-line="${i}" data-err-line="${i}" title="${esc(errMsg)}">${revBtn}${foldBtn}${myNum}</div>`
+        : `<div class="${cls}" data-line="${i}">${revBtn}${foldBtn}${myNum}</div>`);
     }
     gut.innerHTML = g.join('');
     syncGutterWrapHeights();
