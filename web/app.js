@@ -3057,11 +3057,15 @@ jobs:
       const gutKids = gut.children;
       const count = Math.min(hlKids.length, gutKids.length);
       if (!count) return;
+      if ($('code-shell') && $('code-shell').classList.contains('no-wrap')) {
+        for (let i = 0; i < count; i++) if (gutKids[i].style.height) gutKids[i].style.height = '';
+        return;
+      }
       // Fast estimate of max chars per single visual line so short lines skip layout measurement!
-      const innerW = Math.max(120, ed.clientWidth - 30);
+      const innerW = Math.max(120, ed.clientWidth - 20);
       const charW = codeFontSize * 0.605;
       const safeChars = Math.max(16, Math.floor(innerW / charW) - 2);
-      const lineH = codeFontSize * 1.55;
+      const lineH = codeFontSize * 1.52;
       const lines = (ed.value || '').split('\n');
       const updates = [];
       for (let i = 0; i < count; i++) {
@@ -3187,10 +3191,23 @@ jobs:
   }
 
   // Unified Editor Theme Switcher (Code AND Visual ALWAYS share the exact same light/dark mode!)
+  let wordWrapOn = (() => { try { return localStorage.getItem('latexnc_web_word_wrap') !== '0'; } catch (_) { return true; } })();
+  function applyWordWrap(on) {
+    wordWrapOn = Boolean(on);
+    const shell = $('code-shell');
+    if (shell) shell.classList.toggle('no-wrap', !wordWrapOn);
+    const btn = $('btn-wordwrap-toggle');
+    if (btn) btn.classList.toggle('on', wordWrapOn);
+    try { localStorage.setItem('latexnc_web_word_wrap', wordWrapOn ? '1' : '0'); } catch (_) {}
+    syncGutterWrapHeights();
+    syncWebScroll();
+  }
   function applyEditorTheme(themeName) {
     const t = themeName === 'dark' ? 'dark' : 'light';
     const shell = $('code-shell');
-    if (shell) shell.className = `code-shell ed-theme-${t}`;
+    if (shell) {
+      shell.className = `code-shell ed-theme-${t}${wordWrapOn ? '' : ' no-wrap'}`;
+    }
     const vis = $('visual-editor');
     if (vis) {
       vis.classList.remove('ed-theme-light', 'ed-theme-dark');
@@ -3205,11 +3222,13 @@ jobs:
     try { localStorage.setItem('latexnc_web_ed_theme', t); } catch (_) {}
   }
   applyEditorTheme((() => { try { return localStorage.getItem('latexnc_web_ed_theme') || 'light'; } catch (_) { return 'light'; } })());
+  applyWordWrap(wordWrapOn);
   if ($('ed-theme-sel')) $('ed-theme-sel').onchange = (e) => applyEditorTheme(e.target.value);
+  if ($('btn-wordwrap-toggle')) $('btn-wordwrap-toggle').onclick = () => applyWordWrap(!wordWrapOn);
 
   // --- Independent Smooth 60fps Zoom for ALL 3 Panes (Sidebar, Code Editor, PDF Preview) ---
   let sideZoom = (() => { try { return parseFloat(localStorage.getItem('latexnc_web_side_zoom') || '1') || 1; } catch (_) { return 1; } })();
-  let codeFontSize = (() => { try { return parseFloat(localStorage.getItem('latexnc_web_code_px') || '13') || 13; } catch (_) { return 13; } })();
+  let codeFontSize = (() => { try { return parseFloat(localStorage.getItem('latexnc_web_code_px') || '12') || 12; } catch (_) { return 12; } })();
   state.pdfZoom = (() => { try { return parseFloat(localStorage.getItem('latexnc_web_pdf_zoom') || '1') || 1; } catch (_) { return 1; } })();
 
   // Unified wheel zoom factor (smooth, x1.2 speed for BOTH Code and PDF)
@@ -3237,7 +3256,7 @@ jobs:
   function commitCodeZoom(px) {
     codeFontSize = Math.max(8.5, Math.min(26, +px.toFixed(2)));
     $('code-shell').style.setProperty('--ed-size', `${codeFontSize}px`);
-    $('code-zoom-lbl').textContent = `${Math.round((codeFontSize / 13) * 100)}%`;
+    $('code-zoom-lbl').textContent = `${Math.round((codeFontSize / 12) * 100)}%`;
     clearTimeout(codeZoomSaveTimer);
     codeZoomSaveTimer = setTimeout(() => {
       try { localStorage.setItem('latexnc_web_code_px', String(codeFontSize)); } catch (_) {}
@@ -11846,6 +11865,7 @@ jobs:
     ': archive le dépôt et le retire de la liste pour tout le monde sans reconnexion.':': archives the repository and removes it from the list for everyone without re-authenticating.',
     '⚠ Tout le contenu des dossiers sélectionnés sera également supprimé (visible dans l’Historique).':'⚠ All contents of the selected folders will also be deleted (still recoverable in History).',
     'En attente':'Pending','Traités':'Resolved','Commenter chaque ligne et proposer un remplacement':'Comment on any line and suggest a replacement',
+    'Retour à la ligne auto':'Auto word wrap','Activer ou désactiver le retour à la ligne automatique':'Toggle automatic word wrap',
     'Recompilation auto désactivée sur les projets partagés':'Auto-compile is disabled on shared projects',
     'Désactivée sur les projets partagés':'Disabled on shared projects',
     'Aucun compilateur disponible pour le moment (vérifiez Render ou réessayez dans quelques secondes).':'No compiler available right now (check Render or try again in a few seconds).',
