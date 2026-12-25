@@ -3162,12 +3162,16 @@ jobs:
     }
   }
 
-  // Independent Editor Theme Switcher (Clair / Sombre only)
+  // Independent Editor Theme Switcher (Clair / Sombre only — syncs Code & Visual)
   function applyEditorTheme(themeName) {
     const t = themeName === 'dark' ? 'dark' : 'light';
     const shell = $('code-shell');
-    if (!shell) return;
-    shell.className = `code-shell ed-theme-${t}`;
+    if (shell) shell.className = `code-shell ed-theme-${t}`;
+    const vis = $('visual-editor');
+    if (vis) {
+      vis.classList.remove('ed-theme-light', 'ed-theme-dark');
+      vis.classList.add(`ed-theme-${t}`);
+    }
     const split = $('ed-body-split');
     if (split) {
       split.classList.remove('ed-theme-light', 'ed-theme-dark');
@@ -3240,9 +3244,6 @@ jobs:
   let pdfScrollRenderTimer = null;
   let pdfCrispSeq = 0;
   let activePdfRenderTask = null;
-  let pdfLayoutZoom = state.pdfZoom || 1;
-  let pdfStageBaseW = 0;
-  let pdfStageBaseH = 0;
   let pdfZoomAnchorX = null;
   let pdfZoomAnchorY = null;
 
@@ -3254,34 +3255,50 @@ jobs:
     }
   }
 
-  // O(log N) visible page range lookup using cached card layout (ZERO getBoundingClientRect reflows!)
-  function getVisiblePdfRange(scaleFactor = 1) {
+  function recomputePdfPrefixSums() {
+    const cards = state.pdfCards || [];
+    let acc = 0;
+    for (let i = 0; i < cards.length; i++) {
+      cards[i]._sumFitHBefore = acc;
+      acc += (cards[i]._fitH || 842);
+    }
+  }
+
+  function getPdfCardTop(card, z) {
+    return 18 + (card._sumFitHBefore || 0) * z + ((card._pageNum || 1) - 1) * 16;
+  }
+
+  function getPdfCardHeight(card, z) {
+    return (card._fitH || 842) * z;
+  }
+
+  // O(log N) pure-arithmetic visible page range lookup (ZERO DOM reads, ZERO reflows!)
+  function getVisiblePdfRange(z = state.pdfZoom) {
     const wrap = $('pdf-pages-wrap');
     const cards = state.pdfCards || [];
     if (!wrap || !cards.length) return { first: 0, last: -1, center: 0 };
-    const k = scaleFactor || 1;
-    const viewTop = Math.max(0, (wrap.scrollTop - 18) / k);
-    const viewH = (wrap.clientHeight || 600) / k;
+    const zoom = z || 1;
+    const viewTop = wrap.scrollTop;
+    const viewH = wrap.clientHeight || 600;
     const viewBot = viewTop + viewH;
     const viewMid = viewTop + viewH * 0.4;
 
-    // Binary search for first card whose bottom >= viewTop
     let lo = 0, hi = cards.length - 1, first = cards.length - 1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
       const c = cards[mid];
-      const bot = c.offsetTop + c.offsetHeight;
+      const bot = getPdfCardTop(c, zoom) + getPdfCardHeight(c, zoom);
       if (bot >= viewTop) { first = mid; hi = mid - 1; }
       else lo = mid + 1;
     }
     let last = first;
-    while (last + 1 < cards.length && cards[last + 1].offsetTop <= viewBot) last++;
+    while (last + 1 < cards.length && getPdfCardTop(cards[last + 1], zoom) <= viewBot) last++;
 
     let center = first;
     let bestDist = Infinity;
     for (let i = first; i <= last; i++) {
       const c = cards[i];
-      const d = Math.abs(c.offsetTop + c.offsetHeight * 0.5 - viewMid);
+      const d = Math.abs(getPdfCardTop(c, zoom) + getPdfCardHeight(c, zoom) * 0.5 - viewMid);
       if (d < bestDist) { bestDist = d; center = i; }
     }
     return { first, last, center };
@@ -3322,8 +3339,8 @@ jobs:
     } catch (_) {}
   }
 
-  // Virtualized crisp canvas renderer: ONLY renders visible pages (+-2 buffer), cancels stale renders,
-  // and evicts distant canvases on large PDFs (>16 pages) so GPU VRAM stays bounded & 120fps!
+  // Virtualized crisp canvas renderer: renders visible pages (+-2 buffer) offscreen then swaps atomically (zero flash!),
+  // cancels stale renders immediately on new zoom, and evicts distant canvases on large PDFs (>16 pages)
   async function renderVisiblePdfPages(forceCrisp = false) {
     const pdf = state.pdfDoc;
     const wrap = $('pdf-pages-wrap');
@@ -3333,14 +3350,14 @@ jobs:
 
     cancelActivePdfRenders();
     const seq = pdfCrispSeq;
-    const { first, last, center } = getVisiblePdfRange(1);
+    const { first, last, center } = getVisiblePdfRange(state.pdfZoom);
     const buf = cards.length > 25 ? 2 : 3;
     const lo = Math.max(0, first - buf);
     const hi = Math.min(cards.length - 1, last + buf);
 
-    // Evict far-away canvases on large PDFs to keep GPU memory constant (< 150 MB even for 300 pages)
+    // Keep VRAM bounded on large PDFs without ever evicting anything close to viewport
     if (cards.length > 16) {
-      const keepDist = 8;
+      const keepDist = 10;
       for (let i = 0; i < cards.length; i++) {
         if (Math.abs(i - center) > keepDist) {
           const c = cards[i]._canvas;
@@ -3353,13 +3370,12 @@ jobs:
       }
     }
 
-    // Order visible window by proximity to viewport center so the active page sharpens first
     const order = [];
     for (let i = lo; i <= hi; i++) order.push(i);
     order.sort((a, b) => Math.abs(a - center) - Math.abs(b - center));
 
     const rawDpr = Math.min(2, window.devicePixelRatio || 1);
-    const MAX_CANVAS_PIXELS = 10_000_000; // 10 MP cap prevents GPU texture upload stalls on giant figures
+    const MAX_CANVAS_PIXELS = 10_000_000;
 
     for (const idx of order) {
       if (seq !== pdfCrispSeq || wrap.classList.contains('zooming')) return;
@@ -3378,7 +3394,6 @@ jobs:
         const page = await pdf.getPage(card._pageNum);
         if (seq !== pdfCrispSeq || wrap.classList.contains('zooming')) return;
 
-        // Refine dimensions lazily if a page has a different size/orientation than page 1
         if (!card._sizeVerified) {
           const actualBase = page.getViewport({ scale: 1 });
           card._sizeVerified = true;
@@ -3386,15 +3401,11 @@ jobs:
             card._baseW = actualBase.width;
             card._baseH = actualBase.height;
             card._fitBase = (card._containerW || 600) / actualBase.width;
-            const adjScale = card._fitBase * state.pdfZoom;
-            card._curScale = adjScale;
-            const nw = Math.round(card._baseW * adjScale);
-            const nh = Math.round(card._baseH * adjScale);
-            card.style.width = `${nw}px`;
-            card.style.height = `${nh}px`;
-            card.style.containIntrinsicSize = `${nw}px ${nh}px`;
-            const st = $('pdf-pages-stage');
-            if (st) { pdfStageBaseW = st.offsetWidth || pdfStageBaseW; pdfStageBaseH = st.offsetHeight || pdfStageBaseH; }
+            card._fitW = actualBase.width * card._fitBase;
+            card._fitH = actualBase.height * card._fitBase;
+            card.style.setProperty('--pw', `${card._fitW.toFixed(2)}px`);
+            card.style.setProperty('--ph', `${card._fitH.toFixed(2)}px`);
+            recomputePdfPrefixSums();
           }
         }
 
@@ -3428,7 +3439,6 @@ jobs:
       } catch (_) {
         activePdfRenderTask = null;
       }
-      // Yield 1 frame between pages so scroll & UI stay butter-smooth
       await new Promise((r) => requestAnimationFrame(r));
     }
   }
@@ -3438,62 +3448,24 @@ jobs:
     if (immediate) {
       renderVisiblePdfPages(false);
     } else {
-      pdfScrollRenderTimer = setTimeout(() => renderVisiblePdfPages(false), 70);
+      pdfScrollRenderTimer = setTimeout(() => renderVisiblePdfPages(false), 65);
     }
   }
 
-  // Settles GPU-scaled stage into crisp real CSS dimensions with ZERO visual jump, then sharpens visible pages
   function settlePdfZoom() {
     if (pdfZoomRaf) {
       pdfZoomCrispTimer = setTimeout(settlePdfZoom, 120);
       return;
     }
     const wrap = $('pdf-pages-wrap');
-    const zoomBox = $('pdf-zoom-box');
-    const stage = $('pdf-pages-stage');
     const cards = state.pdfCards || [];
-    if (!wrap || wrap.style.display === 'none' || !zoomBox || !stage || !cards.length) return;
-
-    const k = state.pdfZoom / (pdfLayoutZoom || 1);
-    if (Math.abs(k - 1) > 0.0005) {
-      // Anchor scroll to the currently centered visible card BEFORE clearing GPU scale (prevents gap-scaling jump!)
-      const { center } = getVisiblePdfRange(k);
-      const anchorCard = cards[center] || cards[0];
-      const wrapRect = wrap.getBoundingClientRect();
-      const beforeRect = anchorCard.getBoundingClientRect();
-      const beforeTopOff = beforeRect.top - wrapRect.top;
-      const beforeLeftOff = beforeRect.left - wrapRect.left;
-
-      // Single batch DOM write (zero reads inside loop = zero layout thrashing!)
-      for (let i = 0; i < cards.length; i++) {
-        const card = cards[i];
-        const curScale = (card._fitBase || 1) * state.pdfZoom;
-        card._curScale = curScale;
-        const w = Math.round((card._baseW || 595) * curScale);
-        const h = Math.round((card._baseH || 842) * curScale);
-        card.style.width = `${w}px`;
-        card.style.height = `${h}px`;
-        card.style.containIntrinsicSize = `${w}px ${h}px`;
-        if (card._textBuilt) {
-          card.style.setProperty('--total-scale-factor', String(curScale));
-        }
-      }
-
-      stage.style.transform = '';
-      zoomBox.style.width = '';
-      zoomBox.style.height = '';
-      pdfLayoutZoom = state.pdfZoom;
-
-      // Restore pixel-exact scroll alignment on the anchor card
-      const afterRect = anchorCard.getBoundingClientRect();
-      const dTop = (afterRect.top - wrapRect.top) - beforeTopOff;
-      const dLeft = (afterRect.left - wrapRect.left) - beforeLeftOff;
-      if (Math.abs(dTop) > 0.5) wrap.scrollTop = Math.max(0, Math.round(wrap.scrollTop + dTop));
-      if (Math.abs(dLeft) > 0.5) wrap.scrollLeft = Math.max(0, Math.round(wrap.scrollLeft + dLeft));
+    if (!wrap || wrap.style.display === 'none' || !cards.length) return;
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i];
+      const curScale = (card._fitBase || 1) * state.pdfZoom;
+      card._curScale = curScale;
+      if (card._textBuilt) card.style.setProperty('--total-scale-factor', String(curScale));
     }
-
-    pdfStageBaseW = stage.offsetWidth || pdfStageBaseW;
-    pdfStageBaseH = stage.offsetHeight || pdfStageBaseH;
     pdfZoomAnchorX = null;
     pdfZoomAnchorY = null;
     wrap.classList.remove('zooming');
@@ -3501,7 +3473,10 @@ jobs:
     renderVisiblePdfPages(true);
   }
 
-  // Pure GPU-composited live zoom: ZERO per-page DOM layout mutations during zoom -> 120fps even on 300-page PDFs!
+  // Zero-disappearance CSS-variable live zoom:
+  // - NO giant transformed GPU layer (never blanks out on 100+ page PDFs!)
+  // - 1 single CSS custom property write (--pdf-z) + pure-arithmetic focal-point scroll
+  // - Works identically on 2-page and 300-page PDFs with zero flicker!
   function commitPdfZoom(z) {
     const next = Math.max(0.5, Math.min(2.6, +z.toFixed(4)));
     if (next === state.pdfZoom) return;
@@ -3514,48 +3489,40 @@ jobs:
     }, 150);
     const wrap = $('pdf-pages-wrap');
     if (wrap && wrap.style.display !== 'none') {
-      const zoomBox = $('pdf-zoom-box');
-      const stage = $('pdf-pages-stage');
       const cards = state.pdfCards || [];
-      if (zoomBox && stage && cards.length) {
+      if (cards.length) {
         cancelActivePdfRenders();
-        if (!wrap.classList.contains('zooming')) {
-          pdfStageBaseW = stage.offsetWidth || 1;
-          pdfStageBaseH = stage.offsetHeight || 1;
-          wrap.classList.add('zooming');
-        }
-        const baseZoom = pdfLayoutZoom || 1;
-        const prevK = prev / baseZoom;
-        const nextK = next / baseZoom;
-        const ratio = next / prev;
-
+        wrap.classList.add('zooming');
         const prevTop = wrap.scrollTop;
         const prevLeft = wrap.scrollLeft;
         const viewW = wrap.clientWidth || 600;
         const viewH = wrap.clientHeight || 600;
-        const padTop = 18;
-        const padLeft = 16;
-
-        const prevBoxW = pdfStageBaseW * prevK;
-        const nextBoxW = Math.max(1, Math.round(pdfStageBaseW * nextK));
-        const nextBoxH = Math.max(1, Math.round(pdfStageBaseH * nextK));
-
         const ax = pdfZoomAnchorX !== null ? pdfZoomAnchorX : viewW * 0.5;
         const ay = pdfZoomAnchorY !== null ? pdfZoomAnchorY : viewH * 0.5;
-        const prevBoxLeft = Math.max(padLeft, (viewW - prevBoxW) * 0.5);
-        const nextBoxLeft = Math.max(padLeft, (viewW - nextBoxW) * 0.5);
 
-        zoomBox.style.width = `${nextBoxW}px`;
-        zoomBox.style.height = `${nextBoxH}px`;
-        stage.style.transform = Math.abs(nextK - 1) < 0.0005 ? '' : `scale(${nextK})`;
+        const { center } = getVisiblePdfRange(prev);
+        const anchor = cards[center] || cards[0];
+        const prevCardTop = getPdfCardTop(anchor, prev);
+        const prevCardH = Math.max(1, getPdfCardHeight(anchor, prev));
+        const prevCardW = Math.max(1, (anchor._fitW || 595) * prev);
+        const prevCardLeft = Math.max(16, (viewW - prevCardW) * 0.5);
 
-        const relY = prevTop + ay - padTop;
-        const relX = prevLeft + ax - prevBoxLeft;
-        wrap.scrollTop = Math.max(0, Math.round(relY * ratio - ay + padTop));
-        wrap.scrollLeft = Math.max(0, Math.round(relX * ratio + nextBoxLeft - ax));
+        const relY = (prevTop + ay - prevCardTop) / prevCardH;
+        const relX = (prevLeft + ax - prevCardLeft) / prevCardW;
+
+        // 1 single CSS custom property write updates all pages cleanly without JS loop or GPU layer overflow
+        wrap.style.setProperty('--pdf-z', String(next));
+
+        const nextCardTop = getPdfCardTop(anchor, next);
+        const nextCardH = getPdfCardHeight(anchor, next);
+        const nextCardW = (anchor._fitW || 595) * next;
+        const nextCardLeft = Math.max(16, (viewW - nextCardW) * 0.5);
+
+        wrap.scrollTop = Math.max(0, Math.round(nextCardTop + relY * nextCardH - ay));
+        wrap.scrollLeft = Math.max(0, Math.round(nextCardLeft + relX * nextCardW - ax));
 
         clearTimeout(pdfZoomCrispTimer);
-        pdfZoomCrispTimer = setTimeout(settlePdfZoom, 150);
+        pdfZoomCrispTimer = setTimeout(settlePdfZoom, 160);
       } else if (state.pdfBytes) {
         renderPdfWithPdfJs(state.pdfBytes);
       }
@@ -5115,6 +5082,7 @@ jobs:
         if ($('btn-bib-doi')) $('btn-bib-doi').classList.remove('show');
         if ($('ed-body-split')) $('ed-body-split').style.display = 'none';
         $('code-shell').style.display = 'none';
+        if ($('visual-editor')) $('visual-editor').classList.remove('open');
         $('img-view').style.display = 'flex';
         const pdfBox = $('asset-pdf-view');
         if (isPdfAsset && cached.pdfBytes) {
@@ -5182,6 +5150,7 @@ jobs:
         }
         renderWebEditor();
         if (typeof window.lncOnReviewFileSwitch === 'function') window.lncOnReviewFileSwitch();
+        if (typeof window.lncOnVisualFileSwitch === 'function') window.lncOnVisualFileSwitch(filePath);
         scheduleRealtimeBroadcast(false);
         prefetchBibFilesForAutocomplete();
       }
@@ -5235,6 +5204,7 @@ jobs:
     });
     updateWebActiveLine();
     renderWebEditor();
+    if (typeof window.lncRefreshVisualIfOpen === 'function') window.lncRefreshVisualIfOpen(true);
     state.dirty = true;
     updateDirtyUi(true);
     $('save-status').textContent = 'Modification…';
@@ -5302,19 +5272,65 @@ jobs:
 
   if ($('web-style-sel')) $('web-style-sel').onchange = (e) => {
     const cmd = e.target.value; e.target.value = '';
-    if (cmd) webWrapSel(`\\${cmd}{`, '}', 'Titre');
+    if (!cmd) return;
+    if (typeof window.lncHandleVisualFormat === 'function' && window.lncHandleVisualFormat('heading', cmd)) return;
+    webWrapSel(`\\${cmd}{`, '}', 'Titre');
   };
-  if ($('wfmt-bold')) $('wfmt-bold').onclick = () => webWrapSel('\\textbf{', '}', 'texte');
-  if ($('wfmt-italic')) $('wfmt-italic').onclick = () => webWrapSel('\\emph{', '}', 'texte');
-  if ($('wfmt-link')) $('wfmt-link').onclick = () => webWrapSel('\\href{https://}{', '}', 'lien');
-  if ($('wfmt-ref')) $('wfmt-ref').onclick = () => webInsertSnippet('\\ref{}', 1);
-  if ($('wfmt-cite')) $('wfmt-cite').onclick = () => webInsertSnippet('\\cite{}', 1);
-  if ($('wfmt-fig')) $('wfmt-fig').onclick = () => webInsertSnippet('\n\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=0.75\\textwidth]{image.png}\n  \\caption{Légende}\n  \\label{fig:exemple}\n\\end{figure}\n', 0);
-  if ($('wfmt-tbl')) $('wfmt-tbl').onclick = () => webInsertSnippet('\n\\begin{table}[htbp]\n  \\centering\n  \\begin{tabular}{lcc}\n    \\toprule\n    Colonne 1 & Colonne 2 & Colonne 3 \\\\\n    \\midrule\n    A & B & C \\\\\n    \\bottomrule\n  \\end{tabular}\n  \\caption{Tableau}\n\\end{table}\n', 0);
-  if ($('wfmt-math-in')) $('wfmt-math-in').onclick = () => webWrapSel('$', '$', 'x');
-  if ($('wfmt-math-blk')) $('wfmt-math-blk').onclick = () => webInsertSnippet('\n\\[\n  \n\\]\n', 5);
-  if ($('wfmt-ul')) $('wfmt-ul').onclick = () => webInsertSnippet('\n\\begin{itemize}\n  \\item \n\\end{itemize}\n', 15);
-  if ($('wfmt-ol')) $('wfmt-ol').onclick = () => webInsertSnippet('\n\\begin{enumerate}\n  \\item \n\\end{enumerate}\n', 17);
+  if ($('wfmt-bold')) {
+    $('wfmt-bold').onmousedown = (e) => { if ($('visual-editor') && $('visual-editor').classList.contains('open')) e.preventDefault(); };
+    $('wfmt-bold').onclick = () => {
+      if (typeof window.lncHandleVisualFormat === 'function' && window.lncHandleVisualFormat('bold')) return;
+      webWrapSel('\\textbf{', '}', 'texte');
+    };
+  }
+  if ($('wfmt-italic')) {
+    $('wfmt-italic').onmousedown = (e) => { if ($('visual-editor') && $('visual-editor').classList.contains('open')) e.preventDefault(); };
+    $('wfmt-italic').onclick = () => {
+      if (typeof window.lncHandleVisualFormat === 'function' && window.lncHandleVisualFormat('italic')) return;
+      webWrapSel('\\emph{', '}', 'texte');
+    };
+  }
+  if ($('wfmt-link')) $('wfmt-link').onclick = () => {
+    if (typeof window.lncHandleVisualFormat === 'function' && window.lncHandleVisualFormat('insert', '\\href{https://}{lien}')) return;
+    webWrapSel('\\href{https://}{', '}', 'lien');
+  };
+  if ($('wfmt-ref')) $('wfmt-ref').onclick = () => {
+    if (typeof window.lncHandleVisualFormat === 'function' && window.lncHandleVisualFormat('insert', '\\ref{label}')) return;
+    webInsertSnippet('\\ref{}', 1);
+  };
+  if ($('wfmt-cite')) $('wfmt-cite').onclick = () => {
+    if (typeof window.lncHandleVisualFormat === 'function' && window.lncHandleVisualFormat('insert', '\\cite{cle}')) return;
+    webInsertSnippet('\\cite{}', 1);
+  };
+  if ($('wfmt-fig')) $('wfmt-fig').onclick = () => {
+    const sn = '\n\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=0.75\\textwidth]{image.png}\n  \\caption{Légende}\n  \\label{fig:exemple}\n\\end{figure}\n';
+    if (typeof window.lncHandleVisualFormat === 'function' && window.lncHandleVisualFormat('block', sn)) return;
+    webInsertSnippet(sn, 0);
+  };
+  if ($('wfmt-tbl')) $('wfmt-tbl').onclick = () => {
+    const sn = '\n\\begin{table}[htbp]\n  \\centering\n  \\begin{tabular}{lcc}\n    \\toprule\n    Colonne 1 & Colonne 2 & Colonne 3 \\\\\n    \\midrule\n    A & B & C \\\\\n    \\bottomrule\n  \\end{tabular}\n  \\caption{Tableau}\n\\end{table}\n';
+    if (typeof window.lncHandleVisualFormat === 'function' && window.lncHandleVisualFormat('block', sn)) return;
+    webInsertSnippet(sn, 0);
+  };
+  if ($('wfmt-math-in')) $('wfmt-math-in').onclick = () => {
+    if (typeof window.lncHandleVisualFormat === 'function' && window.lncHandleVisualFormat('insert', '$x$')) return;
+    webWrapSel('$', '$', 'x');
+  };
+  if ($('wfmt-math-blk')) $('wfmt-math-blk').onclick = () => {
+    const sn = '\n\\[\n  E = mc^2\n\\]\n';
+    if (typeof window.lncHandleVisualFormat === 'function' && window.lncHandleVisualFormat('block', sn)) return;
+    webInsertSnippet('\n\\[\n  \n\\]\n', 5);
+  };
+  if ($('wfmt-ul')) $('wfmt-ul').onclick = () => {
+    const sn = '\n\\begin{itemize}\n  \\item Premier élément\n\\end{itemize}\n';
+    if (typeof window.lncHandleVisualFormat === 'function' && window.lncHandleVisualFormat('block', sn)) return;
+    webInsertSnippet('\n\\begin{itemize}\n  \\item \n\\end{itemize}\n', 15);
+  };
+  if ($('wfmt-ol')) $('wfmt-ol').onclick = () => {
+    const sn = '\n\\begin{enumerate}\n  \\item Premier élément\n\\end{enumerate}\n';
+    if (typeof window.lncHandleVisualFormat === 'function' && window.lncHandleVisualFormat('block', sn)) return;
+    webInsertSnippet('\n\\begin{enumerate}\n  \\item \n\\end{enumerate}\n', 17);
+  };
   if ($('wfmt-cmt')) $('wfmt-cmt').onclick = webToggleComment;
 
   const WEB_SYMS = [
@@ -5328,7 +5344,11 @@ jobs:
     for (const [glyph, tex] of WEB_SYMS) {
       const b = document.createElement('button');
       b.textContent = glyph; b.title = tex;
-      b.onclick = () => { $('web-sym-pop').classList.remove('open'); webInsertSnippet(tex + ' '); };
+      b.onclick = () => {
+        $('web-sym-pop').classList.remove('open');
+        if (typeof window.lncHandleVisualFormat === 'function' && window.lncHandleVisualFormat('insert', `$${tex}$`)) return;
+        webInsertSnippet(tex + ' ');
+      };
       $('web-sym-grid').appendChild(b);
     }
   }
@@ -5910,30 +5930,26 @@ jobs:
       const firstPage = await pdf.getPage(1);
       const defBaseVp = firstPage.getViewport({ scale: 1 });
       const defFitBase = containerW / defBaseVp.width;
+      const defFitW = defBaseVp.width * defFitBase;
+      const defFitH = defBaseVp.height * defFitBase;
       const defFitScale = defFitBase * state.pdfZoom;
-      const defW = Math.round(defBaseVp.width * defFitScale);
-      const defH = Math.round(defBaseVp.height * defFitScale);
 
-      const zoomBox = document.createElement('div');
-      zoomBox.className = 'pdf-zoom-box';
-      zoomBox.id = 'pdf-zoom-box';
-      const stage = document.createElement('div');
-      stage.className = 'pdf-pages-stage';
-      stage.id = 'pdf-pages-stage';
+      wrap.style.setProperty('--pdf-z', String(state.pdfZoom));
 
       const frag = document.createDocumentFragment();
       const cards = [];
       for (let p = 1; p <= pdf.numPages; p++) {
         const card = document.createElement('div');
         card.className = 'pdf-page-card';
-        card.style.width = `${defW}px`;
-        card.style.height = `${defH}px`;
-        card.style.containIntrinsicSize = `${defW}px ${defH}px`;
+        card.style.setProperty('--pw', `${defFitW.toFixed(2)}px`);
+        card.style.setProperty('--ph', `${defFitH.toFixed(2)}px`);
         card._pageNum = p;
         card._baseW = defBaseVp.width;
         card._baseH = defBaseVp.height;
         card._containerW = containerW;
         card._fitBase = defFitBase;
+        card._fitW = defFitW;
+        card._fitH = defFitH;
         card._curScale = defFitScale;
         card._renderedScale = 0;
         card._sizeVerified = p === 1;
@@ -5960,7 +5976,7 @@ jobs:
 
         const triggerJump = (clientX, clientY) => {
           const rect = canvas.getBoundingClientRect();
-          const sc = (card._curScale || defFitScale) * (state.pdfZoom / (pdfLayoutZoom || 1));
+          const sc = (card._fitBase || defFitBase) * state.pdfZoom;
           const xPt = Math.max(0, (clientX - rect.left) / sc);
           const yPt = Math.max(0, (clientY - rect.top) / sc);
           handleWebPdfReverseJump(p, xPt, yPt);
@@ -5980,15 +5996,11 @@ jobs:
         frag.appendChild(card);
       }
 
-      stage.appendChild(frag);
-      zoomBox.appendChild(stage);
-      wrap.appendChild(zoomBox);
+      wrap.appendChild(frag);
 
       state.pdfCards = cards;
-      pdfLayoutZoom = state.pdfZoom;
+      recomputePdfPrefixSums();
       pdfZoomTarget = state.pdfZoom;
-      pdfStageBaseW = stage.offsetWidth || defW;
-      pdfStageBaseH = stage.offsetHeight || defH;
 
       if (hadPrevPages) {
         wrap.scrollTop = Math.min(prevScrollTop, Math.max(0, wrap.scrollHeight - wrap.clientHeight));
@@ -8137,10 +8149,11 @@ jobs:
         }
         lastSnapshot = ed.value;
         closeMenu();
-        if (wantReview) openPanel(true);
-        else renderReviewPanel();
+        openPanel(wantReview);
       };
     });
+    const fmtCmtBtn = $('btn-fmt-comment');
+    if (fmtCmtBtn) fmtCmtBtn.onclick = openCommentComposer;
     if (revBtn) revBtn.onclick = () => openPanel(!panelOpen);
     if (closeBtn) closeBtn.onclick = () => openPanel(false);
     if (trackSwitch) {
@@ -8507,6 +8520,37 @@ jobs:
       return mjPromise;
     }
 
+    // Shared MathJax SVG renderer for Visual Editor (reuses self-hosted MathJax + custom macros, strips assistive MathML!)
+    window.lncRenderMathSvg = async (rawTex, display = false) => {
+      let tex = String(rawTex || '').replace(/\r\n/g, '\n').split('\n').map((l) => {
+        for (let j = 0; j < l.length; j++) if (l[j] === '%' && !isEsc(l, j)) return l.slice(0, j);
+        return l;
+      }).join('\n').replace(/\\label\s*\{[^{}]*\}/g, '').trim();
+      if (!tex) return '';
+      const { macros, hash } = extractMacrosCached();
+      const cacheKey = `vis|${tex}|${hash}|${display ? 1 : 0}`;
+      if (svgCache.has(cacheKey)) return svgCache.get(cacheKey);
+      const MJ = await loadSelfHostedMathJax();
+      let macroPrefix = '';
+      for (const [k, v] of Object.entries(macros)) {
+        if (typeof v === 'string') macroPrefix += `\\providecommand{\\${k}}{${v}}`;
+        else if (Array.isArray(v)) {
+          if (v.length === 3) macroPrefix += `\\providecommand{\\${k}}[${v[1]}][${v[2]}]{${v[0]}}`;
+          else macroPrefix += `\\providecommand{\\${k}}[${v[1]}]{${v[0]}}`;
+        }
+      }
+      const fullTex = macroPrefix ? `${macroPrefix}${tex}` : tex;
+      const node = await MJ.tex2svgPromise(fullTex, { display: Boolean(display) });
+      const hasErr = node.querySelector && node.querySelector('[data-mml-node="merror"]');
+      const svgEl = node.querySelector && node.querySelector('svg');
+      const html = hasErr
+        ? `<span class="math-err">${esc(tex)}</span>`
+        : (svgEl ? svgEl.outerHTML : esc(tex));
+      if (svgCache.size > 240) svgCache.delete(svgCache.keys().next().value);
+      svgCache.set(cacheKey, html);
+      return html;
+    };
+
     function hideMathTip() {
       clearTimeout(hoverTimer); clearTimeout(cursorTimer); clearTimeout(hideTimer);
       tip.classList.remove('open');
@@ -8663,6 +8707,887 @@ jobs:
     });
     window.addEventListener('resize', hideMathTip);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideMathTip(); });
+  })();
+
+  // --- Overleaf-style WYSIWYG Visual Editor (Lossless bidirectional sync with .tex + MathJax SVG) ---
+  (() => {
+    const visShell = $('visual-editor');
+    const visDoc = $('visual-doc');
+    const codeShell = $('code-shell');
+    const btnCode = $('btn-mode-code');
+    const btnVis = $('btn-mode-visual');
+    const ed = $('code-editor');
+    const pop = $('vis-inline-pop');
+    const popTitle = $('vis-pop-title');
+    const popPrev = $('vis-pop-prev');
+    const popInp = $('vis-pop-input');
+    const popOk = $('btn-vis-pop-ok');
+    const popCancel = $('btn-vis-pop-cancel');
+    const popClose = $('btn-vis-pop-close');
+    if (!visShell || !visDoc || !codeShell || !btnCode || !btnVis || !ed) return;
+
+    let viewMode = 'code'; // 'code' | 'visual'
+    let curBlocks = [];
+    let activeBlockIdx = -1;
+    let visualDirtyLock = false;
+    let popCommitFn = null;
+    let popIsMath = false;
+    let popPrevTimer = null;
+
+    const isEn = () => typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+    const T = (fr, en) => (isEn() ? en : fr);
+    const isTexFile = (p) => /\.(tex|ltx)$/i.test(String(p || ''));
+    const canWrite = () => Boolean(state.activeRepo && state.activeRepo.canWrite);
+
+    function closeInlinePop() {
+      if (pop) pop.classList.remove('open');
+      popCommitFn = null;
+    }
+    if (popCancel) popCancel.onclick = closeInlinePop;
+    if (popClose) popClose.onclick = closeInlinePop;
+    document.addEventListener('click', (e) => {
+      if (pop && pop.classList.contains('open') && !e.target.closest('#vis-inline-pop') && !e.target.closest('.vis-inline-math') && !e.target.closest('.vis-chip')) {
+        closeInlinePop();
+      }
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeInlinePop(); });
+
+    async function renderPopMathPreview() {
+      if (!popIsMath || !popPrev || !popInp) return;
+      const val = popInp.value.trim();
+      if (!val) { popPrev.innerHTML = ''; return; }
+      try {
+        if (typeof window.lncRenderMathSvg === 'function') {
+          popPrev.innerHTML = await window.lncRenderMathSvg(val, false);
+        }
+      } catch (_) { popPrev.textContent = val; }
+    }
+    if (popInp) {
+      popInp.oninput = () => {
+        if (!popIsMath) return;
+        clearTimeout(popPrevTimer);
+        popPrevTimer = setTimeout(renderPopMathPreview, 120);
+      };
+      popInp.onkeydown = (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); if (popCommitFn) popCommitFn(popInp.value); closeInlinePop(); }
+        else if (e.key === 'Escape') { e.preventDefault(); closeInlinePop(); }
+      };
+    }
+    if (popOk) popOk.onclick = () => { if (popCommitFn && popInp) popCommitFn(popInp.value); closeInlinePop(); };
+
+    function openInlinePop(anchorEl, { title, value, isMath = false, onApply }) {
+      if (!pop || !popInp) return;
+      popIsMath = isMath;
+      popCommitFn = onApply;
+      if (popTitle) popTitle.textContent = title || 'LaTeX';
+      popInp.value = value || '';
+      if (popPrev) {
+        popPrev.style.display = isMath ? 'flex' : 'none';
+        popPrev.innerHTML = '';
+      }
+      const r = anchorEl.getBoundingClientRect();
+      pop.classList.add('open');
+      const pw = pop.offsetWidth || 320;
+      const ph = pop.offsetHeight || 130;
+      const left = Math.max(10, Math.min(window.innerWidth - pw - 10, r.left));
+      const top = r.bottom + ph + 10 < window.innerHeight ? r.bottom + 6 : Math.max(10, r.top - ph - 6);
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+      if (isMath) renderPopMathPreview();
+      setTimeout(() => { popInp.focus(); popInp.select(); }, 20);
+    }
+
+    function readBraceArg(str, openIdx) {
+      if (str[openIdx] !== '{') return null;
+      let depth = 0;
+      for (let k = openIdx; k < str.length; k++) {
+        if (str[k] === '\\') { k++; continue; }
+        if (str[k] === '{') depth++;
+        else if (str[k] === '}') {
+          depth--;
+          if (depth === 0) return { content: str.slice(openIdx + 1, k), end: k + 1 };
+        }
+      }
+      return null;
+    }
+
+    // Lossless line-range parser: every visual block tracks exact [startLine, endLine] in #code-editor
+    function parseLatexToVisualBlocks(tex) {
+      const lines = String(tex || '').replace(/\r\n/g, '\n').split('\n');
+      const blocks = [];
+      let i = 0;
+
+      const docBeginIdx = lines.findIndex((l) => /\\begin\{document\}/.test(l));
+      if (docBeginIdx >= 0) {
+        blocks.push({ kind: 'preamble', startLine: 0, endLine: docBeginIdx, raw: lines.slice(0, docBeginIdx + 1).join('\n') });
+        i = docBeginIdx + 1;
+      }
+
+      const MATH_ENV_RE = /^\\begin\{(equation|align|alignat|flalign|gather|multline|eqnarray|displaymath)\*?\}/;
+      const HEAD_RE = /^(\s*)\\(part|chapter|section|subsection|subsubsection|paragraph|frametitle|framesubtitle|title)(\*?)(\[[^\]]*\])?\{/;
+
+      const findEnvEnd = (startIdx, envName) => {
+        const escEnv = envName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const endRe = new RegExp(`\\\\end\\{${escEnv}\\}`);
+        for (let k = startIdx; k < lines.length; k++) {
+          if (endRe.test(lines[k])) return k;
+        }
+        return lines.length - 1;
+      };
+
+      while (i < lines.length) {
+        const rawLine = lines[i];
+        const tr = rawLine.trim();
+        if (!tr) { i++; continue; }
+
+        if (tr.startsWith('%')) {
+          const start = i;
+          while (i + 1 < lines.length && lines[i + 1].trim().startsWith('%')) i++;
+          blocks.push({ kind: 'comment', startLine: start, endLine: i, raw: lines.slice(start, i + 1).join('\n') });
+          i++;
+          continue;
+        }
+
+        if (/^\\end\{document\}/.test(tr)) {
+          blocks.push({ kind: 'raw', startLine: i, endLine: i, raw: rawLine, label: 'end{document}' });
+          i++;
+          continue;
+        }
+
+        if (tr.startsWith('\\[') || tr.startsWith('$$')) {
+          const isBr = tr.startsWith('\\[');
+          const start = i;
+          let end = i;
+          const singleLineClose = isBr ? (tr.indexOf('\\]', 2) >= 0) : (tr.indexOf('$$', 2) >= 0);
+          if (!singleLineClose) {
+            for (let k = i + 1; k < lines.length; k++) {
+              if (isBr ? lines[k].includes('\\]') : lines[k].includes('$$')) { end = k; break; }
+              end = k;
+            }
+          }
+          const raw = lines.slice(start, end + 1).join('\n');
+          const inner = isBr
+            ? raw.replace(/^\s*\\\[/, '').replace(/\\\]\s*$/, '').trim()
+            : raw.replace(/^\s*\$\$/, '').replace(/\$\$\s*$/, '').trim();
+          blocks.push({ kind: 'math_block', env: isBr ? '\\[...\\]' : '$$...$$', startLine: start, endLine: end, raw, math: inner });
+          i = end + 1;
+          continue;
+        }
+
+        const mm = tr.match(MATH_ENV_RE);
+        if (mm) {
+          const fullEnv = tr.match(/^\\begin\{([^}]+)\}/)[1];
+          const start = i;
+          const end = findEnvEnd(i, fullEnv);
+          const raw = lines.slice(start, end + 1).join('\n');
+          const inner = raw.replace(new RegExp(`^\\s*\\\\begin\\{${fullEnv.replace('*', '\\*')}\\}`), '')
+            .replace(new RegExp(`\\\\end\\{${fullEnv.replace('*', '\\*')}\\}\\s*$`), '').trim();
+          const wrapEnv = /^(align|gather|multline|eqnarray|flalign|alignat)/.test(fullEnv);
+          blocks.push({ kind: 'math_block', env: fullEnv, startLine: start, endLine: end, raw, math: wrapEnv ? `\\begin{${fullEnv}}\n${inner}\n\\end{${fullEnv}}` : inner, innerRaw: inner });
+          i = end + 1;
+          continue;
+        }
+
+        const lm = tr.match(/^\\begin\{(itemize|enumerate)\}/);
+        if (lm) {
+          const env = lm[1];
+          const start = i;
+          const end = findEnvEnd(i, env);
+          const raw = lines.slice(start, end + 1).join('\n');
+          blocks.push({ kind: 'list', env, startLine: start, endLine: end, raw });
+          i = end + 1;
+          continue;
+        }
+
+        const fm = tr.match(/^\\begin\{(figure\*?)\}/);
+        if (fm) {
+          const env = fm[1];
+          const start = i;
+          const end = findEnvEnd(i, env);
+          const raw = lines.slice(start, end + 1).join('\n');
+          blocks.push({ kind: 'figure', env, startLine: start, endLine: end, raw });
+          i = end + 1;
+          continue;
+        }
+
+        const tm = tr.match(/^\\begin\{(table\*?|tabular\*?|tabularx|longtable)\}/);
+        if (tm) {
+          const env = tm[1];
+          const start = i;
+          const end = findEnvEnd(i, env);
+          const raw = lines.slice(start, end + 1).join('\n');
+          blocks.push({ kind: 'table', env, startLine: start, endLine: end, raw });
+          i = end + 1;
+          continue;
+        }
+
+        const om = tr.match(/^\\begin\{([^}]+)\}/);
+        if (om) {
+          const env = om[1];
+          const start = i;
+          const end = findEnvEnd(i, env);
+          const raw = lines.slice(start, end + 1).join('\n');
+          blocks.push({ kind: 'raw', startLine: start, endLine: end, raw, label: env });
+          i = end + 1;
+          continue;
+        }
+
+        const hm = rawLine.match(HEAD_RE);
+        if (hm) {
+          const openBrace = hm[0].length - 1;
+          const grp = readBraceArg(rawLine, openBrace);
+          if (grp && rawLine.slice(grp.end).trim() === '') {
+            blocks.push({
+              kind: 'heading',
+              startLine: i,
+              endLine: i,
+              raw: rawLine,
+              indent: hm[1] || '',
+              cmd: hm[2],
+              star: hm[3] || '',
+              opt: hm[4] || '',
+              text: grp.content,
+            });
+            i++;
+            continue;
+          }
+        }
+
+        if (/^\\(?:maketitle|tableofcontents|listoffigures|listoftables|newpage|clearpage|pagebreak|vspace|hspace|setlength|renewcommand|newcommand|bibliography|bibliographystyle|printbibliography|input|include|centering|noindent|smallskip|medskip|bigskip|hline|toprule|midrule|bottomrule|label)\b/.test(tr)) {
+          blocks.push({ kind: 'raw', startLine: i, endLine: i, raw: rawLine });
+          i++;
+          continue;
+        }
+
+        const start = i;
+        while (i + 1 < lines.length) {
+          const nt = lines[i + 1].trim();
+          if (!nt || nt.startsWith('%') || nt.startsWith('\\[') || nt.startsWith('$$')
+            || /^\\(?:begin|end)\{/.test(nt) || HEAD_RE.test(lines[i + 1])
+            || /^\\(?:maketitle|tableofcontents|newpage|clearpage|vspace|setlength|bibliography|input|include)\b/.test(nt)) {
+            break;
+          }
+          i++;
+        }
+        blocks.push({ kind: 'paragraph', startLine: start, endLine: i, raw: lines.slice(start, i + 1).join('\n') });
+        i++;
+      }
+      return blocks;
+    }
+
+    function commitVisualBlock(block, newRaw) {
+      if (!block || !canWrite()) return;
+      const cleanRaw = String(newRaw || '').replace(/\r\n/g, '\n');
+      if (cleanRaw === block.raw) return;
+      const lines = ed.value.replace(/\r\n/g, '\n').split('\n');
+      const oldCount = block.endLine - block.startLine + 1;
+      const newLines = cleanRaw.split('\n');
+      const delta = newLines.length - oldCount;
+      lines.splice(block.startLine, oldCount, ...newLines);
+      block.raw = cleanRaw;
+      block.endLine = block.startLine + newLines.length - 1;
+      for (const b of curBlocks) {
+        if (b !== block && b.startLine > block.startLine) {
+          b.startLine += delta;
+          b.endLine += delta;
+        }
+      }
+      visualDirtyLock = true;
+      ed.value = lines.join('\n');
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+      visualDirtyLock = false;
+    }
+
+    function populateInlineRichDom(el, texStr, onChipChanged) {
+      el.innerHTML = '';
+      const str = String(texStr || '');
+      let i = 0;
+      const n = str.length;
+      const appendText = (t) => { if (t) el.appendChild(document.createTextNode(t)); };
+      const mathJobs = [];
+
+      while (i < n) {
+        if (str[i] === '$' && str[i + 1] !== '$' && (i === 0 || str[i - 1] !== '\\')) {
+          let j = i + 1;
+          while (j < n && !(str[j] === '$' && str[j - 1] !== '\\')) j++;
+          if (j < n) {
+            const inner = str.slice(i + 1, j);
+            const rawM = str.slice(i, j + 1);
+            const chip = document.createElement('span');
+            chip.className = 'vis-inline-math notranslate';
+            chip.setAttribute('translate', 'no');
+            chip.contentEditable = 'false';
+            chip.dataset.rawTex = rawM;
+            chip.title = rawM;
+            chip.textContent = inner;
+            chip.onclick = (ev) => {
+              ev.stopPropagation();
+              if (!canWrite()) return;
+              const curInner = (chip.dataset.rawTex || '').replace(/^\$|\$$/g, '');
+              openInlinePop(chip, {
+                title: T('Équation en ligne', 'Inline equation'),
+                value: curInner,
+                isMath: true,
+                onApply: async (nextVal) => {
+                  const clean = nextVal.trim();
+                  chip.dataset.rawTex = `$${clean}$`;
+                  chip.title = `$${clean}$`;
+                  if (typeof window.lncRenderMathSvg === 'function') {
+                    try { chip.innerHTML = await window.lncRenderMathSvg(clean, false); } catch (_) { chip.textContent = clean; }
+                  } else chip.textContent = clean;
+                  if (typeof onChipChanged === 'function') onChipChanged();
+                },
+              });
+            };
+            el.appendChild(chip);
+            mathJobs.push({ chip, tex: inner });
+            i = j + 1;
+            continue;
+          }
+        }
+        if (str[i] === '\\' && str[i + 1] === '(') {
+          const close = str.indexOf('\\)', i + 2);
+          if (close > i) {
+            const inner = str.slice(i + 2, close);
+            const rawM = str.slice(i, close + 2);
+            const chip = document.createElement('span');
+            chip.className = 'vis-inline-math notranslate';
+            chip.setAttribute('translate', 'no');
+            chip.contentEditable = 'false';
+            chip.dataset.rawTex = rawM;
+            chip.title = rawM;
+            chip.textContent = inner;
+            chip.onclick = (ev) => {
+              ev.stopPropagation();
+              if (!canWrite()) return;
+              const curInner = (chip.dataset.rawTex || '').replace(/^\\\(|\\\)$/g, '');
+              openInlinePop(chip, {
+                title: T('Équation en ligne', 'Inline equation'),
+                value: curInner,
+                isMath: true,
+                onApply: async (nextVal) => {
+                  const clean = nextVal.trim();
+                  chip.dataset.rawTex = `\\(${clean}\\)`;
+                  chip.title = `\\(${clean}\\)`;
+                  if (typeof window.lncRenderMathSvg === 'function') {
+                    try { chip.innerHTML = await window.lncRenderMathSvg(clean, false); } catch (_) { chip.textContent = clean; }
+                  } else chip.textContent = clean;
+                  if (typeof onChipChanged === 'function') onChipChanged();
+                },
+              });
+            };
+            el.appendChild(chip);
+            mathJobs.push({ chip, tex: inner });
+            i = close + 2;
+            continue;
+          }
+        }
+        if (str[i] === '\\') {
+          const cm = str.slice(i).match(/^\\([a-zA-Z@]+\*?)/);
+          if (cm) {
+            const cmd = cm[1];
+            const afterCmd = i + cm[0].length;
+            if ((cmd === 'textbf' || cmd === 'textit' || cmd === 'emph' || cmd === 'underline' || cmd === 'texttt') && str[afterCmd] === '{') {
+              const grp = readBraceArg(str, afterCmd);
+              if (grp) {
+                const tag = cmd === 'textbf' ? 'strong' : (cmd === 'underline' ? 'u' : (cmd === 'texttt' ? 'code' : 'em'));
+                const node = document.createElement(tag);
+                populateInlineRichDom(node, grp.content, onChipChanged);
+                el.appendChild(node);
+                i = grp.end;
+                continue;
+              }
+            }
+            if (cmd === 'href' && str[afterCmd] === '{') {
+              const u = readBraceArg(str, afterCmd);
+              const t = u && str[u.end] === '{' ? readBraceArg(str, u.end) : null;
+              if (u && t) {
+                const chip = document.createElement('span');
+                chip.className = 'vis-chip vis-chip-link';
+                chip.contentEditable = 'false';
+                chip.dataset.rawTex = str.slice(i, t.end);
+                chip.textContent = t.content || u.content;
+                chip.title = u.content;
+                chip.onclick = (ev) => {
+                  ev.stopPropagation();
+                  if (!canWrite()) return;
+                  openInlinePop(chip, {
+                    title: T('Lien LaTeX (\\href)', 'LaTeX Link (\\href)'),
+                    value: chip.dataset.rawTex,
+                    onApply: (v) => { chip.dataset.rawTex = v; chip.textContent = v.replace(/^\\href\{[^}]*\}\{([^}]*)\}$/, '$1') || v; if (onChipChanged) onChipChanged(); },
+                  });
+                };
+                el.appendChild(chip);
+                i = t.end;
+                continue;
+              }
+            }
+            if (/^(?:cite[a-z]*|ref|eqref|autoref|cref|Cref|pageref|label|url)$/.test(cmd) && str[afterCmd] === '{') {
+              const grp = readBraceArg(str, afterCmd);
+              if (grp) {
+                const chip = document.createElement('span');
+                chip.className = 'vis-chip' + (cmd === 'label' ? ' vis-chip-label' : (cmd === 'url' ? ' vis-chip-link' : ''));
+                chip.contentEditable = 'false';
+                chip.dataset.rawTex = str.slice(i, grp.end);
+                chip.title = chip.dataset.rawTex;
+                chip.textContent = cmd.startsWith('cite') ? `[${grp.content}]` : (cmd === 'label' ? `# ${grp.content}` : (cmd === 'url' ? grp.content : `§ ${grp.content}`));
+                chip.onclick = (ev) => {
+                  ev.stopPropagation();
+                  if (!canWrite()) return;
+                  openInlinePop(chip, {
+                    title: `\\${cmd}{...}`,
+                    value: grp.content,
+                    onApply: (v) => {
+                      const clean = v.trim();
+                      chip.dataset.rawTex = `\\${cmd}{${clean}}`;
+                      chip.title = chip.dataset.rawTex;
+                      chip.textContent = cmd.startsWith('cite') ? `[${clean}]` : (cmd === 'label' ? `# ${clean}` : (cmd === 'url' ? clean : `§ ${clean}`));
+                      if (onChipChanged) onChipChanged();
+                    },
+                  });
+                };
+                el.appendChild(chip);
+                i = grp.end;
+                continue;
+              }
+            }
+          }
+        }
+        let j = i + 1;
+        while (j < n && str[j] !== '$' && str[j] !== '\\') j++;
+        appendText(str.slice(i, j));
+        i = j;
+      }
+
+      if (mathJobs.length && typeof window.lncRenderMathSvg === 'function') {
+        Promise.all(mathJobs.map(async ({ chip, tex }) => {
+          try {
+            const svg = await window.lncRenderMathSvg(tex, false);
+            if (chip.isConnected && svg) chip.innerHTML = svg;
+          } catch (_) {}
+        }));
+      }
+    }
+
+    function domToInlineTex(node) {
+      let out = '';
+      for (const ch of node.childNodes) {
+        if (ch.nodeType === 3) {
+          out += ch.nodeValue || '';
+        } else if (ch.nodeType === 1) {
+          if (ch.dataset && typeof ch.dataset.rawTex === 'string') {
+            out += ch.dataset.rawTex;
+          } else if (ch.tagName === 'BR') {
+            out += '\n';
+          } else if (ch.tagName === 'STRONG' || ch.tagName === 'B') {
+            const inner = domToInlineTex(ch);
+            out += inner ? `\\textbf{${inner}}` : '';
+          } else if (ch.tagName === 'EM' || ch.tagName === 'I') {
+            const inner = domToInlineTex(ch);
+            out += inner ? `\\emph{${inner}}` : '';
+          } else if (ch.tagName === 'U') {
+            const inner = domToInlineTex(ch);
+            out += inner ? `\\underline{${inner}}` : '';
+          } else if (ch.tagName === 'CODE') {
+            const inner = domToInlineTex(ch);
+            out += inner ? `\\texttt{${inner}}` : '';
+          } else if (ch.tagName === 'DIV' || ch.tagName === 'P') {
+            const inner = domToInlineTex(ch);
+            out += (out && !out.endsWith('\n') ? '\n' : '') + inner;
+          } else {
+            out += domToInlineTex(ch);
+          }
+        }
+      }
+      return out;
+    }
+
+    async function resolveProjectImageUrl(imgPath) {
+      if (!imgPath || !state.files || !state.activeRepo) return null;
+      const clean = imgPath.replace(/^\.\//, '').trim();
+      const base = clean.split('/').pop().toLowerCase();
+      const hit = state.files.find((f) => f.isImage && (
+        f.path.toLowerCase() === clean.toLowerCase()
+        || f.path.toLowerCase().startsWith(`${clean.toLowerCase()}.`)
+        || f.path.split('/').pop().toLowerCase() === base
+        || f.path.split('/').pop().toLowerCase().replace(/\.[^.]+$/, '') === base.replace(/\.[^.]+$/, '')
+      ));
+      if (!hit) return null;
+      const cached = state.fileCache.get(hit.path);
+      if (cached && cached.dataUrl) return cached.dataUrl;
+      try {
+        const blob = await ghWithRetry(`${repoApi(state.activeRepo)}/git/blobs/${hit.sha}`);
+        const rawB64 = String(blob.json.content || '').replace(/\s+/g, '');
+        const ext = hit.path.split('.').pop().toLowerCase().replace('jpg', 'jpeg');
+        const mime = ext === 'svg' ? 'image/svg+xml' : `image/${ext}`;
+        const dataUrl = `data:${mime};base64,${rawB64}`;
+        state.fileCache.set(hit.path, { sha: hit.sha, dataUrl });
+        return dataUrl;
+      } catch (_) { return null; }
+    }
+
+    function renderVisualEditor() {
+      if (viewMode !== 'visual') return;
+      const editable = canWrite();
+      curBlocks = parseLatexToVisualBlocks(ed.value || '');
+      visDoc.innerHTML = '';
+
+      if (!curBlocks.length) {
+        const empty = document.createElement('div');
+        empty.className = 'vis-block';
+        const p = document.createElement('div');
+        p.className = 'vis-para';
+        p.contentEditable = editable ? 'true' : 'false';
+        p.oninput = () => {
+          visualDirtyLock = true;
+          ed.value = domToInlineTex(p);
+          ed.dispatchEvent(new Event('input', { bubbles: true }));
+          visualDirtyLock = false;
+        };
+        empty.appendChild(p);
+        visDoc.appendChild(empty);
+        return;
+      }
+
+      curBlocks.forEach((blk, idx) => {
+        if (blk.kind === 'preamble') {
+          const box = document.createElement('div');
+          box.className = 'vis-preamble-box';
+          const cnt = blk.endLine - blk.startLine + 1;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'vis-preamble-btn';
+          btn.innerHTML = `<span>${T('Préambule', 'Preamble')} <span style="opacity:0.65;font-weight:400;">(${cnt} ${T('lignes', 'lines')})</span></span><span>▾</span>`;
+          const ta = document.createElement('textarea');
+          ta.className = 'vis-preamble-ed notranslate';
+          ta.setAttribute('translate', 'no');
+          ta.spellcheck = false;
+          ta.readOnly = !editable;
+          ta.value = blk.raw;
+          ta.oninput = () => commitVisualBlock(blk, ta.value);
+          btn.onclick = () => box.classList.toggle('expanded');
+          box.appendChild(btn);
+          box.appendChild(ta);
+          visDoc.appendChild(box);
+          return;
+        }
+
+        const wrap = document.createElement('div');
+        wrap.className = 'vis-block';
+        wrap.addEventListener('focusin', () => { activeBlockIdx = idx; });
+
+        if (blk.kind === 'heading') {
+          const pill = document.createElement('span');
+          pill.className = 'vis-tag-pill notranslate';
+          pill.setAttribute('translate', 'no');
+          pill.textContent = `\\${blk.cmd}${blk.star}`;
+          const h = document.createElement('div');
+          h.className = `vis-heading vis-h-${blk.cmd}`;
+          h.contentEditable = editable ? 'true' : 'false';
+          const syncHeading = () => {
+            const nextTxt = domToInlineTex(h).replace(/\n+/g, ' ');
+            commitVisualBlock(blk, `${blk.indent}\\${blk.cmd}${blk.star}${blk.opt}{${nextTxt}}`);
+          };
+          populateInlineRichDom(h, blk.text, syncHeading);
+          h.oninput = syncHeading;
+          h.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); h.blur(); } };
+          wrap.appendChild(pill);
+          wrap.appendChild(h);
+          visDoc.appendChild(wrap);
+          return;
+        }
+
+        if (blk.kind === 'math_block') {
+          const card = document.createElement('div');
+          card.className = 'vis-math-block';
+          const topRow = document.createElement('div');
+          topRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;';
+          topRow.innerHTML = `<span class="vis-tag-pill notranslate" translate="no">${esc(blk.env)}</span><span style="font-family:var(--font-ui);font-size:11px;color:var(--text-3);">${T('Cliquer pour modifier', 'Click to edit')}</span>`;
+          const prev = document.createElement('div');
+          prev.className = 'vis-math-render notranslate';
+          prev.setAttribute('translate', 'no');
+          prev.textContent = blk.math;
+          const editBox = document.createElement('div');
+          editBox.className = 'vis-math-edit-box';
+          const ta = document.createElement('textarea');
+          ta.className = 'notranslate';
+          ta.setAttribute('translate', 'no');
+          ta.spellcheck = false;
+          ta.readOnly = !editable;
+          ta.value = blk.raw;
+          let liveT = null;
+          const renderEq = async (source) => {
+            if (typeof window.lncRenderMathSvg !== 'function') return;
+            let body = source.trim();
+            if (body.startsWith('\\[')) body = body.replace(/^\\\[/, '').replace(/\\\]$/, '').trim();
+            else if (body.startsWith('$$')) body = body.replace(/^\$\$/, '').replace(/\$\$$/, '').trim();
+            else if (/^\\begin\{(equation|displaymath)\*?\}/.test(body)) {
+              body = body.replace(/^\\begin\{[^}]+\}/, '').replace(/\\end\{[^}]+\}$/, '').trim();
+            }
+            try {
+              const svg = await window.lncRenderMathSvg(body, true);
+              if (prev.isConnected && svg) prev.innerHTML = svg;
+            } catch (_) {}
+          };
+          ta.oninput = () => {
+            commitVisualBlock(blk, ta.value);
+            clearTimeout(liveT);
+            liveT = setTimeout(() => renderEq(ta.value), 160);
+          };
+          ta.onclick = (ev) => ev.stopPropagation();
+          editBox.appendChild(ta);
+          card.onclick = () => {
+            card.classList.toggle('editing');
+            if (card.classList.contains('editing') && editable) ta.focus();
+          };
+          card.appendChild(topRow);
+          card.appendChild(prev);
+          card.appendChild(editBox);
+          wrap.appendChild(card);
+          visDoc.appendChild(wrap);
+          renderEq(blk.raw);
+          return;
+        }
+
+        if (blk.kind === 'list') {
+          const listEl = document.createElement(blk.env === 'enumerate' ? 'ol' : 'ul');
+          listEl.className = 'vis-list';
+          const inner = blk.raw.replace(/^[\s\S]*?\\begin\{(?:itemize|enumerate)\}/, '').replace(/\\end\{(?:itemize|enumerate)\}[\s\S]*$/, '');
+          const itemParts = inner.split(/\\item\b/).slice(1).map((s) => s.trim());
+          const itemsData = itemParts.length ? itemParts : [''];
+          const syncList = () => {
+            const lis = Array.from(listEl.querySelectorAll('li'));
+            const body = lis.map((li) => `  \\item ${domToInlineTex(li).trim()}`).join('\n');
+            commitVisualBlock(blk, `\\begin{${blk.env}}\n${body}\n\\end{${blk.env}}`);
+          };
+          const addLi = (txt) => {
+            const li = document.createElement('li');
+            li.contentEditable = editable ? 'true' : 'false';
+            populateInlineRichDom(li, txt, syncList);
+            li.oninput = syncList;
+            listEl.appendChild(li);
+            return li;
+          };
+          itemsData.forEach(addLi);
+          wrap.appendChild(listEl);
+          if (editable) {
+            const addBtn = document.createElement('button');
+            addBtn.type = 'button';
+            addBtn.className = 'vis-add-item-btn';
+            addBtn.textContent = `+ ${T('Ajouter un élément', 'Add item')}`;
+            addBtn.onclick = () => { const li = addLi(''); syncList(); li.focus(); };
+            wrap.appendChild(addBtn);
+          }
+          visDoc.appendChild(wrap);
+          return;
+        }
+
+        if (blk.kind === 'figure') {
+          const card = document.createElement('div');
+          card.className = 'vis-fig-card';
+          const incM = blk.raw.match(/\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/);
+          const capM = blk.raw.match(/\\caption\{([^}]*)\}/);
+          const lblM = blk.raw.match(/\\label\{([^}]*)\}/);
+          const imgWrap = document.createElement('div');
+          imgWrap.style.cssText = 'display:flex;justify-content:center;width:100%;';
+          if (incM) {
+            const ph = document.createElement('div');
+            ph.className = 'vis-fig-missing notranslate';
+            ph.setAttribute('translate', 'no');
+            ph.textContent = incM[1];
+            imgWrap.appendChild(ph);
+            resolveProjectImageUrl(incM[1]).then((url) => {
+              if (url && imgWrap.isConnected) {
+                imgWrap.innerHTML = '';
+                const img = document.createElement('img');
+                img.src = url;
+                img.alt = incM[1];
+                imgWrap.appendChild(img);
+              }
+            });
+          }
+          card.appendChild(imgWrap);
+          const capEl = document.createElement('div');
+          capEl.className = 'vis-fig-caption';
+          capEl.contentEditable = editable ? 'true' : 'false';
+          const syncCap = () => {
+            const nextCap = domToInlineTex(capEl).replace(/\n+/g, ' ');
+            const updated = capM
+              ? blk.raw.replace(/\\caption\{[^}]*\}/, `\\caption{${nextCap}}`)
+              : blk.raw.replace(/\\end\{figure\*?\}/, `  \\caption{${nextCap}}\n\\end{${blk.env}}`);
+            commitVisualBlock(blk, updated);
+          };
+          populateInlineRichDom(capEl, capM ? capM[1] : T('Légende de la figure', 'Figure caption'), syncCap);
+          capEl.oninput = syncCap;
+          card.appendChild(capEl);
+          if (lblM) {
+            const chip = document.createElement('span');
+            chip.className = 'vis-chip vis-chip-label notranslate';
+            chip.setAttribute('translate', 'no');
+            chip.textContent = `# ${lblM[1]}`;
+            card.appendChild(chip);
+          }
+          wrap.appendChild(card);
+          visDoc.appendChild(wrap);
+          return;
+        }
+
+        if (blk.kind === 'table') {
+          const tabM = blk.raw.match(/(\\begin\{tabular\*?\}[\s\S]*?\{[^}]*\})([\s\S]*?)(\\end\{tabular\*?\})/);
+          if (tabM) {
+            const box = document.createElement('div');
+            box.className = 'vis-table-wrap';
+            const bodyLines = tabM[2].split('\n').map((l) => l.trim()).filter(Boolean);
+            const dataRows = bodyLines.filter((l) => !/^\\(?:hline|toprule|midrule|bottomrule|cline\b|cmidrule\b)/.test(l));
+            const tbl = document.createElement('table');
+            tbl.className = 'vis-table';
+            const parsedRows = dataRows.map((l) => l.replace(/\\\\.*$/, '').split('&').map((c) => c.trim()));
+            const syncTable = () => {
+              const trs = Array.from(tbl.querySelectorAll('tr'));
+              const rebuilt = trs.map((tr) => '    ' + Array.from(tr.querySelectorAll('td')).map((td) => domToInlineTex(td).trim()).join(' & ') + ' \\\\').join('\n');
+              const nextBlock = `${tabM[1]}\n    \\hline\n${rebuilt}\n    \\hline\n  ${tabM[3]}`;
+              const nextRaw = blk.raw.replace(tabM[0], nextBlock);
+              tabM[0] = nextBlock;
+              commitVisualBlock(blk, nextRaw);
+            };
+            for (const rCells of parsedRows) {
+              const tr = document.createElement('tr');
+              for (const cell of rCells) {
+                const td = document.createElement('td');
+                td.contentEditable = editable ? 'true' : 'false';
+                populateInlineRichDom(td, cell, syncTable);
+                td.oninput = syncTable;
+                tr.appendChild(td);
+              }
+              tbl.appendChild(tr);
+            }
+            box.appendChild(tbl);
+            const capM = blk.raw.match(/\\caption\{([^}]*)\}/);
+            if (capM) {
+              const capEl = document.createElement('div');
+              capEl.className = 'vis-fig-caption';
+              capEl.style.marginTop = '6px';
+              capEl.contentEditable = editable ? 'true' : 'false';
+              const syncCap = () => {
+                const nextCap = domToInlineTex(capEl).replace(/\n+/g, ' ');
+                commitVisualBlock(blk, blk.raw.replace(/\\caption\{[^}]*\}/, `\\caption{${nextCap}}`));
+              };
+              populateInlineRichDom(capEl, capM[1], syncCap);
+              capEl.oninput = syncCap;
+              box.appendChild(capEl);
+            }
+            wrap.appendChild(box);
+            visDoc.appendChild(wrap);
+            return;
+          }
+        }
+
+        if (blk.kind === 'comment') {
+          const c = document.createElement('div');
+          c.className = 'vis-comment';
+          c.contentEditable = editable ? 'true' : 'false';
+          c.textContent = blk.raw;
+          c.oninput = () => commitVisualBlock(blk, c.textContent || '');
+          wrap.appendChild(c);
+          visDoc.appendChild(wrap);
+          return;
+        }
+
+        if (blk.kind === 'raw') {
+          const box = document.createElement('div');
+          box.className = 'vis-raw-box notranslate';
+          box.setAttribute('translate', 'no');
+          box.contentEditable = editable ? 'true' : 'false';
+          box.textContent = blk.raw;
+          box.oninput = () => commitVisualBlock(blk, box.textContent || '');
+          wrap.appendChild(box);
+          visDoc.appendChild(wrap);
+          return;
+        }
+
+        const p = document.createElement('div');
+        p.className = 'vis-para';
+        p.contentEditable = editable ? 'true' : 'false';
+        const syncPara = () => commitVisualBlock(blk, domToInlineTex(p));
+        populateInlineRichDom(p, blk.raw, syncPara);
+        p.oninput = syncPara;
+        wrap.appendChild(p);
+        visDoc.appendChild(wrap);
+      });
+    }
+
+    function setEditorViewMode(nextMode) {
+      if (nextMode === 'visual') {
+        if (!isTexFile(state.activeFile)) {
+          toast(T('Le mode Visuel est disponible pour les fichiers .tex.', 'Visual mode is available for .tex files.'), 3200);
+          return;
+        }
+        viewMode = 'visual';
+        codeShell.style.display = 'none';
+        visShell.classList.add('open');
+        btnCode.classList.remove('active'); btnCode.setAttribute('aria-selected', 'false');
+        btnVis.classList.add('active'); btnVis.setAttribute('aria-selected', 'true');
+        renderVisualEditor();
+      } else {
+        viewMode = 'code';
+        closeInlinePop();
+        visShell.classList.remove('open');
+        if ($('img-view') && $('img-view').style.display !== 'flex') {
+          codeShell.style.display = 'flex';
+          renderWebEditor();
+        }
+        btnVis.classList.remove('active'); btnVis.setAttribute('aria-selected', 'false');
+        btnCode.classList.add('active'); btnCode.setAttribute('aria-selected', 'true');
+      }
+    }
+
+    btnCode.onclick = () => setEditorViewMode('code');
+    btnVis.onclick = () => setEditorViewMode('visual');
+
+    window.lncHandleVisualFormat = (action, val) => {
+      if (viewMode !== 'visual' || !canWrite()) return false;
+      if (action === 'bold' || action === 'italic') {
+        const active = document.activeElement;
+        if (active && visDoc.contains(active) && active.isContentEditable) {
+          try { document.execCommand(action); } catch (_) {}
+          active.dispatchEvent(new Event('input', { bubbles: true }));
+          return true;
+        }
+        return true;
+      }
+      const snippet = action === 'heading' ? `\n\\${val}{${T('Nouveau titre', 'New heading')}}\n` : String(val || '');
+      if (!snippet) return true;
+      const lines = ed.value.replace(/\r\n/g, '\n').split('\n');
+      let insertAt = lines.length;
+      if (activeBlockIdx >= 0 && curBlocks[activeBlockIdx]) {
+        insertAt = curBlocks[activeBlockIdx].endLine + 1;
+      } else {
+        const endIdx = lines.findIndex((l) => /\\end\{document\}/.test(l));
+        if (endIdx >= 0) insertAt = endIdx;
+      }
+      lines.splice(insertAt, 0, ...snippet.trim().split('\n'), '');
+      ed.value = lines.join('\n');
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+      renderVisualEditor();
+      return true;
+    };
+
+    window.lncOnVisualFileSwitch = (filePath) => {
+      if (viewMode === 'visual') {
+        if (isTexFile(filePath)) {
+          codeShell.style.display = 'none';
+          visShell.classList.add('open');
+          renderVisualEditor();
+        } else {
+          setEditorViewMode('code');
+        }
+      }
+    };
+
+    window.lncRefreshVisualIfOpen = (force = false) => {
+      if (viewMode !== 'visual' || visualDirtyLock) return;
+      if (force || !visDoc.contains(document.activeElement)) renderVisualEditor();
+    };
   })();
 
   // --- 7 Minimalist Productivity Features (Word/Page Count, Gutter Errors, \cite/\ref Autocomplete, Image & Table Paste, Project Search, DOI Import) ---
@@ -9894,15 +10819,14 @@ jobs:
     };
   }
 
-  // Clickable PDF Page Indicator + Live Scroll Sync (O(log N) zero-reflow + lazy virtualized page renderer)
+  // Clickable PDF Page Indicator + Live Scroll Sync (O(log N) pure arithmetic + lazy virtualized page renderer)
   let pdfPageScrollRaf = 0;
   function updateCurrentPdfPageIndicator() {
     const wrap = $('pdf-pages-wrap');
     const inp = $('pdf-page-inp');
     const cards = state.pdfCards || [];
     if (!wrap || !inp || document.activeElement === inp || !cards.length) return;
-    const k = wrap.classList.contains('zooming') ? (state.pdfZoom / (pdfLayoutZoom || 1)) : 1;
-    const { center } = getVisiblePdfRange(k);
+    const { center } = getVisiblePdfRange(state.pdfZoom);
     const card = cards[center];
     if (card && card._pageNum) inp.value = String(card._pageNum);
   }
@@ -9916,7 +10840,7 @@ jobs:
           updateCurrentPdfPageIndicator();
           const cards = state.pdfCards || [];
           if (cards.length) {
-            const { first, last } = getVisiblePdfRange(1);
+            const { first, last } = getVisiblePdfRange(state.pdfZoom);
             let needsImmediate = false;
             for (let i = first; i <= last; i++) {
               if (cards[i] && cards[i]._canvas && cards[i]._canvas.width === 0) {
@@ -9939,8 +10863,8 @@ jobs:
     if ($('pdf-page-inp')) $('pdf-page-inp').value = String(p);
     const card = (state.pdfCards || [])[p - 1];
     if (card) {
-      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      scheduleVisiblePdfRender(false);
+      wrap.scrollTo({ top: Math.max(0, Math.round(getPdfCardTop(card, state.pdfZoom) - 18)), behavior: 'smooth' });
+      scheduleVisiblePdfRender(true);
     }
   }
   if ($('pdf-page-inp')) {
@@ -10105,8 +11029,8 @@ jobs:
 
   // --- UI language (FR / EN native, any language through Google Translate) ---
   const I18N = {
-    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Suggestion', modeReviewingDesc: 'Les modifications deviennent des suggestions', reviewPanel: 'Révision', trackChanges: 'Suivi des modifications', trackForYou: 'Pour moi', trackForAll: 'Pour tous', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashInvites: 'Invitations', dashTrash: 'Corbeille', dashModeration: 'Modération', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section', gtTitle: 'Google Traduction (toutes langues)', gtHint: 'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.' },
-    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', modeEditing: 'Editing', modeEditingDesc: 'Edit content directly', modeReviewing: 'Reviewing', modeReviewingDesc: 'Edits become suggestions', reviewPanel: 'Review', trackChanges: 'Track Changes', trackForYou: 'For you', trackForAll: 'For everyone', dashAll: 'All projects', dashMine: 'Your projects', dashShared: 'Shared with you', dashInvites: 'Invitations', dashTrash: 'Trash', dashModeration: 'Moderation', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections', gtTitle: 'Google Translate (all languages)', gtHint: 'Translates the interface only — your LaTeX code, formulas and file names stay untouched.' },
+    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Suggestion', modeReviewingDesc: 'Les modifications deviennent des suggestions', reviewPanel: 'Révision', trackChanges: 'Suivi des modifications', trackForYou: 'Pour moi', trackForAll: 'Pour tous', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashInvites: 'Invitations', dashTrash: 'Corbeille', dashModeration: 'Modération', visualMode: 'Visuel', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section', gtTitle: 'Google Traduction (toutes langues)', gtHint: 'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.' },
+    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', modeEditing: 'Editing', modeEditingDesc: 'Edit content directly', modeReviewing: 'Reviewing', modeReviewingDesc: 'Edits become suggestions', reviewPanel: 'Review', trackChanges: 'Track Changes', trackForYou: 'For you', trackForAll: 'For everyone', dashAll: 'All projects', dashMine: 'Your projects', dashShared: 'Shared with you', dashInvites: 'Invitations', dashTrash: 'Trash', dashModeration: 'Moderation', visualMode: 'Visual', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections', gtTitle: 'Google Translate (all languages)', gtHint: 'Translates the interface only — your LaTeX code, formulas and file names stay untouched.' },
   };
   let uiLang = 'fr';
   try { uiLang = localStorage.getItem('latexnc_ui_lang') || 'fr'; } catch (_) {}
@@ -10410,7 +11334,8 @@ jobs:
     '✓ Projet déplacé dans la corbeille':'✓ Project moved to trash','✓ Projet restauré':'✓ Project restored',
     'Glissez vos fichiers, dossiers ou .zip ici':'Drag files, folders or .zip archives here',
     'ou choisissez depuis votre appareil':'or choose from your device',
-    'Fichiers / .zip':'Files / .zip','Dossier':'Folder','Dossier vide.':'Empty folder.','Finalisation du commit…':'Finalizing commit…'
+    'Fichiers / .zip':'Files / .zip','Dossier':'Folder','Dossier vide.':'Empty folder.','Finalisation du commit…':'Finalizing commit…',
+    'Ajouter un commentaire / Révision':'Add comment / Review','Éditeur visuel':'Visual Editor','Équation LaTeX':'LaTeX Equation','Appliquer':'Apply','Mode d\'affichage':'Editor view mode'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],

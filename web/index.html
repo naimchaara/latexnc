@@ -794,30 +794,55 @@
   }
   .ed-file-tab .tab-close:hover { background: var(--bg-3); color: var(--text-1); opacity: 1; }
   .ed-fmt-bar {
-    display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 8px;
+    display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 6px;
     background: var(--bg-toolbar); border-bottom: 1px solid var(--border-1);
-    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; position: relative;
+    flex-wrap: nowrap; overflow: hidden; flex-shrink: 0; position: relative;
   }
-  .ed-fmt-bar::-webkit-scrollbar { display: none; }
-  .ed-fmt-tools { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
+  .ed-fmt-tools {
+    display: inline-flex; align-items: center; gap: 1px;
+    flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none;
+  }
+  .ed-fmt-tools::-webkit-scrollbar { display: none; }
+  .ed-fmt-right {
+    display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+    padding-left: 6px; border-left: 1px solid var(--border-1);
+  }
   .ed-fmt-bar .fmt-btn {
-    height: 28px; min-width: 28px; padding: 0 5px; border: 1px solid transparent;
+    height: 24px; min-width: 23px; padding: 0 3px; border: 1px solid transparent;
     border-radius: var(--rad-sm); background: transparent; color: var(--text-2);
-    font-size: 12.5px; font-weight: var(--fw-semibold); cursor: pointer; flex-shrink: 0;
+    font-size: 12px; font-weight: var(--fw-semibold); cursor: pointer; flex-shrink: 0;
     display: inline-flex; align-items: center; justify-content: center;
     transition: background var(--tr-fast), color var(--tr-fast);
   }
+  .ed-fmt-bar .fmt-btn svg { width: 13px; height: 13px; }
   .ed-fmt-bar .fmt-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); }
   .ed-fmt-bar .fmt-btn.active { background: var(--ol-green-soft); color: var(--ol-green-text); }
-  .ed-fmt-bar .fmt-sep { width: 1px; height: 18px; background: var(--border-2); margin: 0 4px; flex-shrink: 0; }
+  .ed-fmt-bar .fmt-sep { width: 1px; height: 14px; background: var(--border-2); margin: 0 3px; flex-shrink: 0; }
   .ed-fmt-bar .fmt-sel {
-    height: 26px; padding: 0 4px; font-size: 12px; font-weight: var(--fw-semibold);
+    height: 24px; padding: 0 2px; font-size: 11.5px; font-weight: var(--fw-semibold);
     background: transparent; border: 1px solid transparent; border-radius: var(--rad-sm);
-    color: var(--text-2); cursor: pointer; flex-shrink: 0; max-width: 64px;
+    color: var(--text-2); cursor: pointer; flex-shrink: 0; max-width: 44px;
   }
   .ed-fmt-bar .fmt-sel:hover, .ed-fmt-bar .fmt-sel:focus {
     background: var(--bg-surface-hover); color: var(--text-1); border-color: var(--border-2);
   }
+  /* Overleaf-style Code | Visual segmented pill toggle */
+  .ed-mode-seg {
+    display: inline-flex; align-items: center; padding: 2px; gap: 1px;
+    border-radius: 9999px; background: var(--bg-3); border: 1px solid var(--border-1);
+    flex-shrink: 0;
+  }
+  .ed-seg-btn {
+    height: 22px; padding: 0 9px; border: none; border-radius: 9999px;
+    background: transparent; color: var(--text-2);
+    font-family: var(--font-ui); font-size: 11.5px; font-weight: 600;
+    cursor: pointer; white-space: nowrap;
+    transition: background 150ms ease, color 150ms ease;
+  }
+  .ed-seg-btn:hover:not(.active) { color: var(--text-1); }
+  .ed-seg-btn.active { background: var(--accent); color: #ffffff; }
+  .ed-fmt-bar .mode-btn { height: 24px; padding: 0 6px; gap: 3px; border-radius: 6px; }
+  .ed-fmt-bar .mode-btn svg { width: 13px; height: 13px; }
   .ed-settings-pop {
     display: none; position: fixed; z-index: var(--z-popover); width: 268px; padding: 12px 14px;
     background: var(--bg-surface); border: 1px solid var(--border-2); border-radius: var(--rad-lg);
@@ -1037,27 +1062,23 @@
     padding: 18px 16px; background: var(--pdf-canvas-bg);
     user-select: none; -webkit-user-select: none;
     overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
-  }
-  .pdf-zoom-box { position: relative; width: fit-content; margin: 0 auto; }
-  .pdf-pages-stage {
-    display: flex; flex-direction: column; align-items: center; gap: 16px;
-    width: fit-content; transform-origin: 0 0; contain: layout style;
+    --pdf-z: 1;
   }
   .pdf-pages-wrap.busy { cursor: wait; }
-  .pdf-pages-wrap.zooming .pdf-zoom-box { overflow: hidden; }
-  .pdf-pages-wrap.zooming .pdf-pages-stage { will-change: transform; }
   .pdf-pages-wrap.zooming .pdf-text-layer { display: none; }
   .pdf-page-card {
     position: relative; background: var(--pdf-page-bg);
     box-shadow: var(--shadow-pdf-page); border-radius: var(--rad-xs);
-    overflow: hidden; flex-shrink: 0;
+    overflow: hidden; margin: 0 auto 16px;
+    width: calc(var(--pw, 595px) * var(--pdf-z, 1));
+    height: calc(var(--ph, 842px) * var(--pdf-z, 1));
     contain: layout style paint;
-    content-visibility: auto;
     --scale-round-x: 1px;
     --scale-round-y: 1px;
     --total-scale-factor: 1;
     user-select: auto; -webkit-user-select: auto;
   }
+  .pdf-page-card:last-child { margin-bottom: 0; }
   .pdf-page-card canvas { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; }
   .pdf-text-layer {
     position: absolute; inset: 0; width: 100% !important; height: 100% !important;
@@ -1512,6 +1533,152 @@
   /* --- Workspace badge acts like the Collaborators button --- */
   .side-ws-badge { cursor: pointer; border-radius: 6px; transition: background 150ms ease, color 150ms ease; }
   .side-ws-badge:hover { background: var(--bg-surface-hover); color: var(--text-1); }
+
+  /* --- Overleaf-style Visual Editor Surface --- */
+  .visual-shell {
+    flex: 1; min-width: 0; min-height: 0; display: none; flex-direction: column;
+    overflow-y: auto; overflow-x: hidden; background: var(--ed-bg); color: var(--ed-text);
+    padding: 20px 26px 64px; font-family: Georgia, "Times New Roman", "Noto Serif", serif;
+    font-size: 14.5px; line-height: 1.65;
+  }
+  .visual-shell.open { display: flex; }
+  .visual-doc {
+    max-width: 720px; width: 100%; margin: 0 auto;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .vis-preamble-box {
+    border: 1px solid var(--border-1); border-radius: 8px;
+    background: var(--bg-2); font-family: var(--font-ui); font-size: 12px;
+    overflow: hidden;
+  }
+  .vis-preamble-btn {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    width: 100%; padding: 7px 11px; border: none; background: transparent;
+    color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer; text-align: left;
+    transition: background 140ms ease, color 140ms ease;
+  }
+  .vis-preamble-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); }
+  .vis-preamble-ed {
+    display: none; width: 100%; min-height: 140px; padding: 10px 12px;
+    border: none; border-top: 1px solid var(--border-1); border-radius: 0;
+    background: var(--ed-bg); color: var(--ed-text);
+    font-family: var(--font-mono); font-size: 12px; line-height: 1.5; resize: vertical;
+  }
+  .vis-preamble-box.expanded .vis-preamble-ed { display: block; }
+  .vis-block {
+    position: relative; border-radius: 6px; padding: 4px 8px;
+    border: 1px solid transparent; transition: border-color 140ms ease, background 140ms ease;
+  }
+  .vis-block:hover { border-color: var(--border-1); }
+  .vis-block:focus-within { border-color: var(--ol-green-border); background: color-mix(in srgb, var(--accent) 4%, transparent); }
+  .vis-heading {
+    outline: none; font-family: var(--font-ui); font-weight: 700; color: var(--ed-text);
+    line-height: 1.3; letter-spacing: -0.01em; margin: 4px 0;
+  }
+  .vis-h-part, .vis-h-chapter, .vis-h-title { font-size: 23px; border-bottom: 1px solid var(--border-1); padding-bottom: 5px; }
+  .vis-h-section, .vis-h-frametitle { font-size: 19px; }
+  .vis-h-subsection, .vis-h-framesubtitle { font-size: 16px; }
+  .vis-h-subsubsection, .vis-h-paragraph { font-size: 14.5px; color: var(--text-2); }
+  .vis-tag-pill {
+    display: inline-block; font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+    padding: 1px 6px; border-radius: 9999px; margin-bottom: 3px;
+    background: var(--bg-3); color: var(--text-3); user-select: none;
+  }
+  .vis-para {
+    outline: none; min-height: 22px; white-space: pre-wrap; word-break: break-word;
+  }
+  .vis-para code {
+    font-family: var(--font-mono); font-size: 0.9em; padding: 1px 4px;
+    background: var(--bg-3); border-radius: 3px;
+  }
+  .vis-chip {
+    display: inline-flex; align-items: center; gap: 3px;
+    font-family: var(--font-ui); font-size: 11.5px; font-weight: 600;
+    padding: 0 6px; margin: 0 2px; border-radius: 4px; vertical-align: baseline;
+    background: var(--ol-green-soft); color: var(--ol-green-text);
+    border: 1px solid var(--ol-green-border); cursor: pointer; user-select: none;
+  }
+  .vis-chip-label { background: var(--purple-bg); color: var(--purple); border-color: color-mix(in srgb, var(--purple) 30%, transparent); }
+  .vis-chip-link { color: var(--accent); text-decoration: underline; background: transparent; border: none; padding: 0; font-family: inherit; font-size: inherit; font-weight: 400; }
+  .vis-inline-math {
+    display: inline-flex; align-items: center; padding: 0 4px; margin: 0 1px;
+    border-radius: 4px; cursor: pointer; vertical-align: middle;
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border: 1px solid transparent; transition: border-color 140ms ease, background 140ms ease;
+  }
+  .vis-inline-math:hover { border-color: var(--ol-green-border); background: var(--ol-green-soft); }
+  .vis-inline-math mjx-container { margin: 0 !important; display: inline-flex !important; }
+  .vis-inline-math svg { max-height: 2.2em; width: auto; }
+  .vis-math-block {
+    padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 5%, transparent);
+    border: 1px solid var(--border-1); text-align: center; cursor: pointer;
+  }
+  .vis-math-block:hover { border-color: var(--ol-green-border); }
+  .vis-math-render { min-height: 28px; display: flex; align-items: center; justify-content: center; overflow-x: auto; padding: 4px 0; }
+  .vis-math-render mjx-container { margin: 0 !important; }
+  .vis-math-edit-box {
+    display: none; margin-top: 8px; text-align: left;
+    border-top: 1px solid var(--border-1); padding-top: 8px;
+  }
+  .vis-math-block.editing .vis-math-edit-box { display: block; }
+  .vis-math-edit-box textarea {
+    width: 100%; min-height: 54px; font-family: var(--font-mono); font-size: 12px;
+    background: var(--ed-bg); color: var(--ed-text); border: 1px solid var(--border-2);
+    border-radius: 6px; padding: 6px 8px; resize: vertical;
+  }
+  .vis-list { margin: 2px 0; padding-left: 24px; display: flex; flex-direction: column; gap: 4px; }
+  .vis-list li { outline: none; padding: 2px 4px; border-radius: 4px; }
+  .vis-list li:focus { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+  .vis-add-item-btn {
+    margin-top: 4px; height: 22px; padding: 0 8px; font-family: var(--font-ui); font-size: 11px;
+    border-radius: 5px; border: 1px dashed var(--border-2); background: transparent;
+    color: var(--text-3); cursor: pointer;
+  }
+  .vis-add-item-btn:hover { color: var(--text-1); border-color: var(--accent); }
+  .vis-fig-card {
+    border: 1px solid var(--border-1); border-radius: 8px; padding: 12px;
+    background: var(--bg-2); display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+  .vis-fig-card img { max-width: 100%; max-height: 260px; border-radius: 4px; background: #fff; border: 1px solid var(--border-1); }
+  .vis-fig-missing {
+    padding: 18px 24px; border: 1px dashed var(--border-2); border-radius: 6px;
+    font-family: var(--font-mono); font-size: 12px; color: var(--text-3);
+  }
+  .vis-fig-caption {
+    width: 100%; text-align: center; font-size: 13px; color: var(--text-2);
+    outline: none; padding: 3px 6px; border-radius: 4px;
+  }
+  .vis-fig-caption:focus { background: var(--ed-bg); color: var(--ed-text); }
+  .vis-table-wrap { overflow-x: auto; border: 1px solid var(--border-1); border-radius: 8px; background: var(--bg-2); padding: 8px; }
+  .vis-table { width: 100%; border-collapse: collapse; font-family: var(--font-ui); font-size: 13px; }
+  .vis-table td, .vis-table th {
+    border: 1px solid var(--border-2); padding: 6px 9px; outline: none; min-width: 48px;
+    background: var(--ed-bg); color: var(--ed-text);
+  }
+  .vis-table tr:first-child td { font-weight: 600; background: var(--bg-2); }
+  .vis-table td:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .vis-comment {
+    font-family: var(--font-mono); font-size: 12px; font-style: italic;
+    color: var(--syn-comment); outline: none; white-space: pre-wrap;
+  }
+  .vis-raw-box {
+    border: 1px solid var(--border-1); border-radius: 6px; background: var(--bg-2);
+    padding: 5px 9px; font-family: var(--font-mono); font-size: 12px;
+    color: var(--syn-cmd); white-space: pre-wrap; word-break: break-word; outline: none;
+  }
+  .vis-inline-pop {
+    position: fixed; z-index: var(--z-popover); width: 320px; padding: 10px;
+    background: var(--bg-surface); border: 1px solid var(--border-2); border-radius: 8px;
+    box-shadow: var(--shadow-lg); display: none; flex-direction: column; gap: 7px;
+    font-family: var(--font-ui);
+  }
+  .vis-inline-pop.open { display: flex; animation: emilPopIn 140ms var(--ease-out-strong, ease) both; }
+  .vis-inline-pop input { font-family: var(--font-mono); font-size: 12px; height: 28px; }
+  .vis-inline-pop-prev {
+    min-height: 28px; padding: 6px 8px; border-radius: 6px;
+    background: var(--ed-bg); border: 1px solid var(--border-1);
+    color: var(--ed-text); display: flex; align-items: center; justify-content: center; overflow-x: auto;
+  }
 
   /* --- Overleaf-exact Review / Track Changes / Comments Margin --- */
   .ed-body-split { flex: 1; min-height: 0; display: flex; overflow: hidden; position: relative; background: var(--ed-bg); }
@@ -1987,8 +2154,8 @@
         </div>
         <div class="ed-fmt-bar" id="ed-fmt-bar">
           <div class="ed-fmt-tools" id="ed-fmt-tools">
-            <button class="fmt-btn" id="btn-undo" title="Annuler (Ctrl+Z)" style="font-size:15px;">↶</button>
-            <button class="fmt-btn" id="btn-redo" title="Rétablir (Ctrl+Y)" style="font-size:15px;">↷</button>
+            <button class="fmt-btn" id="btn-undo" title="Annuler (Ctrl+Z)" style="font-size:14px;">↶</button>
+            <button class="fmt-btn" id="btn-redo" title="Rétablir (Ctrl+Y)" style="font-size:14px;">↷</button>
             <div class="fmt-sep"></div>
             <select class="fmt-sel" id="web-style-sel" title="Insérer une section / titre (TT)">
               <option value="">TT</option>
@@ -1999,57 +2166,60 @@
               <option value="chapter">Chapitre</option>
             </select>
             <div class="fmt-sep"></div>
-            <button class="fmt-btn" id="wfmt-bold" title="Gras (Ctrl+B)" style="font-size:13.5px;"><strong>B</strong></button>
-            <button class="fmt-btn" id="wfmt-italic" title="Italique (Ctrl+I)" style="font-size:13.5px;font-family:Georgia,serif;"><em>I</em></button>
+            <button class="fmt-btn" id="wfmt-bold" title="Gras (Ctrl+B)" style="font-size:12.5px;"><strong>B</strong></button>
+            <button class="fmt-btn" id="wfmt-italic" title="Italique (Ctrl+I)" style="font-size:12.5px;font-family:Georgia,serif;"><em>I</em></button>
             <div class="fmt-sep"></div>
             <button class="fmt-btn" id="wfmt-math-in" title="Math en ligne ($...$)">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="7" y1="9" x2="11" y2="9"/><line x1="9" y1="7" x2="9" y2="11"/><line x1="13" y1="9" x2="17" y2="9"/><line x1="7" y1="15" x2="11" y2="15"/><line x1="13" y1="14" x2="17" y2="14"/><line x1="13" y1="17" x2="17" y2="17"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="7" y1="9" x2="11" y2="9"/><line x1="9" y1="7" x2="9" y2="11"/><line x1="13" y1="9" x2="17" y2="9"/><line x1="7" y1="15" x2="11" y2="15"/><line x1="13" y1="14" x2="17" y2="14"/><line x1="13" y1="17" x2="17" y2="17"/></svg>
             </button>
             <button class="fmt-btn notranslate" translate="no" id="wfmt-math-blk" title="Équation en bloc (\[...\])">∑</button>
-            <button class="fmt-btn notranslate" translate="no" id="wfmt-sym" title="Palette de symboles LaTeX" style="font-size:14px;">Ω</button>
+            <button class="fmt-btn notranslate" translate="no" id="wfmt-sym" title="Palette de symboles LaTeX" style="font-size:13px;">Ω</button>
             <div class="fmt-sep"></div>
             <button class="fmt-btn" id="wfmt-link" title="Insérer un lien (\href)">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            </button>
+            <button class="fmt-btn" id="btn-fmt-comment" type="button" title="Ajouter un commentaire / Révision">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="12" y1="8" x2="12" y2="14"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
             </button>
             <button class="fmt-btn" id="wfmt-ref" title="Référence croisée (\ref)">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
             </button>
             <button class="fmt-btn" id="wfmt-cite" title="Citation (\cite)">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
             </button>
             <button class="fmt-btn" id="wfmt-fig" title="Insérer une figure">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
             </button>
             <button class="fmt-btn" id="wfmt-tbl" title="Insérer un tableau">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
             </button>
             <div class="fmt-sep"></div>
             <button class="fmt-btn" id="wfmt-ul" title="Liste à puces (itemize)">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></svg>
             </button>
-            <button class="fmt-btn" id="wfmt-ol" title="Liste numérotée (enumerate)" style="font-size:11.5px;">1≡</button>
+            <button class="fmt-btn" id="wfmt-ol" title="Liste numérotée (enumerate)" style="font-size:11px;">1≡</button>
             <button class="fmt-btn notranslate" translate="no" id="wfmt-cmt" title="Commenter / décommenter (Ctrl+/)">%</button>
           </div>
-          <div class="spacer"></div>
-          <button class="rev-toggle-btn" id="btn-review-panel" type="button" title="Ouvrir le panneau Révision (Suivi des modifications & Commentaires)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            <span data-i18n="reviewPanel">Révision</span>
-            <span id="review-open-badge" style="display:none;background:var(--accent);color:#fff;border-radius:99px;padding:0 5px;font-size:10px;line-height:16px;">0</span>
-          </button>
-          <div class="mode-wrap">
-            <button class="mode-btn" id="btn-suggest-mode" type="button" aria-haspopup="menu" aria-expanded="false" title="Mode d'édition">
-              <span id="mode-ico" style="display:inline-flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;"><polyline points="6 9 12 15 18 9"/></svg>
-              <span id="suggest-count-badge" style="display:none;background:var(--accent);color:#fff;border-radius:99px;padding:0 5px;font-size:10px;line-height:16px;">0</span>
-            </button>
-            <div class="mode-menu" id="mode-menu" role="menu">
-              <button class="mode-opt active" type="button" role="menuitem" data-mode="edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg><span><span class="mode-opt-title" data-i18n="modeEditing">Édition</span><span class="mode-opt-desc" data-i18n="modeEditingDesc">Modifier le contenu directement</span></span></button>
-              <button class="mode-opt" type="button" role="menuitem" data-mode="review"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 11l2 2 5-5"/></svg><span><span class="mode-opt-title" data-i18n="modeReviewing">Suggestion</span><span class="mode-opt-desc" data-i18n="modeReviewingDesc">Les modifications deviennent des suggestions</span></span></button>
+          <div class="ed-fmt-right">
+            <div class="ed-mode-seg" id="ed-mode-seg" role="tablist" aria-label="Mode d'affichage">
+              <button class="ed-seg-btn active" type="button" id="btn-mode-code" data-ed-view="code" role="tab" aria-selected="true">Code</button>
+              <button class="ed-seg-btn" type="button" id="btn-mode-visual" data-ed-view="visual" role="tab" aria-selected="false" data-i18n="visualMode">Visuel</button>
             </div>
+            <div class="mode-wrap">
+              <button class="mode-btn" id="btn-suggest-mode" type="button" aria-haspopup="menu" aria-expanded="false" title="Mode d'édition">
+                <span id="mode-ico" style="display:inline-flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:11px;height:11px;"><polyline points="6 9 12 15 18 9"/></svg>
+                <span id="suggest-count-badge" style="display:none;background:var(--accent);color:#fff;border-radius:99px;padding:0 5px;font-size:10px;line-height:15px;">0</span>
+              </button>
+              <div class="mode-menu" id="mode-menu" role="menu">
+                <button class="mode-opt active" type="button" role="menuitem" data-mode="edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg><span><span class="mode-opt-title" data-i18n="modeEditing">Édition</span><span class="mode-opt-desc" data-i18n="modeEditingDesc">Modifier le contenu directement</span></span></button>
+                <button class="mode-opt" type="button" role="menuitem" data-mode="review"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 11l2 2 5-5"/></svg><span><span class="mode-opt-title" data-i18n="modeReviewing">Suggestion</span><span class="mode-opt-desc" data-i18n="modeReviewingDesc">Les modifications deviennent des suggestions</span></span></button>
+              </div>
+            </div>
+            <button class="fmt-btn" id="btn-ed-settings" title="Paramètres de l'éditeur (Couleurs du code, Zoom, Aperçu math)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
           </div>
-          <button class="fmt-btn" id="btn-ed-settings" title="Paramètres de l'éditeur (Couleurs du code, Zoom, Aperçu math)">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          </button>
         </div>
         <div class="ed-settings-pop" id="ed-settings-pop">
           <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:6px;border-bottom:1px solid var(--border-1);">
@@ -2104,6 +2274,21 @@
                 <button class="btn btn-ol" id="btn-paste-table-conv" style="height:24px;padding:0 9px;font-size:11.5px;">Convertir en tableau LaTeX</button>
                 <button class="btn btn-ghost" id="btn-paste-table-dismiss" style="height:24px;padding:0 6px;font-size:12px;">✕</button>
               </div>
+            </div>
+          </div>
+          <div class="visual-shell ed-theme-light" id="visual-editor" aria-label="Éditeur visuel">
+            <div class="visual-doc" id="visual-doc"></div>
+          </div>
+          <div class="vis-inline-pop" id="vis-inline-pop">
+            <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:600;color:var(--text-2);">
+              <span id="vis-pop-title">Équation LaTeX</span>
+              <button class="btn btn-ghost" id="btn-vis-pop-close" type="button" style="height:20px;padding:0 5px;font-size:11px;">✕</button>
+            </div>
+            <div class="vis-inline-pop-prev" id="vis-pop-prev"></div>
+            <input type="text" id="vis-pop-input" class="notranslate" translate="no" spellcheck="false" placeholder="x^2 + y^2" />
+            <div style="display:flex;justify-content:flex-end;gap:6px;">
+              <button class="btn" id="btn-vis-pop-cancel" type="button" style="height:24px;padding:0 8px;font-size:11.5px;">Annuler</button>
+              <button class="btn btn-ol" id="btn-vis-pop-ok" type="button" style="height:24px;padding:0 9px;font-size:11.5px;">Appliquer</button>
             </div>
           </div>
           <aside class="review-pane" id="review-pane" aria-label="Révision">
