@@ -25,6 +25,13 @@
   // Purge any legacy token from localStorage (all sessions now use HttpOnly Worker cookies)
   try { localStorage.removeItem('latexnc_token'); } catch (_) {}
 
+  // Global UI language accessor available from line 1 (used across Dashboard, Editor, Visual Mode & Review Mode)
+  try {
+    const savedLang = localStorage.getItem('latexnc_ui_lang');
+    document.documentElement.lang = savedLang === 'en' ? 'en' : 'fr';
+  } catch (_) {}
+  window.getUiLang = () => (document.documentElement.lang === 'en' ? 'en' : 'fr');
+
   const state = {
     org: detectOrg(),
     hubRepo: detectHubRepo(),
@@ -2753,8 +2760,8 @@ jobs:
           continue;
         }
         if (!/[a-zA-Z@]/.test(nxt)) {
-          // Single-char escaped symbol (\% \$ \& \_ \{ \} \, \; \! etc.)
-          const cls = inMath && /[{}\|]/.test(nxt) ? 'tok-math-cmd' : 'tok-escape';
+          // Single-char escaped symbol (\% \$ \& \_ \{ \} \, \; \! \: etc.)
+          const cls = inMath && /[{}\|,;:! ]/.test(nxt) ? 'tok-math-cmd' : 'tok-escape';
           out += `<span class="${cls}">${esc(raw.slice(i, i + 2))}</span>`;
           i += 2;
           continue;
@@ -2811,6 +2818,18 @@ jobs:
         }
 
         if (inMath) {
+          // Text commands inside math (\text{opt}, \textrm{...}, \mbox{...}): command in blue, content in normal text
+          if (/^(?:text|textrm|textbf|textit|textsf|texttt|mbox|hbox|intertext|shortintertext)$/.test(base) && raw[i] === '{') {
+            const closeIdx = findMatchingClose(raw, i, '{', '}');
+            if (closeIdx > i) {
+              const inner = raw.slice(i + 1, closeIdx);
+              const sub = tokenizeLatexLine(inner, { mathMode: null, verbEnv: null });
+              out += `<span class="tok-cmd">${esc(cmd)}</span><span class="tok-brace">{</span>${sub.html}<span class="tok-brace">}</span>`;
+              i = closeIdx + 1;
+              pendingArgClass = null;
+              continue;
+            }
+          }
           // \left\{, \right\}, \left(, \right), \left|, etc.
           if ((base === 'left' || base === 'right' || base === 'big' || base === 'Big' || base === 'bigg' || base === 'Bigg') && i < n) {
             if (raw[i] === '\\' && raw[i + 1] && /[{}\|]/.test(raw[i + 1])) {
@@ -2915,7 +2934,7 @@ jobs:
         } else if (/\d/.test(ch) && (i === 0 || !/[a-zA-Z_]/.test(raw[i - 1]))) {
           const nm = raw.slice(i).match(/^\d+(?:\.\d+)?(?![a-zA-Z_])/);
           if (nm) {
-            out += `<span class="tok-num">${esc(nm[0])}</span>`;
+            out += `<span class="tok-math-num">${esc(nm[0])}</span>`;
             i += nm[0].length;
           } else {
             out += `<span class="tok-math">${esc(ch)}</span>`;
@@ -3167,11 +3186,16 @@ jobs:
     }
   }
 
-  // Independent Editor Theme Switcher (Code editor ONLY — Visual mode follows global light/dark theme cleanly)
+  // Unified Editor Theme Switcher (Code AND Visual ALWAYS share the exact same light/dark mode!)
   function applyEditorTheme(themeName) {
     const t = themeName === 'dark' ? 'dark' : 'light';
     const shell = $('code-shell');
     if (shell) shell.className = `code-shell ed-theme-${t}`;
+    const vis = $('visual-editor');
+    if (vis) {
+      vis.classList.remove('ed-theme-light', 'ed-theme-dark');
+      vis.classList.add(`ed-theme-${t}`);
+    }
     const split = $('ed-body-split');
     if (split) {
       split.classList.remove('ed-theme-light', 'ed-theme-dark');
@@ -11550,8 +11574,14 @@ jobs:
     applyUiLang();
     if (typeof applyWebTheme === 'function') applyWebTheme(document.documentElement.dataset.theme);
     if (typeof window.refreshSuggestUi === 'function') window.refreshSuggestUi();
+    if (typeof window.lncRefreshVisualIfOpen === 'function') window.lncRefreshVisualIfOpen(true);
+    if (typeof activateDashFilter === 'function' && $('panel-projects') && $('panel-projects').classList.contains('active')) {
+      activateDashFilter(typeof projFilterMode === 'string' ? projFilterMode : 'all');
+    }
   };
   applyUiLang();
+  if (typeof applyWebTheme === 'function') applyWebTheme(document.documentElement.dataset.theme);
+  if (typeof window.refreshSuggestUi === 'function') window.refreshSuggestUi();
 
   // Boot (Same-origin Workers Static Assets + /auth/me & /auth/exchange)
   updateLandingLinks();
@@ -11798,11 +11828,24 @@ jobs:
     'Ajouter un commentaire sur la sélection':'Add comment on selection',
     'Ajouter un commentaire sur la ligne ou sélection':'Add comment on line or selection',
     'Écrire un commentaire...':'Write a comment...','Publier':'Post',
-    '✓ Tout accepter':'✓ Accept all','✕ Tout rejeter':'✕ Reject all',
-    'Suggestions':'Suggestions','Couleurs du code':'Code colors','Clair':'Light','Sombre':'Dark',
+    '✓ Tout accepter':'✓ Accept all','✕ Tout rejeter':'✕ Reject all','✕ Tout refuser':'✕ Reject all',
+    'Suggestions':'Suggestions','Couleurs du code':'Code colors','Thème Code / Visuel':'Code / Visual theme','Clair':'Light','Sombre':'Dark',
     'Paramètres de l\'éditeur':'Editor settings','Paramètres de l’éditeur':'Editor settings',
-    'Paramètres de l\'éditeur (Couleurs du code, Zoom, Aperçu math)':'Editor settings (Code colors, Zoom, Math preview)',
+    'Paramètres de l\'éditeur (Couleurs du code, Zoom, Aperçu math)':'Editor settings (Code/Visual theme, Zoom, Math preview)',
     'Thème de l\'éditeur de code (indépendant du thème global)':'Code editor theme (independent from site theme)',
+    'Thème de l\'éditeur (Code et Visuel)':'Editor theme (Code and Visual)',
+    'Citation (\\cite)':'Citation (\\cite)','Référence croisée (\\ref)':'Cross-reference (\\ref)',
+    'Insérer un lien (\\href)':'Insert link (\\href)','Équation en bloc (\\[...\\])':'Display equation (\\[...\\])',
+    'Commentaire sur cette ligne (optionnel)...':'Comment on this line (optional)...',
+    'Modifier la ligne ici pour proposer un remplacement...':'Edit line here to propose a replacement...',
+    'Nouvelle ligne proposée :':'Proposed replacement line:',
+    'Code LaTeX (main.tex)':'LaTeX Code (main.tex)',
+    'Cliquez sur une erreur ci-dessous pour sauter directement à la ligne concernée dans le code.':'Click an error below to jump directly to the relevant line in the code.',
+    'Retirer immédiatement de LaTeXNC':'Remove immediately from LaTeXNC',
+    'Suppression définitive GitHub':'Permanent GitHub deletion',
+    ': archive le dépôt et le retire de la liste pour tout le monde sans reconnexion.':': archives the repository and removes it from the list for everyone without re-authenticating.',
+    '⚠ Tout le contenu des dossiers sélectionnés sera également supprimé (visible dans l’Historique).':'⚠ All contents of the selected folders will also be deleted (still recoverable in History).',
+    'En attente':'Pending','Traités':'Resolved','Commenter chaque ligne et proposer un remplacement':'Comment on any line and suggest a replacement',
     'Recompilation auto désactivée sur les projets partagés':'Auto-compile is disabled on shared projects',
     'Désactivée sur les projets partagés':'Disabled on shared projects',
     'Aucun compilateur disponible pour le moment (vérifiez Render ou réessayez dans quelques secondes).':'No compiler available right now (check Render or try again in a few seconds).',
@@ -11879,6 +11922,21 @@ jobs:
     [/^Aller à cette ligne$/, 'Jump to this line'],
     [/^Réinitialiser avec la ligne actuelle$/, 'Reset to current line'],
     [/^Cliquez une ligne du code$/, 'Click any code line'],
+    [/^(\d+) sélectionné\(s\)$/, '$1 selected'],
+    [/^Supprimer \((\d+)\)$/, 'Delete ($1)'],
+    [/^Tableau détecté \((\d+)×(\d+)\)$/, 'Table detected ($1×$2)'],
+    [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],
+    [/^✓ (\d+) élément\(s\) déplacé\(s\)$/, '✓ $1 item(s) moved'],
+    [/^Bannir @(.+) de LaTeXNC \?$/, 'Ban @$1 from LaTeXNC?'],
+    [/^Nouveau nom pour « (.+) » :$/, 'New name for "$1":'],
+    [/^Fichier « (.+) » trop volumineux \(> 25 Mo\)\.$/, 'File "$1" is too large (> 25 MB).'],
+    [/^Archive \.zip refusée : trop de fichiers \((.+)\)\.$/, 'ZIP archive rejected: too many files ($1).'],
+    [/^Archive \.zip refusée : fichier trop volumineux \((.+)\)\.$/, 'ZIP archive rejected: file too large ($1).'],
+    [/^Archive \.zip suspecte refusée \((.+)\)\.$/, 'Suspicious ZIP archive rejected ($1).'],
+    [/^(\d+) accolade\(s\) ouvrante\(s\) « \{ » non fermée\(s\) \(dernière ouverte ligne (\d+)\)\.$/, '$1 unclosed opening brace(s) "{" (last opened at line $2).'],
+    [/^Environnement \\begin\{(.+)\} ouvert ligne (\d+) mais jamais fermé par \\end\{(.+)\}\.$/, 'Environment \\begin{$1} opened at line $2 is never closed by \\end{$3}.'],
+    [/^\\end\{(.+)\} ne correspond pas à \\begin\{(.+)\} ouvert à la ligne (\d+)\.$/, '\\end{$1} does not match \\begin{$2} opened at line $3.'],
+    [/^Erreur : (.+)$/, 'Error: $1'],
     [/^✓ (\d+) fichier\(s\) prêts \((\d+) \.tex\)$/, '✓ $1 file(s) ready ($2 .tex)'],
     [/^🗑 Supprimer la sélection \((\d+)\)$/, '🗑 Delete selection ($1)'],
     [/^❌ (\d+) erreur\(s\) LaTeX$/, '❌ $1 LaTeX error(s)'],
@@ -11899,7 +11957,8 @@ jobs:
   const ATTRS = ['title', 'placeholder', 'aria-label'];
   const saved = new Map();
   let on = false, obs = null, busy = false;
-  const skip = (el) => !el || el.closest('[translate="no"],.notranslate,textarea,pre,script,style,code,.code-highlight,.code-gutter');
+  const skipText = (el) => !el || el.closest('[translate="no"],.notranslate,textarea,pre,script,style,code,.code-highlight,.code-gutter');
+  const skipAttr = (el) => !el || el.closest('pre,script,style,code,.code-highlight,.code-gutter');
   const tr = (s) => {
     const k = s.trim(); if (!k) return null;
     let r = EN[k];
@@ -11909,7 +11968,7 @@ jobs:
     return out === s ? null : out;
   };
   function doText(n) {
-    if (skip(n.parentElement)) return;
+    if (skipText(n.parentElement)) return;
     const o = tr(n.nodeValue);
     if (o && o !== n.nodeValue) {
       if (!saved.has(n)) saved.set(n, n.nodeValue);
@@ -11917,7 +11976,7 @@ jobs:
     }
   }
   function doEl(el) {
-    if (skip(el)) return;
+    if (skipAttr(el)) return;
     for (const a of ATTRS) {
       const v = el.getAttribute && el.getAttribute(a); if (!v) continue;
       const r = tr(v);

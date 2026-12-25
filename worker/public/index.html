@@ -1022,28 +1022,29 @@
   .code-area::-webkit-scrollbar-corner { background: transparent; }
   .code-area:focus, .code-area:focus-visible { outline: none !important; box-shadow: none !important; border: none !important; }
   .code-area::selection { background: var(--ed-selection); color: transparent; }
-  .tok-cmd { color: var(--syn-cmd); font-weight: var(--fw-medium); }
-  .tok-env { color: var(--syn-env); font-weight: var(--fw-semibold); }
-  .tok-env-name { color: var(--syn-env-name); font-weight: var(--fw-semibold); }
+  .tok-cmd { color: var(--syn-cmd); }
+  .tok-env { color: var(--syn-env); }
+  .tok-env-name { color: var(--syn-env-name); }
   .tok-pkg { color: var(--syn-pkg, var(--syn-env-name)); }
-  .tok-heading { color: var(--syn-heading); font-weight: var(--fw-bold); }
+  .tok-heading { color: var(--syn-heading); }
   .tok-bold { font-weight: var(--fw-bold); }
   .tok-italic { font-style: italic; }
   .tok-math { color: var(--syn-math); }
-  .tok-math-cmd { color: var(--syn-math-cmd, var(--syn-math)); font-weight: var(--fw-medium); }
-  .tok-math-delim { color: var(--syn-math-delim, var(--syn-math)); font-weight: var(--fw-semibold); }
+  .tok-math-cmd { color: var(--syn-math-cmd, var(--syn-math)); }
+  .tok-math-delim { color: var(--syn-math-delim, var(--syn-math)); }
   .tok-math-paren { color: var(--syn-math-paren, var(--syn-special)); }
   .tok-math-op { color: var(--syn-math-op, var(--syn-math-cmd, var(--syn-special))); }
-  .tok-comment { color: var(--syn-comment); font-style: italic; }
-  .tok-magic { color: var(--syn-opt); font-style: italic; font-weight: var(--fw-medium); }
+  .tok-math-num { color: var(--syn-math-num, var(--syn-math)); }
+  .tok-comment { color: var(--syn-comment); }
+  .tok-magic { color: var(--syn-opt); font-style: italic; }
   .tok-brace { color: var(--syn-brace); }
   .tok-opt { color: var(--syn-opt); }
-  .tok-label { color: var(--syn-label); text-decoration: underline dotted; }
+  .tok-label { color: var(--syn-label); }
   .tok-url { color: var(--syn-url); text-decoration: underline; }
   .tok-verb { color: var(--syn-verb); background: var(--syn-verb-bg); border-radius: 2px; }
-  .tok-special { color: var(--syn-special); font-weight: var(--fw-semibold); }
+  .tok-special { color: var(--syn-special); }
   .tok-num { color: var(--syn-num); }
-  .tok-param { color: var(--syn-param, var(--syn-num)); font-weight: var(--fw-semibold); }
+  .tok-param { color: var(--syn-param, var(--syn-num)); }
   .tok-escape { color: var(--syn-escape, var(--syn-special)); }
   .tok-str { color: var(--syn-str, var(--syn-opt)); }
   .tok-invalid { color: var(--syn-invalid); text-decoration: wavy underline var(--syn-invalid); }
@@ -1563,26 +1564,26 @@
   .side-ws-badge { cursor: pointer; border-radius: 6px; transition: background 150ms ease, color 150ms ease; }
   .side-ws-badge:hover { background: var(--bg-surface-hover); color: var(--text-1); }
 
-  /* --- Overleaf-style Visual Editor Surface (Dedicated Light/Dark Paper Tokens — NEVER black in Light mode) --- */
+  /* --- Overleaf-style Visual Editor Surface (Always synced to Code Editor theme setting #ed-theme-sel) --- */
   .visual-shell {
-    --vis-bg: #0E1013;
-    --vis-page-bg: #14171C;
-    --vis-card-bg: #1A1E25;
-    --vis-text: #ECEEF2;
-    --vis-muted: #9BA3B0;
-    --vis-border: #262B34;
-    flex: 1; min-width: 0; min-height: 0; display: none; flex-direction: column;
-    overflow-y: auto; overflow-x: hidden; background: var(--vis-bg); color: var(--vis-text);
-    padding: 20px 22px 64px; font-family: Georgia, "Times New Roman", "Noto Serif", serif;
-    font-size: 14.5px; line-height: 1.65;
-  }
-  html[data-theme="light"] .visual-shell {
     --vis-bg: #EEF2F6;
     --vis-page-bg: #FFFFFF;
     --vis-card-bg: #F8FAFC;
     --vis-text: #1B222C;
     --vis-muted: #526075;
     --vis-border: #DCE3EC;
+    flex: 1; min-width: 0; min-height: 0; display: none; flex-direction: column;
+    overflow-y: auto; overflow-x: hidden; background: var(--vis-bg); color: var(--vis-text);
+    padding: 20px 22px 64px; font-family: Georgia, "Times New Roman", "Noto Serif", serif;
+    font-size: 14.5px; line-height: 1.65;
+  }
+  .visual-shell.ed-theme-dark {
+    --vis-bg: #0B0C0E;
+    --vis-page-bg: #121417;
+    --vis-card-bg: #191C21;
+    --vis-text: #ECEEF2;
+    --vis-muted: #9BA3B0;
+    --vis-border: #262B34;
   }
   .visual-shell.open { display: flex; }
   .visual-doc {
@@ -1593,7 +1594,7 @@
     display: flex; flex-direction: column; gap: 11px;
     box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
   }
-  html:not([data-theme="light"]) .visual-doc { box-shadow: none; }
+  .visual-shell.ed-theme-dark .visual-doc { box-shadow: none; }
   .vis-preamble-box {
     border: 1px solid var(--vis-border); border-radius: 8px;
     background: var(--vis-card-bg); font-family: var(--font-ui); font-size: 12px;
@@ -2367,8 +2368,8 @@
             <strong style="font-size:12.5px;display:inline-flex;align-items:center;gap:6px;"><svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Paramètres de l’éditeur</strong>
           </div>
           <div class="ed-set-row">
-            <span>Couleurs du code</span>
-            <select id="ed-theme-sel" title="Thème de l'éditeur de code (indépendant du thème global)">
+            <span>Thème Code / Visuel</span>
+            <select id="ed-theme-sel" title="Thème de l'éditeur (Code et Visuel)">
               <option value="light">Clair</option>
               <option value="dark">Sombre</option>
             </select>
