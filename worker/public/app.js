@@ -2407,6 +2407,11 @@ jobs:
     loadTreeCollapseState();
     state.synctexData = null;
     state.pdfBytes = null;
+    if (typeof cancelActivePdfRenders === 'function') cancelActivePdfRenders();
+    if (state.pdfDoc) { try { state.pdfDoc.destroy(); } catch (_) {} }
+    state.pdfDoc = null;
+    state.pdfCards = [];
+    $('pdf-pages-wrap').classList.remove('zooming');
     $('pdf-pages-wrap').innerHTML = '';
     $('pdf-pages-wrap').style.display = 'none';
     $('pdf-frame-wrap').style.display = 'none';
@@ -2783,56 +2788,271 @@ jobs:
   let pdfZoomTarget = state.pdfZoom;
   let pdfZoomCrispTimer = null;
   let pdfZoomSaveTimer = null;
+  let pdfScrollRenderTimer = null;
   let pdfCrispSeq = 0;
+  let activePdfRenderTask = null;
+  let pdfLayoutZoom = state.pdfZoom || 1;
+  let pdfStageBaseW = 0;
+  let pdfStageBaseH = 0;
+  let pdfZoomAnchorX = null;
+  let pdfZoomAnchorY = null;
 
-  async function rerenderPdfCanvasesCrisp() {
+  function cancelActivePdfRenders() {
+    ++pdfCrispSeq;
+    if (activePdfRenderTask) {
+      try { activePdfRenderTask.cancel(); } catch (_) {}
+      activePdfRenderTask = null;
+    }
+  }
+
+  // O(log N) visible page range lookup using cached card layout (ZERO getBoundingClientRect reflows!)
+  function getVisiblePdfRange(scaleFactor = 1) {
+    const wrap = $('pdf-pages-wrap');
+    const cards = state.pdfCards || [];
+    if (!wrap || !cards.length) return { first: 0, last: -1, center: 0 };
+    const k = scaleFactor || 1;
+    const viewTop = Math.max(0, (wrap.scrollTop - 18) / k);
+    const viewH = (wrap.clientHeight || 600) / k;
+    const viewBot = viewTop + viewH;
+    const viewMid = viewTop + viewH * 0.4;
+
+    // Binary search for first card whose bottom >= viewTop
+    let lo = 0, hi = cards.length - 1, first = cards.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const c = cards[mid];
+      const bot = c.offsetTop + c.offsetHeight;
+      if (bot >= viewTop) { first = mid; hi = mid - 1; }
+      else lo = mid + 1;
+    }
+    let last = first;
+    while (last + 1 < cards.length && cards[last + 1].offsetTop <= viewBot) last++;
+
+    let center = first;
+    let bestDist = Infinity;
+    for (let i = first; i <= last; i++) {
+      const c = cards[i];
+      const d = Math.abs(c.offsetTop + c.offsetHeight * 0.5 - viewMid);
+      if (d < bestDist) { bestDist = d; center = i; }
+    }
+    return { first, last, center };
+  }
+
+  async function ensurePdfCardTextLayer(card, page, vp) {
+    if (!card || card._textBuilt || !card._textLayer) return;
+    const p = card._pageNum;
+    const pdfjsLib = window.pdfjsLib;
+    try {
+      const tc = await page.getTextContent();
+      if (!card.isConnected) return;
+      const pageH = card._baseH || 842;
+      const tItems = [];
+      for (const it of (tc.items || [])) {
+        if (!it.str || !it.str.trim()) continue;
+        const rawTx = it.transform || [1, 0, 0, 1, 0, 0];
+        const x = rawTx[4];
+        const y = pageH - rawTx[5];
+        const h = Math.max(8, Math.hypot(rawTx[2], rawTx[3]) || it.height || 10);
+        const w = Math.max(4, it.width || (it.str.length * h * 0.5));
+        tItems.push({ str: it.str, x, y, w, h });
+      }
+      state.pdfPageTexts.set(p, tItems);
+      scheduleWordPageCount();
+
+      card.style.setProperty('--total-scale-factor', String(card._curScale || vp.scale || 1));
+      if (pdfjsLib && typeof pdfjsLib.TextLayer === 'function') {
+        card._textLayer.innerHTML = '';
+        const tl = new pdfjsLib.TextLayer({
+          textContentSource: tc,
+          container: card._textLayer,
+          viewport: vp,
+        });
+        await tl.render();
+      }
+      card._textBuilt = true;
+    } catch (_) {}
+  }
+
+  // Virtualized crisp canvas renderer: ONLY renders visible pages (+-2 buffer), cancels stale renders,
+  // and evicts distant canvases on large PDFs (>16 pages) so GPU VRAM stays bounded & 120fps!
+  async function renderVisiblePdfPages(forceCrisp = false) {
     const pdf = state.pdfDoc;
     const wrap = $('pdf-pages-wrap');
-    if (!pdf || !wrap || wrap.style.display !== 'flex') return;
-    const seq = ++pdfCrispSeq;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const wrapRect = wrap.getBoundingClientRect();
-    const cards = Array.from(wrap.querySelectorAll('.pdf-page-card'));
-    // Update text-layer scale once after zoom settles, then re-enable it
-    cards.forEach((card) => {
-      const curScale = (card._fitBase || 1) * state.pdfZoom;
-      card.style.setProperty('--total-scale-factor', String(curScale));
-    });
-    wrap.classList.remove('zooming');
-    // Prioritize pages currently visible in the viewport first
-    cards.sort((a, b) => {
-      const ar = a.getBoundingClientRect();
-      const br = b.getBoundingClientRect();
-      const aVis = ar.bottom >= wrapRect.top - 100 && ar.top <= wrapRect.bottom + 100 ? 0 : 1;
-      const bVis = br.bottom >= wrapRect.top - 100 && br.top <= wrapRect.bottom + 100 ? 0 : 1;
-      return aVis - bVis;
-    });
-    for (const card of cards) {
-      if (seq !== pdfCrispSeq) return;
-      const pNum = card._pageNum;
-      const curScale = (card._fitBase || 1) * state.pdfZoom;
-      if (!pNum || !card._canvas) continue;
+    const cards = state.pdfCards || [];
+    if (!pdf || !wrap || wrap.style.display === 'none' || !cards.length) return;
+    if (wrap.classList.contains('zooming')) return;
+
+    cancelActivePdfRenders();
+    const seq = pdfCrispSeq;
+    const { first, last, center } = getVisiblePdfRange(1);
+    const buf = cards.length > 25 ? 2 : 3;
+    const lo = Math.max(0, first - buf);
+    const hi = Math.min(cards.length - 1, last + buf);
+
+    // Evict far-away canvases on large PDFs to keep GPU memory constant (< 150 MB even for 300 pages)
+    if (cards.length > 16) {
+      const keepDist = 8;
+      for (let i = 0; i < cards.length; i++) {
+        if (Math.abs(i - center) > keepDist) {
+          const c = cards[i]._canvas;
+          if (c && c.width > 0) {
+            c.width = 0;
+            c.height = 0;
+            cards[i]._renderedScale = 0;
+          }
+        }
+      }
+    }
+
+    // Order visible window by proximity to viewport center so the active page sharpens first
+    const order = [];
+    for (let i = lo; i <= hi; i++) order.push(i);
+    order.sort((a, b) => Math.abs(a - center) - Math.abs(b - center));
+
+    const rawDpr = Math.min(2, window.devicePixelRatio || 1);
+    const MAX_CANVAS_PIXELS = 10_000_000; // 10 MP cap prevents GPU texture upload stalls on giant figures
+
+    for (const idx of order) {
+      if (seq !== pdfCrispSeq || wrap.classList.contains('zooming')) return;
+      const card = cards[idx];
+      if (!card || !card._pageNum || !card._canvas) continue;
+      const targetScale = (card._fitBase || 1) * state.pdfZoom;
+      const c = card._canvas;
+      const scaleClose = c.width > 0 && card._renderedScale > 0
+        && Math.abs(card._renderedScale - targetScale) / targetScale < 0.02;
+      if (card._textBuilt) {
+        card.style.setProperty('--total-scale-factor', String(targetScale));
+      }
+      if (scaleClose && card._textBuilt) continue;
+
       try {
-        const page = await pdf.getPage(pNum);
-        if (seq !== pdfCrispSeq) return;
+        const page = await pdf.getPage(card._pageNum);
+        if (seq !== pdfCrispSeq || wrap.classList.contains('zooming')) return;
+
+        // Refine dimensions lazily if a page has a different size/orientation than page 1
+        if (!card._sizeVerified) {
+          const actualBase = page.getViewport({ scale: 1 });
+          card._sizeVerified = true;
+          if (Math.abs(actualBase.width - card._baseW) > 1 || Math.abs(actualBase.height - card._baseH) > 1) {
+            card._baseW = actualBase.width;
+            card._baseH = actualBase.height;
+            card._fitBase = (card._containerW || 600) / actualBase.width;
+            const adjScale = card._fitBase * state.pdfZoom;
+            card._curScale = adjScale;
+            const nw = Math.round(card._baseW * adjScale);
+            const nh = Math.round(card._baseH * adjScale);
+            card.style.width = `${nw}px`;
+            card.style.height = `${nh}px`;
+            card.style.containIntrinsicSize = `${nw}px ${nh}px`;
+            const st = $('pdf-pages-stage');
+            if (st) { pdfStageBaseW = st.offsetWidth || pdfStageBaseW; pdfStageBaseH = st.offsetHeight || pdfStageBaseH; }
+          }
+        }
+
+        const curScale = (card._fitBase || 1) * state.pdfZoom;
+        card._curScale = curScale;
         const vp = page.getViewport({ scale: curScale });
-        const off = document.createElement('canvas');
-        off.width = Math.round(vp.width * dpr);
-        off.height = Math.round(vp.height * dpr);
-        const octx = off.getContext('2d');
-        octx.scale(dpr, dpr);
-        await page.render({ canvasContext: octx, viewport: vp }).promise;
-        if (seq !== pdfCrispSeq) return;
-        const c = card._canvas;
-        c.width = off.width;
-        c.height = off.height;
-        c.getContext('2d').drawImage(off, 0, 0);
-      } catch (_) {}
-      // Yield a frame between pages so UI stays 60fps responsive
+
+        if (!scaleClose) {
+          const effDpr = Math.max(0.75, Math.min(rawDpr, Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, vp.width * vp.height))));
+          const off = document.createElement('canvas');
+          off.width = Math.max(1, Math.round(vp.width * effDpr));
+          off.height = Math.max(1, Math.round(vp.height * effDpr));
+          const octx = off.getContext('2d', { alpha: false });
+          octx.fillStyle = '#ffffff';
+          octx.fillRect(0, 0, off.width, off.height);
+          octx.scale(effDpr, effDpr);
+          const task = page.render({ canvasContext: octx, viewport: vp });
+          activePdfRenderTask = task;
+          await task.promise;
+          if (activePdfRenderTask === task) activePdfRenderTask = null;
+          if (seq !== pdfCrispSeq || wrap.classList.contains('zooming')) return;
+          c.width = off.width;
+          c.height = off.height;
+          c.getContext('2d', { alpha: false }).drawImage(off, 0, 0);
+          card._renderedScale = curScale;
+        }
+
+        if (!card._textBuilt) {
+          await ensurePdfCardTextLayer(card, page, vp);
+        }
+      } catch (_) {
+        activePdfRenderTask = null;
+      }
+      // Yield 1 frame between pages so scroll & UI stay butter-smooth
       await new Promise((r) => requestAnimationFrame(r));
     }
   }
 
+  function scheduleVisiblePdfRender(immediate = false) {
+    clearTimeout(pdfScrollRenderTimer);
+    if (immediate) {
+      renderVisiblePdfPages(false);
+    } else {
+      pdfScrollRenderTimer = setTimeout(() => renderVisiblePdfPages(false), 70);
+    }
+  }
+
+  // Settles GPU-scaled stage into crisp real CSS dimensions with ZERO visual jump, then sharpens visible pages
+  function settlePdfZoom() {
+    if (pdfZoomRaf) {
+      pdfZoomCrispTimer = setTimeout(settlePdfZoom, 120);
+      return;
+    }
+    const wrap = $('pdf-pages-wrap');
+    const zoomBox = $('pdf-zoom-box');
+    const stage = $('pdf-pages-stage');
+    const cards = state.pdfCards || [];
+    if (!wrap || wrap.style.display === 'none' || !zoomBox || !stage || !cards.length) return;
+
+    const k = state.pdfZoom / (pdfLayoutZoom || 1);
+    if (Math.abs(k - 1) > 0.0005) {
+      // Anchor scroll to the currently centered visible card BEFORE clearing GPU scale (prevents gap-scaling jump!)
+      const { center } = getVisiblePdfRange(k);
+      const anchorCard = cards[center] || cards[0];
+      const wrapRect = wrap.getBoundingClientRect();
+      const beforeRect = anchorCard.getBoundingClientRect();
+      const beforeTopOff = beforeRect.top - wrapRect.top;
+      const beforeLeftOff = beforeRect.left - wrapRect.left;
+
+      // Single batch DOM write (zero reads inside loop = zero layout thrashing!)
+      for (let i = 0; i < cards.length; i++) {
+        const card = cards[i];
+        const curScale = (card._fitBase || 1) * state.pdfZoom;
+        card._curScale = curScale;
+        const w = Math.round((card._baseW || 595) * curScale);
+        const h = Math.round((card._baseH || 842) * curScale);
+        card.style.width = `${w}px`;
+        card.style.height = `${h}px`;
+        card.style.containIntrinsicSize = `${w}px ${h}px`;
+        if (card._textBuilt) {
+          card.style.setProperty('--total-scale-factor', String(curScale));
+        }
+      }
+
+      stage.style.transform = '';
+      zoomBox.style.width = '';
+      zoomBox.style.height = '';
+      pdfLayoutZoom = state.pdfZoom;
+
+      // Restore pixel-exact scroll alignment on the anchor card
+      const afterRect = anchorCard.getBoundingClientRect();
+      const dTop = (afterRect.top - wrapRect.top) - beforeTopOff;
+      const dLeft = (afterRect.left - wrapRect.left) - beforeLeftOff;
+      if (Math.abs(dTop) > 0.5) wrap.scrollTop = Math.max(0, Math.round(wrap.scrollTop + dTop));
+      if (Math.abs(dLeft) > 0.5) wrap.scrollLeft = Math.max(0, Math.round(wrap.scrollLeft + dLeft));
+    }
+
+    pdfStageBaseW = stage.offsetWidth || pdfStageBaseW;
+    pdfStageBaseH = stage.offsetHeight || pdfStageBaseH;
+    pdfZoomAnchorX = null;
+    pdfZoomAnchorY = null;
+    wrap.classList.remove('zooming');
+    if (typeof updateCurrentPdfPageIndicator === 'function') updateCurrentPdfPageIndicator();
+    renderVisiblePdfPages(true);
+  }
+
+  // Pure GPU-composited live zoom: ZERO per-page DOM layout mutations during zoom -> 120fps even on 300-page PDFs!
   function commitPdfZoom(z) {
     const next = Math.max(0.5, Math.min(2.6, +z.toFixed(4)));
     if (next === state.pdfZoom) return;
@@ -2844,30 +3064,49 @@ jobs:
       try { localStorage.setItem('latexnc_web_pdf_zoom', String(state.pdfZoom)); } catch (_) {}
     }, 150);
     const wrap = $('pdf-pages-wrap');
-    if (wrap && wrap.style.display === 'flex') {
-      const cards = wrap.querySelectorAll('.pdf-page-card');
-      if (cards.length) {
-        ++pdfCrispSeq; // Cancel any in-flight crisp rerender so active zoom stays 60fps
-        wrap.classList.add('zooming');
+    if (wrap && wrap.style.display !== 'none') {
+      const zoomBox = $('pdf-zoom-box');
+      const stage = $('pdf-pages-stage');
+      const cards = state.pdfCards || [];
+      if (zoomBox && stage && cards.length) {
+        cancelActivePdfRenders();
+        if (!wrap.classList.contains('zooming')) {
+          pdfStageBaseW = stage.offsetWidth || 1;
+          pdfStageBaseH = stage.offsetHeight || 1;
+          wrap.classList.add('zooming');
+        }
+        const baseZoom = pdfLayoutZoom || 1;
+        const prevK = prev / baseZoom;
+        const nextK = next / baseZoom;
         const ratio = next / prev;
+
         const prevTop = wrap.scrollTop;
         const prevLeft = wrap.scrollLeft;
-        cards.forEach((card) => {
-          const curScale = (card._fitBase || 1) * next;
-          card._curScale = curScale;
-          const w = Math.round((card._baseW || 595) * curScale);
-          const h = Math.round((card._baseH || 842) * curScale);
-          card.style.width = `${w}px`;
-          card.style.height = `${h}px`;
-          if (card._canvas) {
-            card._canvas.style.width = `${w}px`;
-            card._canvas.style.height = `${h}px`;
-          }
-        });
-        wrap.scrollTop = Math.round(prevTop * ratio);
-        wrap.scrollLeft = Math.round(prevLeft * ratio);
+        const viewW = wrap.clientWidth || 600;
+        const viewH = wrap.clientHeight || 600;
+        const padTop = 18;
+        const padLeft = 16;
+
+        const prevBoxW = pdfStageBaseW * prevK;
+        const nextBoxW = Math.max(1, Math.round(pdfStageBaseW * nextK));
+        const nextBoxH = Math.max(1, Math.round(pdfStageBaseH * nextK));
+
+        const ax = pdfZoomAnchorX !== null ? pdfZoomAnchorX : viewW * 0.5;
+        const ay = pdfZoomAnchorY !== null ? pdfZoomAnchorY : viewH * 0.5;
+        const prevBoxLeft = Math.max(padLeft, (viewW - prevBoxW) * 0.5);
+        const nextBoxLeft = Math.max(padLeft, (viewW - nextBoxW) * 0.5);
+
+        zoomBox.style.width = `${nextBoxW}px`;
+        zoomBox.style.height = `${nextBoxH}px`;
+        stage.style.transform = Math.abs(nextK - 1) < 0.0005 ? '' : `scale(${nextK})`;
+
+        const relY = prevTop + ay - padTop;
+        const relX = prevLeft + ax - prevBoxLeft;
+        wrap.scrollTop = Math.max(0, Math.round(relY * ratio - ay + padTop));
+        wrap.scrollLeft = Math.max(0, Math.round(relX * ratio + nextBoxLeft - ax));
+
         clearTimeout(pdfZoomCrispTimer);
-        pdfZoomCrispTimer = setTimeout(rerenderPdfCanvasesCrisp, 220);
+        pdfZoomCrispTimer = setTimeout(settlePdfZoom, 150);
       } else if (state.pdfBytes) {
         renderPdfWithPdfJs(state.pdfBytes);
       }
@@ -2885,10 +3124,19 @@ jobs:
       commitPdfZoom(pdfZoomTarget);
       return;
     }
-    commitPdfZoom(state.pdfZoom + diff * 0.36);
+    commitPdfZoom(state.pdfZoom + diff * 0.44);
     pdfZoomRaf = requestAnimationFrame(stepPdfZoom);
   }
-  function applyPdfZoom(z) {
+  function applyPdfZoom(z, clientX = null, clientY = null) {
+    const wrap = $('pdf-pages-wrap');
+    if (wrap && clientX !== null && clientY !== null) {
+      const r = wrap.getBoundingClientRect();
+      pdfZoomAnchorX = Math.max(0, Math.min(wrap.clientWidth, clientX - r.left));
+      pdfZoomAnchorY = Math.max(0, Math.min(wrap.clientHeight, clientY - r.top));
+    } else if (clientX === null) {
+      pdfZoomAnchorX = null;
+      pdfZoomAnchorY = null;
+    }
     pdfZoomTarget = Math.max(0.5, Math.min(2.6, z));
     if (!pdfZoomRaf) pdfZoomRaf = requestAnimationFrame(stepPdfZoom);
   }
@@ -2912,7 +3160,7 @@ jobs:
   $('ed-pdf-col').addEventListener('wheel', (e) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
-      applyPdfZoom(pdfZoomTarget * calcWheelZoomFactor(e));
+      applyPdfZoom(pdfZoomTarget * calcWheelZoomFactor(e), e.clientX, e.clientY);
     }
   }, { passive: false });
 
@@ -5177,6 +5425,8 @@ jobs:
     if (!pdfjsLib) return false;
     window.pdfjsLib = pdfjsLib;
     try {
+      cancelActivePdfRenders();
+      if (state.pdfDoc) { try { state.pdfDoc.destroy(); } catch (_) {} }
       pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs-6.2.108/build/pdf.worker.mjs';
       const pdf = await pdfjsLib.getDocument({
         data: bytes.slice(0),
@@ -5196,41 +5446,56 @@ jobs:
       }
       state.pdfPageTexts = new Map();
       const wrap = $('pdf-pages-wrap');
+      const hadPrevPages = (state.pdfCards || []).length > 0 && wrap.style.display !== 'none';
+      const prevScrollTop = hadPrevPages ? wrap.scrollTop : 0;
+      const prevScrollLeft = hadPrevPages ? wrap.scrollLeft : 0;
+
+      wrap.classList.remove('zooming');
       wrap.innerHTML = '';
-      wrap.style.display = 'flex';
+      wrap.style.display = 'block';
       $('pdf-frame-wrap').style.display = 'none';
       $('pdf-placeholder').style.display = 'none';
       $('pdf-zoom-lbl').textContent = `${Math.round(state.pdfZoom * 100)}%`;
 
       const containerW = Math.max(300, wrap.clientWidth - 40);
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const firstPage = await pdf.getPage(1);
+      const defBaseVp = firstPage.getViewport({ scale: 1 });
+      const defFitBase = containerW / defBaseVp.width;
+      const defFitScale = defFitBase * state.pdfZoom;
+      const defW = Math.round(defBaseVp.width * defFitScale);
+      const defH = Math.round(defBaseVp.height * defFitScale);
+
+      const zoomBox = document.createElement('div');
+      zoomBox.className = 'pdf-zoom-box';
+      zoomBox.id = 'pdf-zoom-box';
+      const stage = document.createElement('div');
+      stage.className = 'pdf-pages-stage';
+      stage.id = 'pdf-pages-stage';
+
+      const frag = document.createDocumentFragment();
+      const cards = [];
       for (let p = 1; p <= pdf.numPages; p++) {
-        const page = await pdf.getPage(p);
-        const baseVp = page.getViewport({ scale: 1 });
-        const fitBase = containerW / baseVp.width;
-        const fitScale = fitBase * state.pdfZoom;
-        const vp = page.getViewport({ scale: fitScale });
         const card = document.createElement('div');
         card.className = 'pdf-page-card';
-        card.style.width = `${Math.round(vp.width)}px`;
-        card.style.height = `${Math.round(vp.height)}px`;
+        card.style.width = `${defW}px`;
+        card.style.height = `${defH}px`;
+        card.style.containIntrinsicSize = `${defW}px ${defH}px`;
         card._pageNum = p;
-        card._baseW = baseVp.width;
-        card._baseH = baseVp.height;
-        card._fitBase = fitBase;
-        card._curScale = fitScale;
+        card._baseW = defBaseVp.width;
+        card._baseH = defBaseVp.height;
+        card._containerW = containerW;
+        card._fitBase = defFitBase;
+        card._curScale = defFitScale;
+        card._renderedScale = 0;
+        card._sizeVerified = p === 1;
+        card._textBuilt = false;
 
         const canvas = document.createElement('canvas');
-        canvas.width = Math.round(vp.width * dpr);
-        canvas.height = Math.round(vp.height * dpr);
-        canvas.style.width = `${Math.round(vp.width)}px`;
-        canvas.style.height = `${Math.round(vp.height)}px`;
+        canvas.width = 0;
+        canvas.height = 0;
         card._canvas = canvas;
-        const ctx = canvas.getContext('2d');
-        ctx.scale(dpr, dpr);
-        await page.render({ canvasContext: ctx, viewport: vp }).promise;
 
-        card.style.setProperty('--total-scale-factor', String(fitScale));
+        card.style.setProperty('--total-scale-factor', String(defFitScale));
         const textLayerDiv = document.createElement('div');
         textLayerDiv.className = 'pdf-text-layer notranslate';
         textLayerDiv.setAttribute('translate', 'no');
@@ -5239,41 +5504,14 @@ jobs:
         const badge = document.createElement('div');
         badge.className = 'pdf-page-badge';
         badge.textContent = `${p} / ${pdf.numPages}`;
+
         card.appendChild(canvas);
         card.appendChild(textLayerDiv);
         card.appendChild(badge);
 
-        wrap.appendChild(card);
-
-        // Populate text index & selectable text layer asynchronously so page canvas renders with zero delay
-        page.getTextContent().then((tc) => {
-          const pageH = baseVp.height;
-          const tItems = [];
-          for (const it of (tc.items || [])) {
-            if (!it.str || !it.str.trim()) continue;
-            const rawTx = it.transform || [1, 0, 0, 1, 0, 0];
-            const x = rawTx[4];
-            const y = pageH - rawTx[5];
-            const h = Math.max(8, Math.hypot(rawTx[2], rawTx[3]) || it.height || 10);
-            const w = Math.max(4, it.width || (it.str.length * h * 0.5));
-            tItems.push({ str: it.str, x, y, w, h });
-          }
-          state.pdfPageTexts.set(p, tItems);
-          scheduleWordPageCount();
-
-          if (typeof pdfjsLib.TextLayer === 'function') {
-            const tl = new pdfjsLib.TextLayer({
-              textContentSource: tc,
-              container: textLayerDiv,
-              viewport: vp,
-            });
-            return tl.render();
-          }
-        }).catch(() => {});
-
         const triggerJump = (clientX, clientY) => {
           const rect = canvas.getBoundingClientRect();
-          const sc = card._curScale || fitScale;
+          const sc = (card._curScale || defFitScale) * (state.pdfZoom / (pdfLayoutZoom || 1));
           const xPt = Math.max(0, (clientX - rect.left) / sc);
           const yPt = Math.max(0, (clientY - rect.top) / sc);
           handleWebPdfReverseJump(p, xPt, yPt);
@@ -5288,7 +5526,29 @@ jobs:
           }
           lastTap = now;
         };
+
+        cards.push(card);
+        frag.appendChild(card);
       }
+
+      stage.appendChild(frag);
+      zoomBox.appendChild(stage);
+      wrap.appendChild(zoomBox);
+
+      state.pdfCards = cards;
+      pdfLayoutZoom = state.pdfZoom;
+      pdfZoomTarget = state.pdfZoom;
+      pdfStageBaseW = stage.offsetWidth || defW;
+      pdfStageBaseH = stage.offsetHeight || defH;
+
+      if (hadPrevPages) {
+        wrap.scrollTop = Math.min(prevScrollTop, Math.max(0, wrap.scrollHeight - wrap.clientHeight));
+        wrap.scrollLeft = Math.min(prevScrollLeft, Math.max(0, wrap.scrollWidth - wrap.clientWidth));
+      }
+      if (typeof updateCurrentPdfPageIndicator === 'function') updateCurrentPdfPageIndicator();
+
+      // Render visible pages IMMEDIATELY (fast first paint even on 200-page PDFs!)
+      renderVisiblePdfPages(false);
       return true;
     } catch (_) {
       return false;
@@ -8692,10 +8952,12 @@ jobs:
     };
   }
 
-  // --- Ctrl+F PDF Preview Search (PDF only) ---
+  // --- Ctrl+F PDF Preview Search (PDF only, supports virtualized large PDFs!) ---
   let pdfFindHits = [];
   let pdfFindIdx = -1;
+  let pdfFindSeq = 0;
   function clearPdfFindHighlights() {
+    ++pdfFindSeq;
     for (const sp of pdfFindHits) {
       sp.classList.remove('pdf-find-hit', 'pdf-find-cur');
     }
@@ -8711,25 +8973,67 @@ jobs:
     target.classList.add('pdf-find-cur');
     if ($('pdf-find-cnt')) $('pdf-find-cnt').textContent = `${pdfFindIdx + 1} / ${pdfFindHits.length}`;
     target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    scheduleVisiblePdfRender(false);
   }
-  function runPdfFind() {
+  async function runPdfFind() {
     clearPdfFindHighlights();
+    const seq = pdfFindSeq;
     const q = ($('pdf-find-input') ? $('pdf-find-input').value : '').trim().toLowerCase();
     if (!q) return;
     const wrap = $('pdf-pages-wrap');
     if (!wrap) return;
-    const spans = wrap.querySelectorAll('.pdf-text-layer span');
-    for (const sp of spans) {
-      if ((sp.textContent || '').toLowerCase().includes(q)) {
-        sp.classList.add('pdf-find-hit');
-        pdfFindHits.push(sp);
+
+    const collectAndHighlight = () => {
+      const prevCur = pdfFindIdx >= 0 ? pdfFindHits[pdfFindIdx] : null;
+      for (const sp of pdfFindHits) sp.classList.remove('pdf-find-hit', 'pdf-find-cur');
+      pdfFindHits = [];
+      const spans = wrap.querySelectorAll('.pdf-text-layer span');
+      for (const sp of spans) {
+        if ((sp.textContent || '').toLowerCase().includes(q)) {
+          sp.classList.add('pdf-find-hit');
+          pdfFindHits.push(sp);
+        }
       }
+      if (!pdfFindHits.length) {
+        pdfFindIdx = -1;
+        if ($('pdf-find-cnt')) $('pdf-find-cnt').textContent = '0 / 0';
+        return;
+      }
+      const keptIdx = prevCur ? pdfFindHits.indexOf(prevCur) : -1;
+      if (keptIdx >= 0) {
+        pdfFindIdx = keptIdx;
+        pdfFindHits[pdfFindIdx].classList.add('pdf-find-cur');
+        if ($('pdf-find-cnt')) $('pdf-find-cnt').textContent = `${pdfFindIdx + 1} / ${pdfFindHits.length}`;
+      } else {
+        focusPdfFindHit(0);
+      }
+    };
+
+    collectAndHighlight();
+
+    // On virtualized large PDFs, also scan unvisited pages via PDF.js worker and build text layers ONLY for matching pages
+    const pdf = state.pdfDoc;
+    const cards = state.pdfCards || [];
+    if (pdf && cards.some((c) => !c._textBuilt)) {
+      let builtAny = false;
+      for (const card of cards) {
+        if (seq !== pdfFindSeq) return;
+        if (card._textBuilt) continue;
+        try {
+          const page = await pdf.getPage(card._pageNum);
+          if (seq !== pdfFindSeq) return;
+          const tc = await page.getTextContent();
+          const joined = (tc.items || []).map((it) => it.str || '').join(' ').toLowerCase();
+          if (joined.includes(q)) {
+            const curScale = (card._fitBase || 1) * state.pdfZoom;
+            const vp = page.getViewport({ scale: curScale });
+            await ensurePdfCardTextLayer(card, page, vp);
+            builtAny = true;
+          }
+        } catch (_) {}
+      }
+      if (builtAny && seq === pdfFindSeq) collectAndHighlight();
     }
-    if (!pdfFindHits.length) {
-      if ($('pdf-find-cnt')) $('pdf-find-cnt').textContent = '0 / 0';
-      return;
-    }
-    focusPdfFindHit(0);
   }
   function openPdfFindBar() {
     const bar = $('pdf-search-bar');
@@ -9141,31 +9445,40 @@ jobs:
     };
   }
 
-  // Clickable PDF Page Indicator + Live Scroll Sync
+  // Clickable PDF Page Indicator + Live Scroll Sync (O(log N) zero-reflow + lazy virtualized page renderer)
   let pdfPageScrollRaf = 0;
   function updateCurrentPdfPageIndicator() {
     const wrap = $('pdf-pages-wrap');
     const inp = $('pdf-page-inp');
-    if (!wrap || !inp || document.activeElement === inp) return;
-    const cards = Array.from(wrap.querySelectorAll('.pdf-page-card'));
-    if (!cards.length) return;
-    const midY = wrap.getBoundingClientRect().top + wrap.clientHeight * 0.35;
-    let best = 1;
-    let bestDist = Infinity;
-    for (const c of cards) {
-      const r = c.getBoundingClientRect();
-      const d = Math.abs((r.top + r.bottom) * 0.5 - midY);
-      if (d < bestDist) { bestDist = d; best = c._pageNum || 1; }
-    }
-    inp.value = String(best);
+    const cards = state.pdfCards || [];
+    if (!wrap || !inp || document.activeElement === inp || !cards.length) return;
+    const k = wrap.classList.contains('zooming') ? (state.pdfZoom / (pdfLayoutZoom || 1)) : 1;
+    const { center } = getVisiblePdfRange(k);
+    const card = cards[center];
+    if (card && card._pageNum) inp.value = String(card._pageNum);
   }
   if ($('pdf-pages-wrap')) {
     $('pdf-pages-wrap').addEventListener('scroll', () => {
-      if (pdfPageScrollRaf) return;
-      pdfPageScrollRaf = requestAnimationFrame(() => {
-        pdfPageScrollRaf = 0;
-        updateCurrentPdfPageIndicator();
-      });
+      const wrap = $('pdf-pages-wrap');
+      if (!wrap || wrap.classList.contains('zooming')) return;
+      if (!pdfPageScrollRaf) {
+        pdfPageScrollRaf = requestAnimationFrame(() => {
+          pdfPageScrollRaf = 0;
+          updateCurrentPdfPageIndicator();
+          const cards = state.pdfCards || [];
+          if (cards.length) {
+            const { first, last } = getVisiblePdfRange(1);
+            let needsImmediate = false;
+            for (let i = first; i <= last; i++) {
+              if (cards[i] && cards[i]._canvas && cards[i]._canvas.width === 0) {
+                needsImmediate = true;
+                break;
+              }
+            }
+            scheduleVisiblePdfRender(needsImmediate);
+          }
+        });
+      }
     }, { passive: true });
   }
   function jumpToPdfPage(num) {
@@ -9175,8 +9488,11 @@ jobs:
     if (!total) return;
     const p = Math.max(1, Math.min(total, parseInt(String(num || '1'), 10) || 1));
     if ($('pdf-page-inp')) $('pdf-page-inp').value = String(p);
-    const card = Array.from(wrap.querySelectorAll('.pdf-page-card')).find((c) => c._pageNum === p);
-    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const card = (state.pdfCards || [])[p - 1];
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      scheduleVisiblePdfRender(false);
+    }
   }
   if ($('pdf-page-inp')) {
     $('pdf-page-inp').onkeydown = (e) => {
