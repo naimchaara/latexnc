@@ -2471,65 +2471,520 @@ jobs:
   }
 
   // --- Overleaf-Style LaTeX & BibTeX Syntax Highlighter + Line Gutter ---
+  // Full Overleaf-grade BibTeX & LaTeX single-pass character lexer (light & dark themes, zero regex corruption!)
   function highlightBibLine(line) {
-    let html = esc(line);
-    html = html.replace(/^(\s*@[a-zA-Z]+)(\s*\{)([^,\s}]+)/, '<span class="tok-env">$1</span><span class="tok-brace">$2</span><span class="tok-math">$3</span>');
-    html = html.replace(/^(\s*)([a-zA-Z0-9_-]+)(\s*=)/, '$1<span class="tok-opt">$2</span>$3');
-    html = html.replace(/\b(\d{4}|\d+(?:\.\d+)?)\b/g, '<span class="tok-num">$1</span>');
-    return html;
+    const raw = String(line || '');
+    let out = '';
+    let i = 0;
+    const n = raw.length;
+    // Comment line starting with %
+    const firstNonWs = raw.search(/\S/);
+    if (firstNonWs >= 0 && raw[firstNonWs] === '%') {
+      return `${esc(raw.slice(0, firstNonWs))}<span class="tok-comment">${esc(raw.slice(firstNonWs))}</span>`;
+    }
+    // Entry header: @article{Key2024,
+    const headM = raw.match(/^(\s*)(@[a-zA-Z]+)(\s*)(\{|\()([^,\s})]*)(,?)/);
+    if (headM) {
+      const [, ws1, kind, ws2, openB, key, comma] = headM;
+      out += esc(ws1)
+        + `<span class="tok-env">${esc(kind)}</span>`
+        + esc(ws2)
+        + `<span class="tok-brace">${esc(openB)}</span>`
+        + (key ? `<span class="tok-label">${esc(key)}</span>` : '')
+        + (comma ? `<span class="tok-brace">${esc(comma)}</span>` : '');
+      i = headM[0].length;
+    } else {
+      // Field assignment: author = ...
+      const fldM = raw.match(/^(\s*)([a-zA-Z0-9_-]+)(\s*)(=)/);
+      if (fldM) {
+        const [, ws1, fld, ws2, eq] = fldM;
+        out += esc(ws1) + `<span class="tok-opt">${esc(fld)}</span>` + esc(ws2) + `<span class="tok-special">${esc(eq)}</span>`;
+        i = fldM[0].length;
+      }
+    }
+    while (i < n) {
+      const ch = raw[i];
+      if (ch === '{' || ch === '}' || ch === '(' || ch === ')' || ch === ',') {
+        out += `<span class="tok-brace">${esc(ch)}</span>`;
+        i++;
+      } else if (ch === '"') {
+        let j = i + 1;
+        while (j < n && (raw[j] !== '"' || raw[j - 1] === '\\')) j++;
+        if (j < n) j++;
+        out += `<span class="tok-str">${esc(raw.slice(i, j))}</span>`;
+        i = j;
+      } else if (ch === '#') {
+        out += '<span class="tok-special">#</span>';
+        i++;
+      } else if (ch === '\\') {
+        const cm = raw.slice(i).match(/^\\([a-zA-Z@]+\*?|[^a-zA-Z\s])/);
+        if (cm) {
+          out += `<span class="tok-cmd">${esc(cm[0])}</span>`;
+          i += cm[0].length;
+        } else {
+          out += '\\';
+          i++;
+        }
+      } else if (/\d/.test(ch) && (i === 0 || !/[a-zA-Z_]/.test(raw[i - 1]))) {
+        const nm = raw.slice(i).match(/^\d+(?:\.\d+)?(?![a-zA-Z_])/);
+        if (nm) {
+          out += `<span class="tok-num">${esc(nm[0])}</span>`;
+          i += nm[0].length;
+        } else {
+          out += esc(ch);
+          i++;
+        }
+      } else {
+        let j = i + 1;
+        while (j < n && !/[{}(),"#\\\d]/.test(raw[j])) j++;
+        out += esc(raw.slice(i, j));
+        i = j;
+      }
+    }
+    return out;
   }
+
+  const TEX_MATH_ENVS = new Set([
+    'equation', 'align', 'alignat', 'flalign', 'gather', 'multline', 'eqnarray',
+    'math', 'displaymath', 'cases', 'dcases', 'rcases', 'split',
+    'matrix', 'pmatrix', 'bmatrix', 'Bmatrix', 'vmatrix', 'Vmatrix', 'smallmatrix',
+  ]);
+  const TEX_VERB_ENVS = new Set(['verbatim', 'verbatim*', 'lstlisting', 'minted', 'Verbatim', 'comment']);
+  const TEX_TAB_ENVS = new Set(['tabular', 'tabular*', 'tabularx', 'tabulary', 'longtable', 'array']);
+  const TEX_HEADING_CMDS = new Set([
+    'part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph',
+    'frametitle', 'framesubtitle', 'title', 'subtitle', 'caption',
+  ]);
+  const TEX_PKG_CMDS = new Set([
+    'documentclass', 'usepackage', 'RequirePackage', 'LoadClass', 'ProvidesClass', 'ProvidesPackage',
+    'input', 'include', 'includegraphics', 'bibliography', 'bibliographystyle', 'addbibresource',
+    'graphicspath', 'usetikzlibrary', 'usepgfplotslibrary', 'usetheme', 'usecolortheme', 'usefonttheme',
+  ]);
+  const TEX_LABEL_CMDS = new Set([
+    'label', 'ref', 'eqref', 'pageref', 'autoref', 'cref', 'Cref', 'nameref', 'vref', 'hyperref',
+    'cite', 'citep', 'citet', 'citealp', 'citealt', 'citeauthor', 'citeyear',
+    'parencite', 'textcite', 'autocite', 'footcite', 'fullcite', 'nocite', 'cites', 'parencites',
+  ]);
+  const TEX_URL_CMDS = new Set(['url', 'href', 'nolinkurl']);
+  const TEX_BOLD_CMDS = new Set(['textbf']);
+  const TEX_ITALIC_CMDS = new Set(['textit', 'emph']);
+  const TEX_MONO_CMDS = new Set(['texttt']);
+
+  function findMatchingClose(str, openIdx, openCh, closeCh) {
+    let depth = 0;
+    for (let k = openIdx; k < str.length; k++) {
+      const c = str[k];
+      if (c === '\\') { k++; continue; }
+      if (c === openCh) depth++;
+      else if (c === closeCh) {
+        depth--;
+        if (depth === 0) return k;
+      }
+    }
+    return -1;
+  }
+
+  function highlightOptBracketContent(inner) {
+    let out = '';
+    let i = 0;
+    const n = inner.length;
+    while (i < n) {
+      const ch = inner[i];
+      if (ch === ',') {
+        out += '<span class="tok-brace">,</span>';
+        i++;
+      } else if (ch === '=') {
+        out += '<span class="tok-special">=</span>';
+        i++;
+      } else if (ch === '{' || ch === '}' || ch === '[' || ch === ']') {
+        out += `<span class="tok-brace">${esc(ch)}</span>`;
+        i++;
+      } else if (ch === '\\') {
+        const cm = inner.slice(i).match(/^\\[a-zA-Z@]+\*?/);
+        if (cm) {
+          out += `<span class="tok-cmd">${esc(cm[0])}</span>`;
+          i += cm[0].length;
+        } else {
+          out += `<span class="tok-escape">${esc(inner.slice(i, i + 2))}</span>`;
+          i += 2;
+        }
+      } else if (/[0-9.-]/.test(ch)) {
+        const nm = inner.slice(i).match(/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:pt|pc|in|bp|cm|mm|dd|cc|sp|em|ex|mu|%)?(?![a-zA-Z_])/);
+        if (nm && (i === 0 || !/[a-zA-Z_]/.test(inner[i - 1]))) {
+          out += `<span class="tok-num">${esc(nm[0])}</span>`;
+          i += nm[0].length;
+        } else {
+          out += `<span class="tok-opt">${esc(ch)}</span>`;
+          i++;
+        }
+      } else if (/\s/.test(ch)) {
+        let j = i + 1;
+        while (j < n && /\s/.test(inner[j])) j++;
+        out += inner.slice(i, j);
+        i = j;
+      } else {
+        let j = i + 1;
+        while (j < n && !/[=,{}[\]\\]/.test(inner[j]) && !/\s/.test(inner[j])) j++;
+        out += `<span class="tok-opt">${esc(inner.slice(i, j))}</span>`;
+        i = j;
+      }
+    }
+    return out;
+  }
+
+  function highlightTabularSpec(spec) {
+    let out = '';
+    for (let i = 0; i < spec.length; i++) {
+      const c = spec[i];
+      if (c === '|' || c === '@' || c === '!' || c === '*') out += `<span class="tok-special">${esc(c)}</span>`;
+      else if (c === '{' || c === '}') out += `<span class="tok-brace">${esc(c)}</span>`;
+      else if (/[lcrpbmX]/.test(c)) out += `<span class="tok-opt">${esc(c)}</span>`;
+      else out += esc(c);
+    }
+    return out;
+  }
+
+  function highlightDelimitedList(inner, cls) {
+    const parts = inner.split(',');
+    return parts.map((p) => `<span class="${cls}">${esc(p)}</span>`).join('<span class="tok-brace">,</span>');
+  }
+
+  function tokenizeLatexLine(line, prevSt) {
+    const st = {
+      mathMode: prevSt ? prevSt.mathMode : null,
+      verbEnv: prevSt ? prevSt.verbEnv : null,
+    };
+    const raw = String(line || '');
+    const n = raw.length;
+    if (!n) {
+      // Reset unclosed single-$ on blank line so one typo never bleeds through the whole file
+      if (st.mathMode === '$') st.mathMode = null;
+      return { html: '', state: st };
+    }
+
+    let out = '';
+    let i = 0;
+
+    // Verbatim / comment multi-line environment
+    if (st.verbEnv) {
+      const endNeedle = `\\end{${st.verbEnv}}`;
+      const endIdx = raw.indexOf(endNeedle);
+      const cls = st.verbEnv === 'comment' ? 'tok-comment' : 'tok-verb';
+      if (endIdx < 0) {
+        return { html: `<span class="${cls}">${esc(raw)}</span>`, state: st };
+      }
+      if (endIdx > 0) out += `<span class="${cls}">${esc(raw.slice(0, endIdx))}</span>`;
+      out += `<span class="tok-env">\\end</span><span class="tok-brace">{</span><span class="tok-env-name">${esc(st.verbEnv)}</span><span class="tok-brace">}</span>`;
+      st.verbEnv = null;
+      i = endIdx + endNeedle.length;
+    }
+
+    let pendingArgClass = null;
+    let pendingTabularSpec = false;
+
+    while (i < n) {
+      const ch = raw[i];
+      const inMath = st.mathMode !== null;
+
+      // 1) Comment (% unescaped)
+      if (ch === '%') {
+        const cmt = raw.slice(i);
+        const cls = /^%!(?:TEX|BIB)/i.test(cmt) ? 'tok-magic' : 'tok-comment';
+        out += `<span class="${cls}">${esc(cmt)}</span>`;
+        break;
+      }
+
+      // 2) Math delimiters: $$ and $
+      if (ch === '$') {
+        if (raw[i + 1] === '$') {
+          out += '<span class="tok-math-delim">$$</span>';
+          st.mathMode = st.mathMode === '$$' ? null : '$$';
+          i += 2;
+        } else {
+          out += '<span class="tok-math-delim">$</span>';
+          st.mathMode = st.mathMode === '$' ? null : '$';
+          i += 1;
+        }
+        pendingArgClass = null;
+        continue;
+      }
+
+      // 3) Backslash commands, escapes, math delimiters \[ \] \( \)
+      if (ch === '\\') {
+        const nxt = raw[i + 1];
+        if (nxt === undefined) {
+          out += '\\';
+          i++;
+          continue;
+        }
+        if (nxt === '[') {
+          out += '<span class="tok-math-delim">\\[</span>';
+          st.mathMode = '\\[';
+          i += 2;
+          pendingArgClass = null;
+          continue;
+        }
+        if (nxt === ']') {
+          out += '<span class="tok-math-delim">\\]</span>';
+          if (st.mathMode === '\\[') st.mathMode = null;
+          i += 2;
+          pendingArgClass = null;
+          continue;
+        }
+        if (nxt === '(') {
+          out += '<span class="tok-math-delim">\\(</span>';
+          st.mathMode = '\\(';
+          i += 2;
+          pendingArgClass = null;
+          continue;
+        }
+        if (nxt === ')') {
+          out += '<span class="tok-math-delim">\\)</span>';
+          if (st.mathMode === '\\(') st.mathMode = null;
+          i += 2;
+          pendingArgClass = null;
+          continue;
+        }
+        if (nxt === '\\') {
+          const star = raw[i + 2] === '*' ? '*' : '';
+          out += `<span class="tok-special">\\\\${star}</span>`;
+          i += 2 + star.length;
+          pendingArgClass = null;
+          continue;
+        }
+        if (!/[a-zA-Z@]/.test(nxt)) {
+          // Single-char escaped symbol (\% \$ \& \_ \{ \} \, \; \! etc.)
+          const cls = inMath && /[{}\|]/.test(nxt) ? 'tok-math-cmd' : 'tok-escape';
+          out += `<span class="${cls}">${esc(raw.slice(i, i + 2))}</span>`;
+          i += 2;
+          continue;
+        }
+
+        const cm = raw.slice(i).match(/^\\([a-zA-Z@]+)(\*?)/);
+        const cmd = cm[0];
+        const base = cm[1];
+        i += cmd.length;
+
+        // \verb|...|
+        if (base === 'verb' && i < n && !/[a-zA-Z\s]/.test(raw[i])) {
+          const delim = raw[i];
+          const closePos = raw.indexOf(delim, i + 1);
+          out += `<span class="tok-cmd">${esc(cmd)}</span>`;
+          if (closePos > i) {
+            out += `<span class="tok-verb">${esc(raw.slice(i, closePos + 1))}</span>`;
+            i = closePos + 1;
+          }
+          pendingArgClass = null;
+          continue;
+        }
+
+        // \begin{env} / \end{env}
+        if (base === 'begin' || base === 'end') {
+          pendingArgClass = null;
+          pendingTabularSpec = false;
+          out += `<span class="tok-env">${esc(cmd)}</span>`;
+          const envM = raw.slice(i).match(/^(\s*)\{([^}]*)\}/);
+          if (envM) {
+            const envName = envM[2];
+            const envBase = envName.replace(/\*$/, '');
+            out += esc(envM[1]) + `<span class="tok-brace">{</span><span class="tok-env-name">${esc(envName)}</span><span class="tok-brace">}</span>`;
+            i += envM[0].length;
+            if (base === 'begin') {
+              if (TEX_MATH_ENVS.has(envBase)) st.mathMode = envName;
+              else if (TEX_VERB_ENVS.has(envName)) {
+                st.verbEnv = envName;
+                if (i < n) {
+                  const rest = raw.slice(i);
+                  const cls = envName === 'comment' ? 'tok-comment' : 'tok-verb';
+                  out += `<span class="${cls}">${esc(rest)}</span>`;
+                  i = n;
+                }
+              } else if (TEX_TAB_ENVS.has(envName)) {
+                pendingTabularSpec = true;
+              }
+            } else {
+              if (st.mathMode === envName) st.mathMode = null;
+              else if (st.mathMode && st.mathMode.replace(/\*$/, '') === envBase) st.mathMode = null;
+            }
+          }
+          continue;
+        }
+
+        if (inMath) {
+          // \left\{, \right\}, \left(, \right), \left|, etc.
+          if ((base === 'left' || base === 'right' || base === 'big' || base === 'Big' || base === 'bigg' || base === 'Bigg') && i < n) {
+            if (raw[i] === '\\' && raw[i + 1] && /[{}\|]/.test(raw[i + 1])) {
+              out += `<span class="tok-math-cmd">${esc(cmd + raw.slice(i, i + 2))}</span>`;
+              i += 2;
+              continue;
+            }
+            if (/[()[\]|.]/.test(raw[i])) {
+              out += `<span class="tok-math-cmd">${esc(cmd)}</span><span class="tok-math-paren">${esc(raw[i])}</span>`;
+              i += 1;
+              continue;
+            }
+          }
+          out += `<span class="tok-math-cmd">${esc(cmd)}</span>`;
+          if (TEX_LABEL_CMDS.has(base)) pendingArgClass = 'tok-label';
+          else pendingArgClass = null;
+          continue;
+        }
+
+        out += `<span class="tok-cmd">${esc(cmd)}</span>`;
+        if (TEX_HEADING_CMDS.has(base)) pendingArgClass = 'tok-heading';
+        else if (TEX_PKG_CMDS.has(base)) pendingArgClass = 'tok-pkg';
+        else if (TEX_LABEL_CMDS.has(base)) pendingArgClass = 'tok-label';
+        else if (TEX_URL_CMDS.has(base)) pendingArgClass = 'tok-url';
+        else if (TEX_BOLD_CMDS.has(base)) pendingArgClass = 'tok-bold';
+        else if (TEX_ITALIC_CMDS.has(base)) pendingArgClass = 'tok-italic';
+        else if (TEX_MONO_CMDS.has(base)) pendingArgClass = 'tok-verb';
+        else pendingArgClass = null;
+        continue;
+      }
+
+      // 4) Optional brackets [...] outside math mode
+      if (!inMath && ch === '[') {
+        const closeIdx = findMatchingClose(raw, i, '[', ']');
+        if (closeIdx > i) {
+          out += '<span class="tok-brace">[</span>'
+            + highlightOptBracketContent(raw.slice(i + 1, closeIdx))
+            + '<span class="tok-brace">]</span>';
+          i = closeIdx + 1;
+          continue;
+        }
+        out += '<span class="tok-brace">[</span>';
+        i++;
+        continue;
+      }
+      if (!inMath && ch === ']') {
+        out += '<span class="tok-brace">]</span>';
+        i++;
+        continue;
+      }
+
+      // 5) Curly braces { } (with semantic argument highlighting)
+      if (ch === '{') {
+        if (pendingTabularSpec) {
+          pendingTabularSpec = false;
+          const closeIdx = findMatchingClose(raw, i, '{', '}');
+          if (closeIdx > i) {
+            out += '<span class="tok-brace">{</span>'
+              + highlightTabularSpec(raw.slice(i + 1, closeIdx))
+              + '<span class="tok-brace">}</span>';
+            i = closeIdx + 1;
+            continue;
+          }
+        }
+        if (pendingArgClass) {
+          const argCls = pendingArgClass;
+          pendingArgClass = null;
+          const closeIdx = findMatchingClose(raw, i, '{', '}');
+          if (closeIdx > i) {
+            const inner = raw.slice(i + 1, closeIdx);
+            if (argCls === 'tok-pkg' || argCls === 'tok-label') {
+              out += '<span class="tok-brace">{</span>' + highlightDelimitedList(inner, argCls) + '<span class="tok-brace">}</span>';
+            } else if (argCls === 'tok-url' || argCls === 'tok-verb') {
+              out += `<span class="tok-brace">{</span><span class="${argCls}">${esc(inner)}</span><span class="tok-brace">}</span>`;
+            } else {
+              // Heading / bold / italic: recursively tokenize inner LaTeX so nested math/commands stay colored!
+              const sub = tokenizeLatexLine(inner, st);
+              out += `<span class="tok-brace">{</span><span class="${argCls}">${sub.html}</span><span class="tok-brace">}</span>`;
+            }
+            i = closeIdx + 1;
+            continue;
+          }
+        }
+        out += '<span class="tok-brace">{</span>';
+        i++;
+        continue;
+      }
+      if (ch === '}') {
+        out += '<span class="tok-brace">}</span>';
+        i++;
+        continue;
+      }
+
+      // 6) Inside Math Mode tokens
+      if (inMath) {
+        if (ch === '(' || ch === ')' || ch === '[' || ch === ']') {
+          out += `<span class="tok-math-paren">${esc(ch)}</span>`;
+          i++;
+        } else if (/[=+\-*/<>!&^_|]/.test(ch)) {
+          out += `<span class="tok-math-op">${esc(ch)}</span>`;
+          i++;
+        } else if (/\d/.test(ch) && (i === 0 || !/[a-zA-Z_]/.test(raw[i - 1]))) {
+          const nm = raw.slice(i).match(/^\d+(?:\.\d+)?(?![a-zA-Z_])/);
+          if (nm) {
+            out += `<span class="tok-num">${esc(nm[0])}</span>`;
+            i += nm[0].length;
+          } else {
+            out += `<span class="tok-math">${esc(ch)}</span>`;
+            i++;
+          }
+        } else {
+          let j = i + 1;
+          while (j < n && !/[\\%${}()[\]=+\-*/<>!&^_|\d]/.test(raw[j])) j++;
+          out += `<span class="tok-math">${esc(raw.slice(i, j))}</span>`;
+          i = j;
+        }
+        continue;
+      }
+
+      // 7) Outside Math Mode tokens
+      if (ch === '#' && raw[i + 1] && /[1-9]/.test(raw[i + 1])) {
+        out += `<span class="tok-param">${esc(raw.slice(i, i + 2))}</span>`;
+        i += 2;
+        continue;
+      }
+      if (ch === '&' || ch === '~' || ch === '^' || ch === '_') {
+        out += `<span class="tok-special">${esc(ch)}</span>`;
+        i++;
+        continue;
+      }
+      if (/\d/.test(ch) && (i === 0 || !/[a-zA-Z_\\]/.test(raw[i - 1]))) {
+        const nm = raw.slice(i).match(/^\d+(?:\.\d+)?(?:pt|pc|in|bp|cm|mm|dd|cc|sp|em|ex|mu)?(?![a-zA-Z_])/);
+        if (nm) {
+          out += `<span class="tok-num">${esc(nm[0])}</span>`;
+          i += nm[0].length;
+          continue;
+        }
+      }
+      if (/\s/.test(ch)) {
+        let j = i + 1;
+        while (j < n && /\s/.test(raw[j])) j++;
+        out += raw.slice(i, j);
+        i = j;
+        continue;
+      }
+      pendingArgClass = null;
+      pendingTabularSpec = false;
+      let j = i + 1;
+      while (j < n && !/[\\%${}[\]&~^_#\d\s]/.test(raw[j])) j++;
+      out += esc(raw.slice(i, j));
+      i = j;
+    }
+
+    return { html: out, state: st };
+  }
+
+  let hlLineStates = []; // cached end-of-line lexer state per line for 120fps single-line patching
 
   function highlightLatex(src, jumpLine = null, activeLine = null, isBib = false) {
     const lines = String(src || '').replace(/\r\n/g, '\n').split('\n');
     const out = new Array(lines.length);
-    let inMathBlock = false;
-    let inVerbatim = false;
+    const nextStates = new Array(lines.length);
+    let st = { mathMode: null, verbEnv: null };
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       let html = '';
       if (isBib) {
         html = highlightBibLine(line);
+        nextStates[i] = null;
       } else {
-        let codePart = line, commentPart = '';
-        if (!inVerbatim) {
-          for (let j = 0; j < line.length; j++) {
-            if (line[j] === '%' && (j === 0 || line[j - 1] !== '\\')) {
-              codePart = line.slice(0, j); commentPart = line.slice(j); break;
-            }
-          }
-        }
-        if (/\\begin\{verbatim\*?\}/.test(codePart)) inVerbatim = true;
-        if (inVerbatim && !/\\begin\{verbatim\*?\}|\\end\{verbatim\*?\}/.test(codePart)) {
-          html = `<span class="tok-verb">${esc(line)}</span>`;
-        } else {
-          if (/\\end\{verbatim\*?\}/.test(codePart)) inVerbatim = false;
-          if (/\\begin\{(?:equation|align|gather|multline|eqnarray)\*?\}|\\\[/.test(codePart)) inMathBlock = true;
-          html = esc(codePart);
-          if (inMathBlock && !/\\(?:begin|end)\{/.test(codePart) && !/\\\[|\\\]/.test(codePart)) {
-            html = `<span class="tok-math">${html}</span>`;
-          } else {
-            // \verb|...|
-            html = html.replace(/(\\verb\*?)([^a-zA-Z\s])(.*?)(\2)/g, '<span class="tok-cmd">$1</span><span class="tok-verb">$2$3$4</span>');
-            // Inline math $...$ and \(...\)
-            html = html.replace(/(\$[^$]+\$|\\\([^)]*\\\))/g, '<span class="tok-math">$1</span>');
-            // Section headings bold
-            html = html.replace(/(\\(?:part|chapter|(?:sub)*section|paragraph|frametitle)\*?)(\{)([^}]*)(\})/g, '<span class="tok-cmd">$1</span><span class="tok-brace">$2</span><span class="tok-heading">$3</span><span class="tok-brace">$4</span>');
-            // \begin{env} / \end{env}
-            html = html.replace(/(\\(?:begin|end))(\{)([^}]*)(\})/g, '<span class="tok-env">$1</span><span class="tok-brace">$2</span><span class="tok-env-name">$3</span><span class="tok-brace">$4</span>');
-            // \url{...} / \href{...}
-            html = html.replace(/(\\(?:url|href))(\{)([^}]*)(\})/g, '<span class="tok-cmd">$1</span><span class="tok-brace">$2</span><span class="tok-url">$3</span><span class="tok-brace">$4</span>');
-            // \label / \ref / \cite
-            html = html.replace(/(\\(?:label|ref|eqref|pageref|cite[a-z]*))(\{[^}]*\})/g, '<span class="tok-cmd">$1</span><span class="tok-label">$2</span>');
-            // Generic LaTeX commands
-            html = html.replace(/(\\[a-zA-Z@]+\*?)/g, '<span class="tok-cmd">$1</span>');
-            // Optional arguments [...]
-            html = html.replace(/(\[[^\]]*\])/g, '<span class="tok-opt">$1</span>');
-            // Special chars & \\ ~ ^ _
-            html = html.replace(/(&amp;|\\\\|[~^_])/g, '<span class="tok-special">$1</span>');
-          }
-          if (/\\end\{(?:equation|align|gather|multline|eqnarray)\*?\}|\\\]/.test(codePart)) inMathBlock = false;
-          if (commentPart) html += `<span class="tok-comment">${esc(commentPart)}</span>`;
-        }
+        const res = tokenizeLatexLine(line, st);
+        html = res.html;
+        st = res.state;
+        nextStates[i] = st;
       }
       let lineCls = 'hl-line';
       if (jumpLine && i + 1 === jumpLine) lineCls += ' code-line-flash';
@@ -2540,6 +2995,7 @@ jobs:
       }
       out[i] = `<div class="${lineCls}">${html || ' '}</div>`;
     }
+    hlLineStates = nextStates;
     return out.join('');
   }
 
@@ -2606,27 +3062,6 @@ jobs:
     new ResizeObserver(() => syncGutterWrapHeights()).observe($('code-stage'));
   }
 
-  function highlightInlineLatexLine(line) {
-    let codePart = line, commentPart = '';
-    for (let j = 0; j < line.length; j++) {
-      if (line[j] === '%' && (j === 0 || line[j - 1] !== '\\')) {
-        codePart = line.slice(0, j); commentPart = line.slice(j); break;
-      }
-    }
-    let html = esc(codePart);
-    html = html.replace(/(\\verb\*?)([^a-zA-Z\s])(.*?)(\2)/g, '<span class="tok-cmd">$1</span><span class="tok-verb">$2$3$4</span>');
-    html = html.replace(/(\$[^$]+\$|\\\([^)]*\\\))/g, '<span class="tok-math">$1</span>');
-    html = html.replace(/(\\(?:part|chapter|(?:sub)*section|paragraph|frametitle)\*?)(\{)([^}]*)(\})/g, '<span class="tok-cmd">$1</span><span class="tok-brace">$2</span><span class="tok-heading">$3</span><span class="tok-brace">$4</span>');
-    html = html.replace(/(\\(?:begin|end))(\{)([^}]*)(\})/g, '<span class="tok-env">$1</span><span class="tok-brace">$2</span><span class="tok-env-name">$3</span><span class="tok-brace">$4</span>');
-    html = html.replace(/(\\(?:url|href))(\{)([^}]*)(\})/g, '<span class="tok-cmd">$1</span><span class="tok-brace">$2</span><span class="tok-url">$3</span><span class="tok-brace">$4</span>');
-    html = html.replace(/(\\(?:label|ref|eqref|pageref|cite[a-z]*))(\{[^}]*\})/g, '<span class="tok-cmd">$1</span><span class="tok-label">$2</span>');
-    html = html.replace(/(\\[a-zA-Z@]+\*?)/g, '<span class="tok-cmd">$1</span>');
-    html = html.replace(/(\[[^\]]*\])/g, '<span class="tok-opt">$1</span>');
-    html = html.replace(/(&amp;|\\\\|[~^_])/g, '<span class="tok-special">$1</span>');
-    if (commentPart) html += `<span class="tok-comment">${esc(commentPart)}</span>`;
-    return html;
-  }
-
   let outlineDebounceTimer = null;
   function scheduleWebOutline() {
     clearTimeout(outlineDebounceTimer);
@@ -2642,26 +3077,40 @@ jobs:
     const srcLines = src.split('\n');
     const n = srcLines.length;
 
-    // 120fps fast path: patch ONLY the single edited line when line count didn't change
-    if (fastSingleLine && hl && gut && hl.children.length === n && gut.children.length === n) {
+    // 120fps fast path: patch ONLY the single edited line when line count & end-of-line lexer state didn't change!
+    if (fastSingleLine && hl && gut && hl.children.length === n && gut.children.length === n && hlLineStates.length === n) {
       const ln = state.activeLineNum || 1;
       const lineTxt = srcLines[ln - 1] || '';
       const hlRow = hl.children[ln - 1];
       const gutRow = gut.children[ln - 1];
-      const togglesBlock = /\\(?:begin|end)\{(?:verbatim|equation|align|gather|multline|eqnarray)\*?\}|\\\[|\\\]/.test(lineTxt);
-      const isInMathOrVerb = hlRow && (hlRow.firstElementChild && (hlRow.firstElementChild.className === 'tok-math' || hlRow.firstElementChild.className === 'tok-verb') && !lineTxt.includes('$'));
-      if (hlRow && gutRow && !togglesBlock && !isInMathOrVerb) {
-        let html = isBib ? highlightBibLine(lineTxt) : highlightInlineLatexLine(lineTxt);
-        if (typeof window.lncDecorateReviewLine === 'function') {
-          html = window.lncDecorateReviewLine(ln, lineTxt, html);
+      if (hlRow && gutRow) {
+        let canPatch = false;
+        let html = '';
+        if (isBib) {
+          html = highlightBibLine(lineTxt);
+          canPatch = true;
+        } else {
+          const prevSt = ln > 1 ? hlLineStates[ln - 2] : { mathMode: null, verbEnv: null };
+          const oldEndSt = hlLineStates[ln - 1] || { mathMode: null, verbEnv: null };
+          const res = tokenizeLatexLine(lineTxt, prevSt);
+          if (res.state.mathMode === oldEndSt.mathMode && res.state.verbEnv === oldEndSt.verbEnv) {
+            html = res.html;
+            hlLineStates[ln - 1] = res.state;
+            canPatch = true;
+          }
         }
-        hlRow.innerHTML = html || ' ';
-        const lineH = codeFontSize * 1.55;
-        const h = hlRow.offsetHeight;
-        gutRow.style.height = h > lineH + 2 ? `${h}px` : '';
-        scheduleWebOutline();
-        scheduleWordPageCount();
-        return;
+        if (canPatch) {
+          if (typeof window.lncDecorateReviewLine === 'function') {
+            html = window.lncDecorateReviewLine(ln, lineTxt, html);
+          }
+          hlRow.innerHTML = html || ' ';
+          const lineH = codeFontSize * 1.55;
+          const h = hlRow.offsetHeight;
+          gutRow.style.height = h > lineH + 2 ? `${h}px` : '';
+          scheduleWebOutline();
+          scheduleWordPageCount();
+          return;
+        }
       }
     }
 
