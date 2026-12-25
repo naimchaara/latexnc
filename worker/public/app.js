@@ -9511,6 +9511,7 @@ jobs:
 
     const CONTAINER_ENVS = new Set([
       'frame', 'block', 'alertblock', 'exampleblock', 'tcolorbox', 'framed', 'mdframed',
+      'eqbox', 'mathbox', 'keybox', 'infobox', 'warnbox', 'tipbox', 'summarybox', 'defbox', 'thmbox', 'rembox', 'oralbox', 'important', 'attention',
       'theorem', 'lemma', 'proposition', 'corollary', 'definition', 'remark', 'note',
       'example', 'exercise', 'proof', 'claim', 'conjecture', 'axiom', 'assumption',
       'abstract', 'center', 'flushleft', 'flushright', 'quote', 'quotation',
@@ -10582,10 +10583,43 @@ jobs:
           const card = document.createElement('div');
           card.className = 'vis-fig-card';
           const noCmtRaw = blk.raw.replace(/(^|[^\\])%[^\n]*/g, '$1');
-          const incRe = /\\(?:includegraphics\*?|insererImage|includesvg|includeinkscape|overpic|sceau|logo)\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/g;
+          const incRe = /\\(?:includegraphics\*?|insererImage|includesvg|includeinkscape|overpic|sceau|logo)\s*(?:\[[\s\S]*?\])?\s*\{([^}]+)\}/g;
           const incMatches = [];
+          const seenPaths = new Set();
+          const pushImg = (full, rawP) => {
+            const p = String(rawP || '').trim();
+            if (!p) return;
+            const key = p.replace(/^["']|["']$/g, '').replace(/\\/g, '/').replace(/^(?:\.\/|\/)+/, '').toLowerCase();
+            if (seenPaths.has(key)) return;
+            seenPaths.add(key);
+            incMatches.push({ full, path: p });
+          };
           let im;
-          while ((im = incRe.exec(noCmtRaw)) !== null) incMatches.push({ full: im[0], path: im[1].trim() });
+          while ((im = incRe.exec(noCmtRaw)) !== null) pushImg(im[0], im[1]);
+          // Fallback for custom figure macros (e.g. \safeimg{...}, \myfig{...}, \IfFileExists{figures/x.png}{...})
+          if (!incMatches.length) {
+            const mediaBaseSet = new Set(
+              (state.files || [])
+                .filter((f) => f.isImage || IMG_EXT_RE.test(f.path) || PDF_EXT_RE.test(f.path))
+                .flatMap((f) => {
+                  const fl = f.path.toLowerCase();
+                  const fb = fl.split('/').pop();
+                  return [fl, fb, fl.replace(/\.[^.]+$/, ''), fb.replace(/\.[^.]+$/, '')];
+                })
+            );
+            const anyArgRe = /\\([a-zA-Z@]+\*?)\s*(?:\[[\s\S]*?\])?\s*\{([^{}\n]{2,180})\}/g;
+            let am;
+            while ((am = anyArgRe.exec(noCmtRaw)) !== null) {
+              const cmd = am[1].toLowerCase();
+              if (cmd === 'begin' || cmd === 'end' || cmd === 'caption' || cmd === 'label' || cmd === 'ref' || cmd === 'eqref' || cmd === 'cite' || cmd === 'centering') continue;
+              const val = am[2].trim();
+              const norm = val.replace(/^["']|["']$/g, '').replace(/\\/g, '/').replace(/^(?:\.\/|\/)+/, '').toLowerCase();
+              const base = norm.split('/').pop();
+              if (IMG_EXT_RE.test(norm) || PDF_EXT_RE.test(norm) || mediaBaseSet.has(norm) || mediaBaseSet.has(base)) {
+                pushImg(am[0], val);
+              }
+            }
+          }
           // Extract outer caption (last \caption in figure if subfigures also have captions)
           const capMatches = [...blk.raw.matchAll(/\\caption(?:\[[^\]]*\])?\{/g)];
           const lastCapM = capMatches.length ? capMatches[capMatches.length - 1] : null;
