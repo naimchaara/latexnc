@@ -872,22 +872,22 @@
     overflow: hidden; background: var(--ed-bg);
   }
   .code-gutter {
-    width: 42px; flex-shrink: 0; overflow: hidden; user-select: none;
-    padding: 8px 6px 48px 2px; text-align: right;
+    width: calc(var(--gutter-digits, 3) * 0.65em + 1.9em); flex-shrink: 0; overflow: hidden; user-select: none;
+    padding: 8px 0.5em 48px 0.25em; text-align: right;
     background: var(--ed-gutter); color: var(--ed-gutter-text);
     border-right: 1px solid var(--ed-gutter-border);
     font-family: var(--font-mono); font-size: var(--ed-size); line-height: var(--ed-lh);
     contain: strict;
   }
-  .code-gutter .gl { min-height: calc(var(--ed-size) * var(--ed-lh)); line-height: var(--ed-lh); position: relative; padding-left: 11px; box-sizing: border-box; }
+  .code-gutter .gl { min-height: calc(var(--ed-size) * var(--ed-lh)); line-height: var(--ed-lh); position: relative; padding-left: 1.05em; box-sizing: border-box; }
   .code-gutter .gl .fold-btn {
-    position: absolute; left: 1px; top: calc(var(--ed-size) * var(--ed-lh) * 0.5); transform: translateY(-50%);
-    width: 13px; height: 13px; padding: 0; border: none; background: transparent;
-    color: var(--text-3); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
-    font-size: 9px; line-height: 1; opacity: 0.45; border-radius: 3px;
+    position: absolute; left: 0.06em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5); transform: translateY(-50%);
+    width: 1em; height: 1em; padding: 0; border: none; background: transparent;
+    color: var(--ed-gutter-text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 0.78em; line-height: 1; opacity: 0.55; border-radius: 3px;
     transition: opacity var(--tr-fast), color var(--tr-fast), background var(--tr-fast);
   }
-  .code-gutter:hover .gl .fold-btn, .code-gutter .gl.is-folded .fold-btn { opacity: 0.9; }
+  .code-gutter:hover .gl .fold-btn, .code-gutter .gl.is-folded .fold-btn { opacity: 0.95; }
   .code-gutter .gl .fold-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); opacity: 1; }
   .code-gutter .gl.is-folded .fold-btn { color: var(--ol-green); }
   .code-gutter .gl.cur-line { color: var(--ed-gutter-active); font-weight: var(--fw-semibold); }
@@ -895,23 +895,23 @@
     color: var(--danger); font-weight: var(--fw-bold); cursor: pointer;
   }
   .code-gutter .gl.has-err::before {
-    content: ""; position: absolute; left: 4px; top: calc(var(--ed-size) * var(--ed-lh) * 0.5); transform: translateY(-50%);
-    width: 6px; height: 6px; border-radius: 50%; background: var(--danger);
+    content: ""; position: absolute; left: 0.25em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5); transform: translateY(-50%);
+    width: 0.45em; height: 0.45em; border-radius: 50%; background: var(--danger);
   }
   .code-gutter .gl.active-jump {
     color: var(--ol-green-text); font-weight: var(--fw-bold);
     background: var(--ed-synctex-jump); border-radius: var(--rad-xs);
-    padding-right: 3px;
+    padding-right: 0.25em;
   }
   /* Per-line Review gutter markers & hover '+' button when Review Mode is active */
-  #studio-shell.in-review .code-gutter { width: 68px; cursor: pointer; }
-  #studio-shell.in-review .code-gutter .gl { padding-left: 24px; }
+  #studio-shell.in-review .code-gutter { width: calc(var(--gutter-digits, 3) * 0.65em + 3.15em); cursor: pointer; }
+  #studio-shell.in-review .code-gutter .gl { padding-left: 2.3em; }
   #studio-shell.in-review .code-gutter .gl:hover { color: var(--ed-gutter-active); }
   .code-gutter .gl .rev-gut-add {
-    display: none; position: absolute; left: 3px; top: calc(var(--ed-size) * var(--ed-lh) * 0.5);
-    transform: translateY(-50%); width: 16px; height: 16px; padding: 0; border-radius: 4px;
+    display: none; position: absolute; left: 0.2em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5);
+    transform: translateY(-50%); width: 1.25em; height: 1.25em; padding: 0; border-radius: 4px;
     border: 1px solid var(--border-2); background: var(--bg-surface); color: var(--text-2);
-    font-family: var(--font-ui); font-size: 12px; font-weight: 700; line-height: 1;
+    font-family: var(--font-ui); font-size: 0.9em; font-weight: 700; line-height: 1;
     cursor: pointer; align-items: center; justify-content: center;
     transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
   }
@@ -919,10 +919,10 @@
   #studio-shell.in-review .code-gutter .gl.cur-line .rev-gut-add { display: inline-flex; }
   .code-gutter .gl .rev-gut-add:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
   .code-gutter .gl .rev-gut-dot {
-    position: absolute; left: 3px; top: calc(var(--ed-size) * var(--ed-lh) * 0.5);
-    transform: translateY(-50%); min-width: 16px; height: 16px; padding: 0 4px;
+    position: absolute; left: 0.2em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5);
+    transform: translateY(-50%); min-width: 1.25em; height: 1.25em; padding: 0 0.3em;
     border-radius: 9999px; border: none; background: var(--rev-c, var(--accent)); color: #fff;
-    font-family: var(--font-ui); font-size: 9.5px; font-weight: 700; line-height: 16px;
+    font-family: var(--font-ui); font-size: 0.78em; font-weight: 700; line-height: 1.25em;
     cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22); z-index: 2;
   }
@@ -1838,10 +1838,6 @@
   }
   .rev-head-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
   .rev-head-title { font-size: 13px; font-weight: 700; color: var(--text-1); }
-  .rev-count-pill {
-    font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 9999px;
-    background: var(--ol-green-soft); color: var(--ol-green-text); border: 1px solid var(--ol-green-border);
-  }
   .rev-composer-box {
     padding: 9px 10px; border-bottom: 1px solid var(--border-1);
     background: var(--bg-surface); display: flex; flex-direction: column; gap: 6px; flex-shrink: 0;
@@ -1861,10 +1857,11 @@
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
   }
   .rev-composer-box textarea {
-    width: 100%; resize: vertical; padding: 6px 8px;
+    width: 100%; resize: none; padding: 6px 8px;
+    min-height: 32px; max-height: 136px; overflow-y: hidden;
     font-size: 12px; font-family: var(--font-ui); background: var(--bg-input);
     border: 1px solid var(--border-1); border-radius: 6px; color: var(--text-1);
-    line-height: 1.4;
+    line-height: 1.45; box-sizing: border-box;
   }
   .rev-composer-box textarea.rev-mono-inp {
     font-family: var(--font-mono); font-size: 11.5px;
@@ -2212,7 +2209,6 @@
         <div class="rev-head">
           <div class="rev-head-left">
             <span class="rev-head-title" data-i18n="reviewPanel">Révision</span>
-            <span class="rev-count-pill" id="rev-head-count">0</span>
           </div>
           <button class="btn btn-ghost" id="btn-review-close" type="button" style="height:24px;padding:0 6px;font-size:12px;" title="Quitter le mode Révision">✕</button>
         </div>
@@ -2221,12 +2217,12 @@
             <button type="button" class="rev-comp-line-pill" id="rev-comp-line" title="Aller à cette ligne">Ligne 1</button>
             <span id="rev-comp-hint" style="font-size:10.5px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Cliquez une ligne du code</span>
           </div>
-          <textarea id="rev-comp-comment" rows="2" placeholder="Commentaire sur cette ligne (optionnel)..."></textarea>
+          <textarea id="rev-comp-comment" rows="1" placeholder="Commentaire..."></textarea>
           <div class="rev-comp-label">
             <span id="rev-comp-rep-lbl">Nouvelle ligne proposée :</span>
             <button type="button" class="rev-btn-sm" id="btn-rev-reset-line" style="height:19px;padding:0 6px;font-size:10px;" title="Réinitialiser avec la ligne actuelle">↺</button>
           </div>
-          <textarea id="rev-comp-replace" class="rev-mono-inp notranslate" translate="no" rows="2" spellcheck="false" placeholder="Modifier la ligne ici pour proposer un remplacement..."></textarea>
+          <textarea id="rev-comp-replace" class="rev-mono-inp notranslate" translate="no" rows="1" spellcheck="false" placeholder="Modifier la ligne ici pour proposer un remplacement..."></textarea>
           <div style="display:flex;justify-content:flex-end;gap:6px;">
             <button class="btn btn-ol" id="btn-rev-add" type="button" style="height:26px;padding:0 11px;font-size:11.5px;">+ Ajouter</button>
           </div>

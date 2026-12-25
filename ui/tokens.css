@@ -198,10 +198,10 @@
 
   /* Code Editor Surface & Syntax — DEFAULT: Overleaf Classic Light (TextMate / Lucida) */
   --ed-bg: #ffffff;
-  --ed-gutter: #f2f2f2;
-  --ed-gutter-border: #e4e8ee;
-  --ed-gutter-text: #6e757f;
-  --ed-gutter-active: #1b222c;
+  --ed-gutter: #e6eaef;
+  --ed-gutter-border: #d0d7e0;
+  --ed-gutter-text: #475569;
+  --ed-gutter-active: #0f172a;
   --ed-text: #000000;
   --ed-active-line: #ececec;
   --ed-selection: rgba(31, 111, 235, 0.20);
@@ -326,10 +326,10 @@ html[data-theme="light"] {
 
   /* Code Editor Surface & Syntax (Overleaf Classic Light Default) */
   --ed-bg: #ffffff;
-  --ed-gutter: #f2f2f2;
-  --ed-gutter-border: #e4e8ee;
-  --ed-gutter-text: #6e757f;
-  --ed-gutter-active: #1b222c;
+  --ed-gutter: #e6eaef;
+  --ed-gutter-border: #d0d7e0;
+  --ed-gutter-text: #475569;
+  --ed-gutter-active: #0f172a;
   --ed-text: #000000;
   --ed-active-line: #ececec;
   --ed-selection: rgba(31, 111, 235, 0.20);
@@ -428,10 +428,10 @@ html[data-theme="light"] {
     --tree-drop-bg: #e5f5ec;
     --tree-drop-border: #098842;
     --ed-bg: #ffffff;
-    --ed-gutter: #f2f2f2;
-    --ed-gutter-border: #e4e8ee;
-    --ed-gutter-text: #6e757f;
-    --ed-gutter-active: #1b222c;
+    --ed-gutter: #e6eaef;
+    --ed-gutter-border: #d0d7e0;
+    --ed-gutter-text: #475569;
+    --ed-gutter-active: #0f172a;
     --ed-text: #000000;
     --ed-active-line: #ececec;
     --ed-selection: rgba(31, 111, 235, 0.20);
@@ -615,10 +615,10 @@ html[data-theme="light"] {
 }
 .ed-theme-light {
   --ed-bg: #ffffff;
-  --ed-gutter: #f2f2f2;
-  --ed-gutter-border: #e4e8ee;
-  --ed-gutter-text: #6e757f;
-  --ed-gutter-active: #1b222c;
+  --ed-gutter: #e6eaef;
+  --ed-gutter-border: #d0d7e0;
+  --ed-gutter-text: #475569;
+  --ed-gutter-active: #0f172a;
   --ed-text: #000000;
   --ed-active-line: #ececec;
   --ed-selection: rgba(31, 111, 235, 0.20);

@@ -3142,25 +3142,29 @@ jobs:
     const curFile = state.activeFile || '';
     const g = [];
     let dispNum = 1;
-    const foldTotal = (id, depth = 0) => {
+    const foldTotal = (id, fallbackCnt = 0, depth = 0) => {
       const ent = state.foldedBlocks instanceof Map ? state.foldedBlocks.get(id) : null;
-      if (!ent || depth > 12) return 0;
-      let t = ent.lineCount || 0;
-      for (const mm of String(ent.hidden || '').matchAll(/% ▸\[FOLD:(f\d+):\d+L\]/g)) t += foldTotal(mm[1], depth + 1);
+      if (!ent || depth > 12) return fallbackCnt;
+      let t = ent.lineCount || fallbackCnt || 0;
+      for (const mm of String(ent.hidden || '').matchAll(/% ▸\[FOLD:(f\d+):(\d+)L\]/g)) {
+        t += foldTotal(mm[1], parseInt(mm[2], 10) || 0, depth + 1);
+      }
       return t;
     };
+    const trueLineMap = new Array(n + 1);
     for (let i = 1; i <= n; i++) {
       const lineTxt = srcLines[i - 1] || '';
-      const foldM = lineTxt.match(/% ▸\[FOLD:(f\d+):\d+L\]\s*$/);
+      const foldM = lineTxt.match(/% ▸\[FOLD:(f\d+):(\d+)L\]\s*$/);
       const isFolded = Boolean(foldM);
       const myNum = dispNum;
-      dispNum += 1 + (foldM ? foldTotal(foldM[1]) : 0);
+      trueLineMap[i] = myNum;
+      dispNum += 1 + (foldM ? foldTotal(foldM[1], parseInt(foldM[2], 10) || 0) : 0);
       const isFoldable = !isFolded && isFoldableLatexLine(lineTxt);
       let cls = 'gl';
       if (state.jumpHighlightLine === i) cls += ' active-jump';
       else if (state.activeLineNum === i) cls += ' cur-line';
       if (isFolded) cls += ' is-folded';
-      const errMsg = errMap ? errMap.get(`${curFile}:${i}`) || errMap.get(`*:${i}`) : '';
+      const errMsg = errMap ? errMap.get(`${curFile}:${myNum}`) || errMap.get(`${curFile}:${i}`) || errMap.get(`*:${myNum}`) || errMap.get(`*:${i}`) : '';
       if (errMsg) cls += ' has-err';
       const revMeta = typeof window.lncGetLineReviewMeta === 'function' ? window.lncGetLineReviewMeta(i) : null;
       const hasRev = Boolean(revMeta && revMeta.count > 0);
@@ -3172,9 +3176,12 @@ jobs:
         ? `<button type="button" class="fold-btn" data-fold-line="${i}" title="Déplier">▸</button>`
         : (isFoldable ? `<button type="button" class="fold-btn" data-fold-line="${i}" title="Replier">▾</button>` : '');
       g.push(errMsg
-        ? `<div class="${cls}" data-line="${i}" data-err-line="${i}" title="${esc(errMsg)}">${revBtn}${foldBtn}${myNum}</div>`
-        : `<div class="${cls}" data-line="${i}">${revBtn}${foldBtn}${myNum}</div>`);
+        ? `<div class="${cls}" data-line="${i}" data-true-line="${myNum}" data-err-line="${i}" title="${esc(errMsg)}">${revBtn}${foldBtn}${myNum}</div>`
+        : `<div class="${cls}" data-line="${i}" data-true-line="${myNum}">${revBtn}${foldBtn}${myNum}</div>`);
     }
+    state.trueLineMap = trueLineMap;
+    const maxTrueLine = Math.max(1, dispNum - 1);
+    gut.style.setProperty('--gutter-digits', String(Math.max(2, String(maxTrueLine).length)));
     gut.innerHTML = g.join('');
     syncGutterWrapHeights();
     syncWebScroll();
@@ -7733,9 +7740,8 @@ jobs:
     const menu = $('mode-menu');
     const badge = $('suggest-count-badge');
     const pane = $('review-left-pane');
-    const backBtn = $('btn-review-back-files');
     const closeBtn = $('btn-review-close');
-    const headCount = $('rev-head-count');
+    const compBox = $('rev-composer-box');
     const compLineBtn = $('rev-comp-line');
     const compHint = $('rev-comp-hint');
     const compComment = $('rev-comp-comment');
@@ -7753,6 +7759,20 @@ jobs:
     const cardsBox = $('rev-cards-box');
     const ed = $('code-editor');
     if (!studio || !modeBtn || !menu || !pane || !cardsBox || !ed) return;
+
+    function autoSizeRevTextarea(ta, maxH = 136) {
+      if (!ta) return;
+      ta.style.height = 'auto';
+      const sh = ta.scrollHeight || 32;
+      if (sh > maxH) {
+        ta.style.height = `${maxH}px`;
+        ta.style.overflowY = 'auto';
+      } else {
+        ta.style.height = `${Math.max(32, sh)}px`;
+        ta.style.overflowY = 'hidden';
+      }
+    }
+    const trueLineOf = (visLn) => (Array.isArray(state.trueLineMap) && state.trueLineMap[visLn] ? state.trueLineMap[visLn] : visLn);
 
     const PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>';
     const REV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 11l2 2 5-5"/></svg>';
@@ -7831,11 +7851,13 @@ jobs:
       composerLine = ln;
       composerOrigLine = lines[ln - 1] ?? '';
       composerDirty = false;
-      if (compLineBtn) compLineBtn.textContent = `${T('Ligne', 'Line')} ${ln}`;
+      if (compLineBtn) compLineBtn.textContent = `${T('Ligne', 'Line')} ${trueLineOf(ln)}`;
       if (compReplace) {
         compReplace.value = composerOrigLine;
         compReplace.classList.remove('modified');
+        autoSizeRevTextarea(compReplace);
       }
+      if (compComment) autoSizeRevTextarea(compComment);
       if (compHint) {
         compHint.textContent = state.activeFile || 'main.tex';
       }
@@ -7852,6 +7874,7 @@ jobs:
         const sideW = $('ed-sidebar') && $('ed-sidebar').style.width;
         if (sideW && !pane.style.width) pane.style.width = sideW;
         loadComposerForLine(state.activeLineNum || 1, true);
+        requestAnimationFrame(() => { autoSizeRevTextarea(compComment); autoSizeRevTextarea(compReplace); });
       }
       if (typeof window.lncSyncLeftSplitter === 'function') window.lncSyncLeftSplitter();
       renderWebEditor();
@@ -7963,13 +7986,12 @@ jobs:
       const curPending = allPending.filter((x) => x.file === curFile);
 
       if (badge) { badge.style.display = allPending.length ? 'inline-block' : 'none'; badge.textContent = String(allPending.length); }
-      if (headCount) headCount.textContent = String(allPending.length);
       if (tabPending) tabPending.textContent = `${T('En attente', 'Pending')} (${allPending.length})`;
       if (tabDone) tabDone.textContent = `${T('Traités', 'Resolved')} (${allDone.length})`;
       tabBtns.forEach((b) => b.classList.toggle('active', b.dataset.revTab === activeTab));
 
-      if (compLineBtn) compLineBtn.textContent = `${T('Ligne', 'Line')} ${composerLine}`;
-      if (compComment) compComment.placeholder = T('Commentaire sur cette ligne (optionnel)...', 'Comment on this line (optional)...');
+      if (compLineBtn) compLineBtn.textContent = `${T('Ligne', 'Line')} ${trueLineOf(composerLine)}`;
+      if (compComment) compComment.placeholder = T('Commentaire...', 'Comment...');
       if (compRepLbl) compRepLbl.textContent = T('Nouvelle ligne proposée :', 'Proposed replacement line:');
       if (compReplace) compReplace.placeholder = T('Modifier la ligne ici pour proposer un remplacement...', 'Edit line here to propose a replacement...');
       if (compAddBtn) compAddBtn.textContent = T('+ Ajouter', '+ Add');
@@ -8149,27 +8171,36 @@ jobs:
         setReviewOpen(wantReview);
       };
     });
-    if (backBtn) backBtn.onclick = () => setReviewOpen(false);
     if (closeBtn) closeBtn.onclick = () => setReviewOpen(false);
     if (compLineBtn) compLineBtn.onclick = () => jumpToLine(state.activeFile, composerLine);
     if (compResetBtn) compResetBtn.onclick = () => {
       if (compReplace) {
         compReplace.value = composerOrigLine;
         compReplace.classList.remove('modified');
+        autoSizeRevTextarea(compReplace);
       }
       composerDirty = Boolean(compComment && compComment.value.trim());
     };
     if (compComment) {
-      compComment.oninput = () => { composerDirty = Boolean(compComment.value.trim() || (compReplace && compReplace.value !== composerOrigLine)); };
+      compComment.oninput = () => {
+        autoSizeRevTextarea(compComment);
+        composerDirty = Boolean(compComment.value.trim() || (compReplace && compReplace.value !== composerOrigLine));
+      };
       compComment.onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); submitComposer(); } };
     }
     if (compReplace) {
       compReplace.oninput = () => {
+        autoSizeRevTextarea(compReplace);
         const mod = compReplace.value !== composerOrigLine;
         compReplace.classList.toggle('modified', mod);
         composerDirty = Boolean(mod || (compComment && compComment.value.trim()));
       };
       compReplace.onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); submitComposer(); } };
+    }
+    if (typeof ResizeObserver !== 'undefined' && compBox) {
+      new ResizeObserver(() => {
+        if (reviewOpen) { autoSizeRevTextarea(compComment); autoSizeRevTextarea(compReplace); }
+      }).observe(compBox);
     }
     if (compAddBtn) compAddBtn.onclick = submitComposer;
     tabBtns.forEach((b) => {
@@ -11869,7 +11900,8 @@ jobs:
     'Thème de l\'éditeur (Code et Visuel)':'Editor theme (Code and Visual)',
     'Citation (\\cite)':'Citation (\\cite)','Référence croisée (\\ref)':'Cross-reference (\\ref)',
     'Insérer un lien (\\href)':'Insert link (\\href)','Équation en bloc (\\[...\\])':'Display equation (\\[...\\])',
-    'Commentaire sur cette ligne (optionnel)...':'Comment on this line (optional)...',
+    'Commentaire...':'Comment...',
+    'Commentaire sur cette ligne (optionnel)...':'Comment...',
     'Modifier la ligne ici pour proposer un remplacement...':'Edit line here to propose a replacement...',
     'Nouvelle ligne proposée :':'Proposed replacement line:',
     'Code LaTeX (main.tex)':'LaTeX Code (main.tex)',
