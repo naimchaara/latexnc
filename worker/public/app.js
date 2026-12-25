@@ -3191,6 +3191,8 @@ jobs:
   }
 
   // Unified Editor Theme Switcher (Code AND Visual ALWAYS share the exact same light/dark mode!)
+  let bootDone = false;
+  setTimeout(() => { bootDone = true; }, 0);
   let wordWrapOn = (() => { try { return localStorage.getItem('latexnc_web_word_wrap') !== '0'; } catch (_) { return true; } })();
   function applyWordWrap(on) {
     wordWrapOn = Boolean(on);
@@ -3199,6 +3201,7 @@ jobs:
     const btn = $('btn-wordwrap-toggle');
     if (btn) btn.classList.toggle('on', wordWrapOn);
     try { localStorage.setItem('latexnc_web_word_wrap', wordWrapOn ? '1' : '0'); } catch (_) {}
+    if (!bootDone) return;
     syncGutterWrapHeights();
     syncWebScroll();
   }
