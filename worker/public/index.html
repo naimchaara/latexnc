@@ -888,19 +888,20 @@
   .code-shell.no-wrap .code-scroll-inner { width: max-content; min-width: 100%; }
   .code-gutter {
     flex-shrink: 0;
-    width: calc(var(--gutter-digits, 3) * 0.62em + 1.66em);
+    width: calc(var(--gutter-digits, 3) * 0.66em + 2.45em);
     min-height: 100%; user-select: none; box-sizing: border-box;
-    padding: 8px 0.36em 48px 0.12em; text-align: right;
+    padding: 8px 0.55em 48px 0.28em; text-align: right;
     background: var(--ed-gutter); color: var(--ed-gutter-text);
     border-right: 1px solid var(--ed-gutter-border);
     font-family: var(--font-mono); font-size: var(--ed-size); line-height: var(--ed-lh);
   }
   .code-shell.no-wrap .code-gutter { position: sticky; left: 0; z-index: 4; }
   .code-shell.zooming .remote-cursors-layer { display: none; }
-  .code-gutter .gl { min-height: calc(var(--ed-size) * var(--ed-lh)); line-height: var(--ed-lh); position: relative; padding-left: 1.12em; box-sizing: border-box; }
+  .code-shell.zooming .code-scroll-inner { will-change: transform; }
+  .code-gutter .gl { min-height: calc(var(--ed-size) * var(--ed-lh)); line-height: var(--ed-lh); position: relative; padding-left: 1.35em; box-sizing: border-box; }
   .code-gutter .gl .fold-btn {
-    position: absolute; left: 0.04em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5); transform: translateY(-50%);
-    width: 0.96em; height: 0.96em; padding: 0; border: none; background: transparent;
+    position: absolute; left: 0.14em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5); transform: translateY(-50%);
+    width: 1.05em; height: 1.05em; padding: 0; border: none; background: transparent;
     color: var(--ed-gutter-text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
     font-size: 1.18em; line-height: 1; opacity: 0.84; border-radius: 3px;
     transition: opacity var(--tr-fast), color var(--tr-fast), background var(--tr-fast);
@@ -928,10 +929,10 @@
   #studio-shell.in-review .code-gutter .gl.cur-line .fold-btn,
   #studio-shell.in-review .code-gutter .gl.has-rev .fold-btn { opacity: 0; pointer-events: none; }
   .code-gutter .gl .rev-gut-add {
-    display: none; position: absolute; left: 0.06em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5);
-    transform: translateY(-50%); width: 1.14em; height: 1.14em; padding: 0; border-radius: 4px;
+    display: none; position: absolute; left: 0.14em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5);
+    transform: translateY(-50%); width: 1.18em; height: 1.18em; padding: 0; border-radius: 4px;
     border: 1px solid var(--border-2); background: var(--bg-surface); color: var(--text-2);
-    font-family: var(--font-ui); font-size: 0.86em; font-weight: 700; line-height: 1;
+    font-family: var(--font-ui); font-size: 0.88em; font-weight: 700; line-height: 1;
     cursor: pointer; align-items: center; justify-content: center;
     transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
   }
@@ -939,7 +940,7 @@
   #studio-shell.in-review .code-gutter .gl.cur-line .rev-gut-add { display: inline-flex; }
   .code-gutter .gl .rev-gut-add:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
   .code-gutter .gl .rev-gut-dot {
-    position: absolute; left: 0.06em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5);
+    position: absolute; left: 0.14em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5);
     transform: translateY(-50%); min-width: 1.14em; height: 1.14em; padding: 0 0.24em;
     border-radius: 9999px; border: none; background: var(--rev-c, var(--accent)); color: #fff;
     font-family: var(--font-ui); font-size: 0.74em; font-weight: 700; line-height: 1.14em;

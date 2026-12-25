@@ -3183,7 +3183,7 @@ jobs:
     }
     state.trueLineMap = trueLineMap;
     const maxTrueLine = Math.max(1, dispNum - 1);
-    const digits = String(Math.max(2, String(maxTrueLine).length));
+    const digits = String(Math.max(3, String(maxTrueLine).length));
     if ($('code-shell')) $('code-shell').style.setProperty('--gutter-digits', digits);
     gut.style.setProperty('--gutter-digits', digits);
     gut.innerHTML = g.join('');
@@ -3308,63 +3308,154 @@ jobs:
     try { localStorage.setItem('latexnc_web_side_zoom', String(sideZoom)); } catch (_) {}
   }
 
-  // Snappy 1-per-rAF immediate Code Zoom (ZERO 20-frame syrupy reflow loop, ResizeObserver paused during zoom!)
+  // Continuous Zero-Saccade Optical GPU Code Zoom (120fps smooth rAF scale during gesture -> crisp --ed-size settle!)
   let codeZoomRaf = 0;
   let codeZoomTargetPx = codeFontSize;
+  let codeZoomVisualPx = codeFontSize;
+  let codeZoomBasePx = codeFontSize;
   let codeZoomSaveTimer = null;
   let lastAppliedCodePx = 0;
-  let codeZoomAnchorLine = null;
+  let codeZoomUseGpu = false;
+  let codeZoomStartScrollTop = 0;
+  let codeZoomAnchorY = 0;
+  let codeZoomOriginY = 0;
+  let codeZoomAnchorLineIdx = -1;
+  let codeZoomAnchorLineTop = 0;
+  let codeZoomAnchorLineFrac = 0;
+
   function commitCodeZoom(px, fromBoot = false) {
     codeFontSize = Math.max(8.5, Math.min(26, +px.toFixed(2)));
-    const qPx = fromBoot ? (Math.round(codeFontSize * 4) / 4) : (Math.round(codeFontSize * 2) / 2);
+    codeZoomTargetPx = codeFontSize;
+    codeZoomVisualPx = codeFontSize;
+    codeZoomBasePx = codeFontSize;
+    lastAppliedCodePx = codeFontSize;
     $('code-zoom-lbl').textContent = `${Math.round((codeFontSize / 12) * 100)}%`;
     const shell = _shellEl || $('code-shell');
-    if (qPx !== lastAppliedCodePx) {
-      if (!fromBoot && codeZoomAnchorLine === null && shell && lastAppliedCodePx > 0) {
-        codeZoomAnchorLine = shell.scrollTop / (lastAppliedCodePx * 1.52);
-      }
-      lastAppliedCodePx = qPx;
-      if (shell) shell.style.setProperty('--ed-size', `${qPx}px`);
-      if (codeZoomAnchorLine !== null && shell) {
-        shell.scrollTop = Math.max(0, Math.round(codeZoomAnchorLine * qPx * 1.52));
-      }
-    }
+    if (shell) shell.style.setProperty('--ed-size', `${codeFontSize}px`);
     if (fromBoot) return;
+    try { localStorage.setItem('latexnc_web_code_px', String(codeFontSize)); } catch (_) {}
+    syncGutterWrapHeights();
+    if (bootDone) renderRemoteCursors();
+  }
+
+  function settleCodeZoom() {
     clearTimeout(codeZoomSaveTimer);
-    codeZoomSaveTimer = setTimeout(() => {
-      const exactPx = Math.round(codeFontSize * 4) / 4;
-      if (exactPx !== lastAppliedCodePx && shell) {
-        lastAppliedCodePx = exactPx;
-        shell.style.setProperty('--ed-size', `${exactPx}px`);
-        if (codeZoomAnchorLine !== null) {
-          shell.scrollTop = Math.max(0, Math.round(codeZoomAnchorLine * exactPx * 1.52));
+    codeZoomSaveTimer = null;
+    if (codeZoomRaf) { cancelAnimationFrame(codeZoomRaf); codeZoomRaf = 0; }
+    if (!isCodeZooming) return;
+    const shell = _shellEl || $('code-shell');
+    const inner = $('code-scroll-inner');
+    const hl = $('code-highlight');
+    const finalPx = Math.max(8.5, Math.min(26, +(Math.round(codeZoomTargetPx * 4) / 4).toFixed(2)));
+    const ratio = codeZoomBasePx > 0 ? (finalPx / codeZoomBasePx) : 1;
+    const curScrollTop = shell ? shell.scrollTop : codeZoomStartScrollTop;
+    let visAnchorY = null;
+    if (codeZoomUseGpu && codeZoomAnchorLineIdx >= 0) {
+      visAnchorY = codeZoomOriginY + (codeZoomAnchorLineTop - codeZoomOriginY) * ratio - curScrollTop;
+    }
+    codeFontSize = finalPx;
+    codeZoomVisualPx = finalPx;
+    codeZoomBasePx = finalPx;
+    lastAppliedCodePx = finalPx;
+    $('code-zoom-lbl').textContent = `${Math.round((codeFontSize / 12) * 100)}%`;
+    if (inner) {
+      inner.style.transform = '';
+      inner.style.transformOrigin = '';
+    }
+    if (shell) {
+      shell.style.setProperty('--ed-size', `${finalPx}px`);
+      if (Math.abs(ratio - 1) > 0.0005) {
+        if (codeZoomStartScrollTop <= 2 && ratio <= 1) {
+          shell.scrollTop = 0;
+        } else if (visAnchorY !== null && hl && hl.children[codeZoomAnchorLineIdx]) {
+          const row = hl.children[codeZoomAnchorLineIdx];
+          const newDocY = row.offsetTop + codeZoomAnchorLineFrac * row.offsetHeight;
+          shell.scrollTop = Math.max(0, Math.round(newDocY - visAnchorY));
+        } else {
+          shell.scrollTop = Math.max(0, Math.round(codeZoomOriginY * ratio + (codeZoomStartScrollTop - codeZoomOriginY)));
         }
       }
-      codeZoomAnchorLine = null;
-      isCodeZooming = false;
-      if (shell) shell.classList.remove('zooming');
-      try { localStorage.setItem('latexnc_web_code_px', String(codeFontSize)); } catch (_) {}
-      syncGutterWrapHeights();
-      if (bootDone) renderRemoteCursors();
-    }, 125);
+      shell.classList.remove('zooming');
+    }
+    isCodeZooming = false;
+    codeZoomUseGpu = false;
+    codeZoomAnchorLineIdx = -1;
+    try { localStorage.setItem('latexnc_web_code_px', String(codeFontSize)); } catch (_) {}
+    syncGutterWrapHeights();
+    if (bootDone) renderRemoteCursors();
   }
-  function applyCodeZoom(px) {
+
+  function stepCodeZoom() {
+    const diff = codeZoomTargetPx - codeZoomVisualPx;
+    if (Math.abs(diff) < 0.015) {
+      codeZoomVisualPx = codeZoomTargetPx;
+      codeZoomRaf = 0;
+    } else {
+      codeZoomVisualPx += diff * 0.36;
+      codeZoomRaf = requestAnimationFrame(stepCodeZoom);
+    }
+    $('code-zoom-lbl').textContent = `${Math.round((codeZoomVisualPx / 12) * 100)}%`;
     const shell = _shellEl || $('code-shell');
+    const inner = $('code-scroll-inner');
+    if (codeZoomUseGpu && inner && codeZoomBasePx > 0) {
+      const ratio = codeZoomVisualPx / codeZoomBasePx;
+      let originY = codeZoomStartScrollTop + codeZoomAnchorY;
+      if (ratio < 0.999) {
+        const maxOrigin = codeZoomStartScrollTop / Math.max(0.001, 1 - ratio);
+        originY = Math.min(originY, maxOrigin);
+      }
+      codeZoomOriginY = Math.max(0, originY);
+      inner.style.transformOrigin = `0px ${codeZoomOriginY.toFixed(1)}px`;
+      inner.style.transform = Math.abs(ratio - 1) < 0.0005 ? '' : `scale(${ratio.toFixed(5)})`;
+    } else if (shell) {
+      const nextPx = +codeZoomVisualPx.toFixed(2);
+      if (nextPx !== lastAppliedCodePx) {
+        const anchorLine = lastAppliedCodePx > 0 ? (shell.scrollTop / (lastAppliedCodePx * 1.52)) : 0;
+        lastAppliedCodePx = nextPx;
+        shell.style.setProperty('--ed-size', `${nextPx}px`);
+        shell.scrollTop = Math.max(0, Math.round(anchorLine * nextPx * 1.52));
+      }
+    }
+  }
+
+  function applyCodeZoom(px, clientY = null) {
+    const shell = _shellEl || $('code-shell');
+    const inner = $('code-scroll-inner');
+    const hl = $('code-highlight');
+    codeZoomTargetPx = Math.max(8.5, Math.min(26, px));
+    if (shell) {
+      if (clientY !== null) {
+        const r = shell.getBoundingClientRect();
+        codeZoomAnchorY = Math.max(0, Math.min(shell.clientHeight, clientY - r.top));
+      } else if (!isCodeZooming) {
+        codeZoomAnchorY = (shell.clientHeight || 400) * 0.35;
+      }
+    }
     if (!isCodeZooming) {
       isCodeZooming = true;
       if (wrapSyncRaf) { cancelAnimationFrame(wrapSyncRaf); wrapSyncRaf = 0; }
-      if (shell) {
-        if (lastAppliedCodePx > 0) codeZoomAnchorLine = shell.scrollTop / (lastAppliedCodePx * 1.52);
-        shell.classList.add('zooming');
+      codeZoomBasePx = codeFontSize || 12;
+      codeZoomVisualPx = codeZoomBasePx;
+      codeZoomStartScrollTop = shell ? shell.scrollTop : 0;
+      codeZoomOriginY = codeZoomStartScrollTop + codeZoomAnchorY;
+      codeZoomUseGpu = Boolean(inner && inner.offsetHeight > 0 && inner.offsetHeight <= 14000);
+      codeZoomAnchorLineIdx = -1;
+      if (codeZoomUseGpu && shell && hl && hl.children.length) {
+        const r = shell.getBoundingClientRect();
+        const idx = lineIndexFromClientY(r.top + codeZoomAnchorY);
+        if (idx >= 0 && hl.children[idx]) {
+          const row = hl.children[idx];
+          const docY = codeZoomStartScrollTop + codeZoomAnchorY;
+          codeZoomAnchorLineIdx = idx;
+          codeZoomAnchorLineTop = docY;
+          codeZoomAnchorLineFrac = Math.max(0, Math.min(1, (docY - row.offsetTop) / Math.max(1, row.offsetHeight)));
+        }
       }
+      if (shell) shell.classList.add('zooming');
     }
-    codeZoomTargetPx = Math.max(8.5, Math.min(26, px));
-    if (!codeZoomRaf) {
-      codeZoomRaf = requestAnimationFrame(() => {
-        codeZoomRaf = 0;
-        commitCodeZoom(codeZoomTargetPx);
-      });
-    }
+    if (!codeZoomRaf) codeZoomRaf = requestAnimationFrame(stepCodeZoom);
+    clearTimeout(codeZoomSaveTimer);
+    codeZoomSaveTimer = setTimeout(settleCodeZoom, 155);
   }
 
   let pdfZoomRaf = 0;
@@ -3700,9 +3791,12 @@ jobs:
   $('code-shell').addEventListener('wheel', (e) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
-      applyCodeZoom(codeZoomTargetPx * calcWheelZoomFactor(e));
+      applyCodeZoom(codeZoomTargetPx * calcWheelZoomFactor(e), e.clientY);
+    } else if (isCodeZooming) {
+      settleCodeZoom();
     }
   }, { passive: false });
+  $('code-shell').addEventListener('mousedown', () => { if (isCodeZooming) settleCodeZoom(); }, { passive: true });
   $('ed-pdf-col').addEventListener('wheel', (e) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
@@ -5181,6 +5275,7 @@ jobs:
         state.dirty = false;
         $('img-view').style.display = 'none';
         if ($('ed-body-split')) $('ed-body-split').style.display = 'flex';
+        if (isCodeZooming) settleCodeZoom();
         $('code-shell').style.display = 'block';
         $('code-editor').value = '';
         undoStack.length = 0; redoStack.length = 0;
@@ -5288,6 +5383,7 @@ jobs:
         $('img-view').style.display = 'none';
         if ($('asset-pdf-view')) { $('asset-pdf-view').style.display = 'none'; $('asset-pdf-view').innerHTML = ''; }
         if ($('ed-body-split')) $('ed-body-split').style.display = 'flex';
+        if (isCodeZooming) settleCodeZoom();
         $('code-shell').style.display = 'block';
         $('code-shell').scrollTop = 0;
         $('code-shell').scrollLeft = 0;
