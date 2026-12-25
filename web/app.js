@@ -3818,7 +3818,7 @@ jobs:
         card._curScale = curScale;
         if (card._textBuilt) card.style.setProperty('--total-scale-factor', String(curScale));
       }
-      wrap.classList.remove('zooming');
+      wrap.classList.remove('zooming', 'zooming-centered');
     }
     pdfIsZooming = false;
     pdfZoomUseGpu = false;
@@ -3929,6 +3929,7 @@ jobs:
         pdfZoomOriginY = pdfZoomStartTop + ay;
         pdfZoomUseGpu = Boolean(inner && inner.offsetHeight > 0 && inner.offsetHeight <= 14000);
         wrap.classList.add('zooming');
+        if (pdfZoomUseGpu && pdfZoomStartLeft <= 2) wrap.classList.add('zooming-centered');
       }
       if (!pdfZoomRaf) pdfZoomRaf = requestAnimationFrame(stepPdfZoom);
       clearTimeout(pdfZoomCrispTimer);
@@ -6507,7 +6508,7 @@ jobs:
       pdfIsZooming = false;
       pdfZoomBase = state.pdfZoom;
       pdfZoomVisual = state.pdfZoom;
-      wrap.classList.remove('zooming');
+      wrap.classList.remove('zooming', 'zooming-centered');
       wrap.innerHTML = '';
       wrap.style.display = 'block';
       $('pdf-frame-wrap').style.display = 'none';

@@ -684,3 +684,6 @@ html[data-theme="light"] {
   border: 2px solid transparent;
   background-clip: padding-box;
 }
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}

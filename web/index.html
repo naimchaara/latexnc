@@ -1173,13 +1173,15 @@
     padding: 18px 16px; background: var(--pdf-canvas-bg);
     user-select: text; -webkit-user-select: text;
     overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    scrollbar-gutter: stable; overflow-anchor: none;
     touch-action: pan-x pan-y;
     --pdf-z: 1;
   }
   .pdf-pages-wrap.busy { cursor: wait; }
+  .pdf-pages-wrap.zooming-centered { overflow-x: hidden; }
   .pdf-pages-wrap.zooming .pdf-text-layer { display: none; }
   .pdf-pages-wrap.zooming .pdf-page-card { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16); }
-  .pdf-pages-wrap.zooming .pdf-pages-inner { will-change: transform; backface-visibility: hidden; }
+  .pdf-pages-wrap.zooming .pdf-pages-inner { will-change: transform; }
   .pdf-pages-inner { position: relative; min-width: max-content; user-select: text; -webkit-user-select: text; }
   .pdf-page-card {
     position: relative; background: var(--pdf-page-bg);
