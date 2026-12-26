@@ -107,40 +107,42 @@ const FALLBACK_COPILOT_MODELS = [
 
 async function withIsolatedCopilotClient(userToken, fn) {
   // SDK 2.0 empty mode requires an explicit baseDirectory; wipe it completely in finally{}.
+  // Never pass `env` or `workingDirectory` directly on CopilotClientOptions (forbidden in SDK 2.0).
   const baseDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'lnc-cp-'));
   const childEnv = buildIsolatedChildEnv(userToken, baseDirectory);
   const hasSpawnedStdio = Boolean(RuntimeConnection && typeof RuntimeConnection.forSpawnedStdio === 'function');
   const optionVariants = [];
   if (hasSpawnedStdio) {
     optionVariants.push(
-      { mode: 'empty', baseDirectory, runtime: RuntimeConnection.forSpawnedStdio({ env: childEnv }) },
+      { label: 'stdio+env', opts: { mode: 'empty', baseDirectory, runtime: RuntimeConnection.forSpawnedStdio({ env: childEnv, workingDirectory: baseDirectory }) } },
+      { label: 'stdio+env+gh', opts: { mode: 'empty', baseDirectory, runtime: RuntimeConnection.forSpawnedStdio({ env: childEnv, workingDirectory: baseDirectory }), github: { token: userToken, useLoggedInUser: false } } },
     );
   }
   optionVariants.push(
-    { mode: 'empty', baseDirectory, env: childEnv },
-    { mode: 'empty', baseDirectory, env: childEnv, githubToken: userToken, gitHubToken: userToken, github: { token: userToken, useLoggedInUser: false } },
+    { label: 'inproc+gh', opts: { mode: 'empty', baseDirectory, github: { token: userToken, useLoggedInUser: false } } },
   );
-  let lastErr = null;
+  const errors = [];
   try {
     for (let i = 0; i < optionVariants.length; i++) {
-      const opts = optionVariants[i];
+      const { label, opts } = optionVariants[i];
       let client = null;
       try {
         client = new CopilotClient(opts);
         if (typeof client.start === 'function') await client.start();
-        return await fn(client);
+        return await fn(client, baseDirectory);
       } catch (err) {
-        lastErr = err;
-        const msg = String(err && err.message || err);
-        const retryable = i < optionVariants.length - 1 && /option|schema|unknown|invalid|token|auth|unauthenticated|credential|not logged|not authenticated/i.test(msg);
-        if (!retryable) throw err;
+        const msg = String(err && err.message || err).slice(0, 220);
+        errors.push(`[${label}] ${msg}`);
+        if (i === optionVariants.length - 1) {
+          throw new Error(errors.join(' || '));
+        }
       } finally {
         if (client && typeof client.stop === 'function') {
           try { await client.stop(); } catch (_) {}
         }
       }
     }
-    throw lastErr || new Error('COPILOT_CLIENT_INIT_FAILED');
+    throw new Error('COPILOT_CLIENT_INIT_FAILED');
   } finally {
     try { fs.rmSync(baseDirectory, { recursive: true, force: true }); } catch (_) {}
   }
@@ -184,7 +186,7 @@ const server = http.createServer(async (req, res) => {
     }
     activeSessions++;
     try {
-      const models = await withIsolatedCopilotClient(auth.userToken, async (client) => {
+      const models = await withIsolatedCopilotClient(auth.userToken, async (client, baseDirectory) => {
         try {
           const raw = await client.listModels();
           const norm = normalizeModelList(raw);
@@ -192,12 +194,12 @@ const server = http.createServer(async (req, res) => {
         } catch (listErr) {
           const m = String(listErr && listErr.message || '');
           // In SDK 2.0 multi-tenant mode, auth may be scoped strictly to createSession({ github: { token } }).
-          // Verify whether a per-session token works even when client-level models.list rejects unauthenticated calls.
           if (/not authenticated|unauthenticated|authenticate/i.test(m) && typeof client.createSession === 'function') {
             const denyPerm = async () => ({ kind: 'denied-by-rules' });
             let probe = null;
             try {
               probe = await client.createSession({
+                workingDirectory: baseDirectory,
                 github: { token: auth.userToken },
                 availableTools: [],
                 onPermissionRequest: denyPerm,
@@ -212,10 +214,10 @@ const server = http.createServer(async (req, res) => {
               if (typeof client.getAuthStatus === 'function') {
                 try {
                   const st = await client.getAuthStatus();
-                  if (st) stNote = ` | authStatus=${JSON.stringify({ isAuthenticated: st.isAuthenticated, authType: st.authType, statusMessage: st.statusMessage }).slice(0, 140)}`;
+                  if (st) stNote = ` | auth=${JSON.stringify({ ok: st.isAuthenticated, type: st.authType, msg: st.statusMessage }).slice(0, 120)}`;
                 } catch (_) {}
               }
-              throw new Error(`${m} (session probe: ${String(sessErr && sessErr.message || sessErr).slice(0, 140)})${stNote}`);
+              throw new Error(`${m} | sess=${String(sessErr && sessErr.message || sessErr).slice(0, 140)}${stNote}`);
             } finally {
               if (probe && typeof probe.disconnect === 'function') {
                 try { await probe.disconnect(); } catch (_) {}
@@ -230,7 +232,7 @@ const server = http.createServer(async (req, res) => {
       modelListCache.set(cacheKey, { models, expiresAt: Date.now() + MODEL_CACHE_TTL_MS });
       return sendJson(res, 200, { ok: true, models });
     } catch (err) {
-      const msg = String(err && err.message || 'COPILOT_MODELS_FAILED').slice(0, 320);
+      const msg = String(err && err.message || 'COPILOT_MODELS_FAILED').slice(0, 600);
       console.error(`[ai-agent] /ai/models failed (uid=${auth.userId}, tokPrefix=${tokPrefix}):`, msg);
       const isNoSub = /no active.*subscription|not enabled.*copilot|entitlement|copilot.*plan|403|forbidden/i.test(msg);
       const isAuthErr = /401|unauthorized|bad credentials|not authenticated/i.test(msg);
@@ -288,9 +290,10 @@ const server = http.createServer(async (req, res) => {
     }, REQUEST_TIMEOUT_MS);
 
     try {
-      await withIsolatedCopilotClient(auth.userToken, async (client) => {
+      await withIsolatedCopilotClient(auth.userToken, async (client, baseDirectory) => {
         const denyPerm = async () => ({ kind: 'denied-by-rules' });
         const baseSession = {
+          workingDirectory: baseDirectory,
           streaming: true,
           availableTools: [],
           onPermissionRequest: denyPerm,

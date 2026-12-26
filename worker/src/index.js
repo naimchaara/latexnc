@@ -2034,7 +2034,7 @@ export async function handleRequest(request, env) {
               break;
             }
             copilotError = (j && j.error) || `HTTP_${r.status}`;
-            copilotErrorDetail = (j && j.message) ? String(j.message).slice(0, 260) : '';
+            copilotErrorDetail = (j && j.message) ? String(j.message).slice(0, 600) : '';
             if (r.status < 500) break;
           } catch (_) {
             copilotError = 'AI_AGENT_UNREACHABLE';
