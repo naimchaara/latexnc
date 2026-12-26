@@ -12621,13 +12621,13 @@ jobs:
       histPop.innerHTML = '';
       const hd = document.createElement('div');
       hd.className = 'ai-hist-head';
-      hd.textContent = T('Discussions sauvegardées', 'Saved conversations');
+      hd.textContent = T('Historique des discussions', 'Chat history');
       histPop.appendChild(hd);
       const list = loadProjectThreads();
       if (!list.length) {
         const empty = document.createElement('div');
         empty.style.cssText = 'padding:8px 6px;font-size:11.5px;color:var(--text-3);';
-        empty.textContent = T('Aucune discussion enregistrée pour ce projet.', 'No saved conversations for this project.');
+        empty.textContent = T('Aucun historique pour ce projet.', 'No chat history for this project.');
         histPop.appendChild(empty);
         return;
       }
@@ -12814,7 +12814,7 @@ jobs:
       const en = isEn();
       if (aiCol) aiCol.setAttribute('aria-label', en ? 'LaTeXNC AI Assistant' : 'Assistant IA LaTeXNC');
       if (modelSel) modelSel.title = en ? 'Select AI provider and model' : 'Choisir le fournisseur et le modèle IA';
-      if (btnHistory) btnHistory.title = en ? 'Saved conversations' : 'Historique des discussions';
+      if (btnHistory) btnHistory.title = en ? 'Chat history' : 'Historique des discussions';
       if (btnKeys) btnKeys.title = en ? 'AI providers & personal API keys' : 'Fournisseurs IA & clés API personnelles';
       if (btnClear) btnClear.title = en ? 'New chat' : 'Nouvelle discussion';
       if (btnClose) btnClose.title = en ? 'Close AI assistant' : 'Fermer l’assistant IA';
@@ -12845,7 +12845,6 @@ jobs:
         const cb = $(`btn-aik-clear-${p}`);
         if (cb) cb.title = en ? 'Remove key' : 'Supprimer la clé';
       }
-      if ($('btn-aik-refresh')) $('btn-aik-refresh').textContent = en ? '↻ Refresh models' : '↻ Actualiser les modèles';
       if ($('btn-aik-done')) $('btn-aik-done').textContent = en ? 'Close' : 'Fermer';
       if ($('btn-ai-oauth-reauth')) $('btn-ai-oauth-reauth').textContent = en ? 'Reconnect via GitHub OAuth →' : 'Reconnecter via GitHub OAuth →';
       paintExecMode();
@@ -12983,7 +12982,7 @@ jobs:
 
     function openKeysModal() {
       if (!keysModal) return;
-      loadAiModels(false);
+      loadAiModels(true);
       updateAiLocalizedCopy();
       keysModal.classList.add('open');
     }
@@ -13002,13 +13001,6 @@ jobs:
           }
         } catch (_) {}
         window.lncStartGithubOAuth('repo read:org workflow');
-      };
-    }
-    if ($('btn-aik-refresh')) {
-      $('btn-aik-refresh').onclick = async () => {
-        toast(T('Actualisation des modèles IA…', 'Refreshing AI models…'), 2000);
-        await loadAiModels(true);
-        toast(T('✓ Modèles IA actualisés', '✓ AI models refreshed'), 2200);
       };
     }
 
@@ -14124,7 +14116,7 @@ jobs:
     'ou choisissez depuis votre appareil':'or choose from your device',
     'Fichiers / .zip':'Files / .zip','Dossier':'Folder','Dossier vide.':'Empty folder.','Finalisation du commit…':'Finalizing commit…',
     'Ajouter un commentaire / Révision':'Add comment / Review','Éditeur visuel':'Visual Editor','Équation LaTeX':'LaTeX Equation','Appliquer':'Apply','Mode d\'affichage':'Editor view mode',
-    'IA':'AI','Assistant IA Copilot (Ctrl+Shift+A)':'AI Copilot Assistant (Ctrl+Shift+A)','Assistant IA LaTeXNC':'LaTeXNC AI Assistant','Fournisseurs IA & clés API personnelles':'AI providers & personal API keys','Choisir le fournisseur et le modèle IA':'Select AI provider and model','Historique des discussions':'Saved conversations','Nouvelle discussion':'New chat','Fermer l’assistant IA':'Close AI assistant','Glisser horizontalement pour redimensionner Aperçu PDF / Assistant IA':'Drag horizontally to resize PDF Preview / AI Assistant',
+    'IA':'AI','Assistant IA Copilot (Ctrl+Shift+A)':'AI Copilot Assistant (Ctrl+Shift+A)','Assistant IA LaTeXNC':'LaTeXNC AI Assistant','Fournisseurs IA & clés API personnelles':'AI providers & personal API keys','Choisir le fournisseur et le modèle IA':'Select AI provider and model','Historique des discussions':'Chat history','Nouvelle discussion':'New chat','Fermer l’assistant IA':'Close AI assistant','Glisser horizontalement pour redimensionner Aperçu PDF / Assistant IA':'Drag horizontally to resize PDF Preview / AI Assistant',
     'Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…':'Ask AI to write, fix, or edit your LaTeX…','Envoyer':'Send','Arrêter':'Stop','Mode d’application IA':'AI apply mode',
     'Corriger avec l’IA':'Fix with AI','Fournisseurs IA & clés personnelles':'AI Providers & Personal Keys','Accepter':'Accept','Refuser':'Reject','Garder':'Keep','Supprimer la clé':'Remove key','Reconnecter via GitHub OAuth →':'Reconnect via GitHub OAuth →',
     'Demander confirmation avant d’appliquer une modification':'Ask before applying edits','Appliquer automatiquement les modifications (annulable en 1 clic)':'Auto-apply edits (1-click undo)',
