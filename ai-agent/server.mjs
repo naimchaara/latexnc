@@ -414,10 +414,66 @@ const server = http.createServer(async (req, res) => {
         }
         activeSessionRef = session;
         let streamedAny = false;
+        let streamedReasoning = false;
+        let emittedModel = '';
+        const emitResolvedModel = (rawM) => {
+          const clean = String(rawM || '').trim().slice(0, 80);
+          if (!clean || clean.toLowerCase() === 'auto' || clean === emittedModel) return;
+          emittedModel = clean;
+          emit({ model: clean });
+        };
         try {
+          if (requestedModel && requestedModel !== 'auto') {
+            emitResolvedModel(requestedModel);
+          }
           if (typeof session.on === 'function') {
+            session.on('session.start', (ev) => {
+              const d = ev && ev.data;
+              if (d) emitResolvedModel(d.selectedModel || d.model);
+            });
+            session.on('session.model_change', (ev) => {
+              const d = ev && ev.data;
+              if (d) emitResolvedModel(d.newModel || d.selectedModel || d.model);
+            });
+            session.on('assistant.turn_start', (ev) => {
+              const d = ev && ev.data;
+              if (d && (d.model || d.selectedModel)) emitResolvedModel(d.model || d.selectedModel);
+              emit({ status: 'thinking' });
+            });
+            session.on('assistant.intent', (ev) => {
+              const d = ev && ev.data;
+              const intent = String((d && (d.intent || d.text || d.message)) || '').trim().slice(0, 220);
+              if (intent) emit({ status: intent });
+            });
+            session.on('assistant.reasoning_delta', (ev) => {
+              const d = ev && ev.data;
+              const chunk = d && (d.deltaContent ?? d.delta ?? d.text ?? '');
+              if (chunk) {
+                streamedReasoning = true;
+                emit({ thought: String(chunk) });
+              }
+            });
+            session.on('assistant.reasoning', (ev) => {
+              if (streamedReasoning) return;
+              const d = ev && ev.data;
+              const txt = d && (d.content ?? d.text ?? '');
+              if (txt) {
+                streamedReasoning = true;
+                emit({ thought: String(txt) });
+              }
+            });
+            session.on('assistant.usage', (ev) => {
+              const d = ev && ev.data;
+              if (d && d.model) emitResolvedModel(d.model);
+            });
+            session.on('assistant.message', (ev) => {
+              const d = ev && ev.data;
+              if (d && d.model) emitResolvedModel(d.model);
+            });
             session.on('assistant.message_delta', (ev) => {
-              const delta = ev && ev.data && (ev.data.deltaContent ?? ev.data.delta ?? '');
+              const d = ev && ev.data;
+              if (d && d.model) emitResolvedModel(d.model);
+              const delta = d && (d.deltaContent ?? d.delta ?? '');
               if (delta) {
                 streamedAny = true;
                 emit({ delta: String(delta) });
@@ -459,6 +515,40 @@ const server = http.createServer(async (req, res) => {
             }
           } else {
             finalRes = await Promise.race([session.sendAndWait({ prompt }), abortPromise]);
+          }
+          emitResolvedModel(
+            (finalRes && finalRes.data && (finalRes.data.model || finalRes.data.selectedModel))
+            || (finalRes && (finalRes.model || finalRes.selectedModel))
+            || (session && (session.model || session.selectedModel || (session.state && session.state.model))),
+          );
+          if (!emittedModel && typeof session.getModel === 'function') {
+            try {
+              const sm = await session.getModel();
+              emitResolvedModel(typeof sm === 'string' ? sm : (sm && (sm.id || sm.model || sm.name)));
+            } catch (_) {}
+          }
+          if (!emittedModel && typeof session.getMessages === 'function') {
+            try {
+              const hist = await session.getMessages();
+              if (Array.isArray(hist)) {
+                for (let i = hist.length - 1; i >= 0; i--) {
+                  const d = hist[i] && hist[i].data;
+                  const cand = d && (d.newModel || d.model || d.selectedModel);
+                  if (cand && String(cand).toLowerCase() !== 'auto') {
+                    emitResolvedModel(cand);
+                    break;
+                  }
+                }
+              }
+            } catch (_) {}
+          }
+          if (!streamedReasoning) {
+            const fallbackThought = String(
+              (finalRes && finalRes.data && (finalRes.data.reasoningText || finalRes.data.reasoning))
+              || (finalRes && (finalRes.reasoningText || finalRes.reasoning))
+              || '',
+            ).trim();
+            if (fallbackThought) emit({ thought: fallbackThought });
           }
           if (!streamedAny) {
             const fallbackTxt = String(

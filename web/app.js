@@ -13690,6 +13690,8 @@ jobs:
       ask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
       sendArrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>',
       stopSquare: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="4.5" y="4.5" width="15" height="15" rx="2.6"/></svg>',
+      chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>',
+      spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>',
     };
 
     // Respective official AI vendor logos (OpenAI black/white, Gemini 4-color gradient, Claude terracotta, etc.)
@@ -13823,6 +13825,11 @@ jobs:
           modelLabel: m.modelLabel || '',
           provider: m.provider || '',
           modelId: m.modelId || '',
+          resolvedModelId: m.resolvedModelId || '',
+          resolvedModelName: m.resolvedModelName || '',
+          thought: typeof m.thought === 'string' && m.thought ? m.thought.slice(0, 12000) : undefined,
+          thoughtMs: Number.isFinite(m.thoughtMs) && m.thoughtMs > 0 ? m.thoughtMs : undefined,
+          steps: Array.isArray(m.steps) && m.steps.length ? m.steps.slice(0, 18).map((s) => ({ kind: s.kind || 'status', text: String(s.text || '').slice(0, 220) })) : undefined,
           attachments: Array.isArray(m.attachments) ? m.attachments.map((a) => ({ name: a.name, kind: a.kind })) : undefined,
         })),
       });
@@ -15208,24 +15215,232 @@ jobs:
       if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
     }
 
-    function renderAssistantBubble(bubble, rawText, isStreamingNow = false) {
-      bubble.innerHTML = '';
-      if (!rawText && isStreamingNow) {
-        const sp = document.createElement('span');
-        sp.style.cssText = 'color:var(--text-3);font-size:12px;';
-        sp.textContent = T('Réflexion en cours…', 'Thinking…');
-        bubble.appendChild(sp);
-        return;
+    function formatResolvedModelName(rawModelId) {
+      const id = String(rawModelId || '').trim();
+      if (!id || id.toLowerCase() === 'auto') return '';
+      const low = id.toLowerCase();
+      const all = getAllAvailableModels();
+      const exact = all.find((m) => m.id.toLowerCase() === low || m.id.toLowerCase().endsWith('/' + low));
+      if (exact && exact.name && exact.id.toLowerCase() !== 'auto') return exact.name;
+      // Strip provider prefix (e.g. openai/) and date snapshot suffix (-20250929 or -2025-04-14)
+      let s = id.replace(/^[a-z0-9_-]+\//i, '').replace(/-(?:20\d{6}|20\d{2}-\d{2}-\d{2})$/, '');
+      s = s.replace(/^gpt-/i, 'GPT-');
+      s = s.replace(/^claude-/i, 'Claude ');
+      s = s.replace(/^gemini-/i, 'Gemini ');
+      s = s.replace(/^deepseek-/i, 'DeepSeek ');
+      s = s.replace(/^grok-/i, 'Grok ');
+      // Format Claude version hyphens cleanly (e.g. Claude sonnet-4-5 -> Claude Sonnet 4.5)
+      if (/^Claude /i.test(s)) {
+        s = s.replace(/\b(sonnet|opus|haiku)\b/gi, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase())
+          .replace(/-(\d+)-(\d+)\b/g, ' $1.$2')
+          .replace(/-/g, ' ');
+      } else {
+        s = s.replace(/\b(pro|flash|mini|nano|turbo|preview|thinking|max|ultra|lite)\b/gi, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());
+        if (/^(Gemini|DeepSeek|Grok) /i.test(s)) s = s.replace(/-/g, ' ');
       }
-      const segs = parseAiMarkdownSegments(rawText);
+      return s.replace(/\s+/g, ' ').trim();
+    }
+
+    function extractInlineThinkBlocks(rawText) {
+      const s = String(rawText || '');
+      let inlineThought = '';
+      let cleanContent = '';
+      let inOpenThink = false;
+      let idx = 0;
+      while (idx < s.length) {
+        const openIdx = s.indexOf('<think>', idx);
+        if (openIdx === -1) {
+          cleanContent += s.slice(idx);
+          break;
+        }
+        cleanContent += s.slice(idx, openIdx);
+        const closeIdx = s.indexOf('</think>', openIdx + 7);
+        if (closeIdx === -1) {
+          inlineThought += (inlineThought ? '\n' : '') + s.slice(openIdx + 7);
+          inOpenThink = true;
+          break;
+        }
+        inlineThought += (inlineThought ? '\n' : '') + s.slice(openIdx + 7, closeIdx);
+        idx = closeIdx + 8;
+      }
+      return { inlineThought: inlineThought.trim(), cleanContent, inOpenThink };
+    }
+
+    function formatThoughtDuration(ms) {
+      const n = Number(ms || 0);
+      if (!Number.isFinite(n) || n <= 0) return '';
+      const secs = n / 1000;
+      if (secs < 1) return isEn() ? '< 1s' : '< 1 s';
+      const rounded = secs < 10 ? secs.toFixed(1) : String(Math.round(secs));
+      return isEn() ? `${rounded}s` : `${rounded.replace('.', ',')} s`;
+    }
+
+    function appendThoughtStep(msg, kind, text) {
+      if (!msg || !text) return;
+      const clean = String(text).trim().slice(0, 220);
+      if (!clean) return;
+      if (!Array.isArray(msg.steps)) msg.steps = [];
+      const last = msg.steps[msg.steps.length - 1];
+      if (last && last.text === clean) return;
+      if (msg.steps.length < 18) msg.steps.push({ kind: kind || 'status', text: clean });
+    }
+
+    function renderAssistantRole(roleEl, m) {
+      if (!roleEl || !m) return;
+      roleEl.innerHTML = '';
+      const isAutoRequested = String(m.modelId || '').toLowerCase() === 'auto';
+      const effectiveId = m.resolvedModelId || m.modelId || '';
+      const ico = document.createElement('span');
+      ico.className = 'ai-role-ico';
+      ico.innerHTML = getVendorSvg(m.provider || '', effectiveId || m.modelLabel || '');
+      const lbl = document.createElement('span');
+      lbl.className = 'notranslate';
+      lbl.setAttribute('translate', 'no');
+      if (isAutoRequested && m.resolvedModelName) {
+        lbl.textContent = m.resolvedModelName;
+      } else {
+        lbl.textContent = m.resolvedModelName || m.modelLabel || T('Copilot IA', 'Copilot AI');
+      }
+      roleEl.append(ico, lbl);
+      if (isAutoRequested && m.resolvedModelName) {
+        const pill = document.createElement('span');
+        pill.className = 'ai-model-auto-pill notranslate';
+        pill.setAttribute('translate', 'no');
+        pill.textContent = 'Auto';
+        pill.title = T(`Sélectionné automatiquement par GitHub Copilot (${m.resolvedModelId || m.resolvedModelName})`, `Automatically selected by GitHub Copilot (${m.resolvedModelId || m.resolvedModelName})`);
+        roleEl.appendChild(pill);
+      }
+    }
+
+    function buildThoughtAccordion(msg, combinedThought, isActivelyThinking) {
+      const steps = Array.isArray(msg.steps) ? msg.steps : [];
+      const hasContent = Boolean(combinedThought || steps.length || isActivelyThinking);
+      if (!hasContent) return null;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'ai-thought-wrap';
+      const autoOpen = isActivelyThinking && Boolean(combinedThought || steps.length);
+      const isOpen = typeof msg.thoughtOpen === 'boolean' ? msg.thoughtOpen : autoOpen;
+      if (isOpen) wrap.classList.add('open');
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ai-thought-btn' + (isActivelyThinking ? ' live' : '');
+      btn.setAttribute('aria-expanded', String(isOpen));
+
+      const chev = document.createElement('span');
+      chev.className = 'ai-thought-chev';
+      chev.innerHTML = AI_SVG.chevron;
+      btn.appendChild(chev);
+
+      if (isActivelyThinking) {
+        const dot = document.createElement('span');
+        dot.className = 'ai-thought-dot';
+        btn.appendChild(dot);
+      }
+
+      const lbl = document.createElement('span');
+      lbl.className = 'ai-thought-lbl';
+      const elapsedMs = isActivelyThinking && msg.startedAt
+        ? Math.max(0, Date.now() - msg.startedAt)
+        : (msg.thoughtMs || 0);
+      const durStr = formatThoughtDuration(elapsedMs);
+      if (isActivelyThinking) {
+        const baseLbl = (msg.liveStatus && msg.liveStatus !== 'thinking')
+          ? msg.liveStatus
+          : T('Réflexion en cours…', 'Thinking…');
+        lbl.textContent = durStr ? `${baseLbl} · ${durStr}` : baseLbl;
+      } else {
+        lbl.textContent = durStr
+          ? T(`A réfléchi pendant ${durStr}`, `Thought for ${durStr}`)
+          : T('Réflexion', 'Thought process');
+      }
+      btn.appendChild(lbl);
+      btn.onclick = () => {
+        const next = !wrap.classList.contains('open');
+        msg.thoughtOpen = next;
+        wrap.classList.toggle('open', next);
+        btn.setAttribute('aria-expanded', String(next));
+      };
+      wrap.appendChild(btn);
+
+      if (steps.length || combinedThought) {
+        const body = document.createElement('div');
+        body.className = 'ai-thought-body';
+        if (steps.length) {
+          const stepsEl = document.createElement('div');
+          stepsEl.className = 'ai-thought-steps';
+          const stepIconMap = {
+            file: AI_SVG.file,
+            model: AI_SVG.spark,
+            edit: AI_SVG.diff,
+            fs: AI_SVG.folder,
+            check: AI_SVG.check,
+            status: AI_SVG.spark,
+          };
+          steps.forEach((st, i) => {
+            const row = document.createElement('div');
+            row.className = 'ai-thought-step' + (isActivelyThinking && i === steps.length - 1 ? ' active' : '');
+            const ico = document.createElement('span');
+            ico.className = 'ai-thought-step-ico';
+            ico.innerHTML = stepIconMap[st.kind] || AI_SVG.spark;
+            const txt = document.createElement('span');
+            txt.textContent = st.text;
+            row.append(ico, txt);
+            stepsEl.appendChild(row);
+          });
+          body.appendChild(stepsEl);
+        }
+        if (combinedThought) {
+          const th = document.createElement('div');
+          th.className = 'ai-thought-text';
+          th.textContent = combinedThought;
+          body.appendChild(th);
+          if (isActivelyThinking && isOpen) {
+            queueMicrotask(() => { th.scrollTop = th.scrollHeight; });
+          }
+        }
+        wrap.appendChild(body);
+      }
+      return wrap;
+    }
+
+    function renderAssistantBubble(bubble, msgOrText, isStreamingNow = false) {
+      bubble.innerHTML = '';
+      const msg = (msgOrText && typeof msgOrText === 'object')
+        ? msgOrText
+        : { content: String(msgOrText || '') };
+      const { inlineThought, cleanContent, inOpenThink } = extractInlineThinkBlocks(msg.content || '');
+      const combinedThought = [String(msg.thought || '').trim(), inlineThought].filter(Boolean).join('\n\n');
+      const isActivelyThinking = Boolean(isStreamingNow && (!cleanContent.trim() || inOpenThink));
+
+      const thoughtNode = buildThoughtAccordion(msg, combinedThought, isActivelyThinking);
+      if (thoughtNode) bubble.appendChild(thoughtNode);
+
+      if (!cleanContent.trim()) return;
+      const segs = parseAiMarkdownSegments(cleanContent);
       for (const seg of segs) {
         if (seg.kind === 'text') {
           const trimmed = seg.text.trim();
           if (!trimmed) continue;
-          const p = document.createElement('div');
-          p.className = 'ai-md-p';
-          appendSafeInlineText(p, trimmed);
-          bubble.appendChild(p);
+          // Render clean markdown headings & paragraphs directly in the column (DOM-only, zero raw HTML)
+          const blocks = trimmed.split(/\n{2,}/);
+          for (const blk of blocks) {
+            const b = blk.trim();
+            if (!b) continue;
+            const hm = b.match(/^#{1,4}\s+(.+)$/);
+            if (hm && !b.includes('\n')) {
+              const h = document.createElement('div');
+              h.className = 'ai-md-h';
+              appendSafeInlineText(h, hm[1].trim());
+              bubble.appendChild(h);
+            } else {
+              const p = document.createElement('div');
+              p.className = 'ai-md-p';
+              appendSafeInlineText(p, b);
+              bubble.appendChild(p);
+            }
+          }
         } else if (seg.kind === 'code') {
           const box = document.createElement('div');
           box.className = 'ai-md-code notranslate';
@@ -15478,12 +15693,7 @@ jobs:
         if (m.role === 'user') {
           role.textContent = state.user ? `@${state.user.login}` : T('Vous', 'You');
         } else {
-          const ico = document.createElement('span');
-          ico.className = 'ai-role-ico';
-          ico.innerHTML = getVendorSvg(m.provider || '', m.modelId || m.modelLabel || '');
-          const lbl = document.createElement('span');
-          lbl.textContent = m.modelLabel || T('Copilot IA', 'Copilot AI');
-          role.append(ico, lbl);
+          renderAssistantRole(role, m);
         }
         const bubble = document.createElement('div');
         bubble.className = 'ai-msg-bubble';
@@ -15505,7 +15715,7 @@ jobs:
           txtNode.textContent = m.content;
           bubble.appendChild(txtNode);
         } else {
-          renderAssistantBubble(bubble, m.content, isLastStreaming);
+          renderAssistantBubble(bubble, m, isLastStreaming);
         }
         wrap.append(role, bubble);
         msgBox.appendChild(wrap);
@@ -15631,21 +15841,74 @@ jobs:
         modelLabel: choice.name || choice.model,
         provider: choice.provider,
         modelId: choice.model,
+        resolvedModelId: '',
+        resolvedModelName: '',
+        thought: '',
+        steps: [],
+        liveStatus: T('Lecture des fichiers du projet…', 'Reading project files…'),
+        startedAt: Date.now(),
+        thoughtEndedAt: 0,
+        thoughtMs: 0,
+        thoughtOpen: null,
       };
+      appendThoughtStep(assistantMsg, 'file', T('Lecture des fichiers du projet…', 'Reading project files…'));
       ai.messages.push(assistantMsg);
       ai.streaming = true;
       ai.abortCtrl = new AbortController();
       updateSendButton();
       renderMessages();
 
-      const liveBubble = msgBox.lastElementChild && msgBox.lastElementChild.querySelector('.ai-msg-bubble');
+      const liveWrap = msgBox.lastElementChild;
+      const liveRoleEl = liveWrap && liveWrap.querySelector('.ai-msg-role');
+      const liveBubble = liveWrap && liveWrap.querySelector('.ai-msg-bubble');
       const runMode = ai.agentMode === 'ask' ? 'ask' : 'agent';
+      let paintScheduled = false;
+      const schedulePaint = () => {
+        if (paintScheduled) return;
+        paintScheduled = true;
+        requestAnimationFrame(() => {
+          paintScheduled = false;
+          if (liveBubble && liveBubble.isConnected) {
+            renderAssistantBubble(liveBubble, assistantMsg, true);
+            msgBox.scrollTop = msgBox.scrollHeight;
+          }
+        });
+      };
+      const thinkTicker = setInterval(() => {
+        if (!ai.streaming || assistantMsg.thoughtEndedAt) { clearInterval(thinkTicker); return; }
+        const lblEl = liveBubble && liveBubble.querySelector('.ai-thought-btn.live .ai-thought-lbl');
+        if (!lblEl) return;
+        const durStr = formatThoughtDuration(Date.now() - assistantMsg.startedAt);
+        const baseLbl = (assistantMsg.liveStatus && assistantMsg.liveStatus !== 'thinking')
+          ? assistantMsg.liveStatus
+          : T('Réflexion en cours…', 'Thinking…');
+        lblEl.textContent = durStr ? `${baseLbl} · ${durStr}` : baseLbl;
+      }, 200);
+      const seenEditFiles = new Set();
+
       try {
         const context = await gatherProjectContext();
+        const fileCount = Array.isArray(context.files) ? context.files.length : 0;
+        const activeName = context.activeFile || '';
+        const ctxSummary = activeName
+          ? (fileCount > 1
+            ? T(`Contexte lu : ${activeName} (+${fileCount - 1} fichiers)`, `Read context: ${activeName} (+${fileCount - 1} files)`)
+            : T(`Contexte lu : ${activeName}`, `Read context: ${activeName}`))
+          : T(`Contexte lu : ${fileCount} fichier(s)`, `Read context: ${fileCount} file(s)`);
+        if (assistantMsg.steps.length) assistantMsg.steps[0] = { kind: 'file', text: ctxSummary };
+        if (context.compileLog) {
+          appendThoughtStep(assistantMsg, 'status', T('Log de compilation LaTeX analysé', 'LaTeX compile log attached'));
+        }
+        if (attMeta.length) {
+          appendThoughtStep(assistantMsg, 'file', T(`Pièces jointes : ${attMeta.map((a) => a.name).join(', ')}`, `Attachments: ${attMeta.map((a) => a.name).join(', ')}`));
+        }
+        assistantMsg.liveStatus = T('Réflexion en cours…', 'Thinking…');
+        schedulePaint();
+
         const historyPayload = ai.messages
           .slice(0, -1)
           .slice(-12)
-          .map((m) => ({ role: m.role, content: m.content }));
+          .map((m) => ({ role: m.role, content: extractInlineThinkBlocks(m.content).cleanContent || m.content }));
         const resp = await fetch('/api/ai/chat', {
           method: 'POST',
           credentials: 'same-origin',
@@ -15675,18 +15938,6 @@ jobs:
         const reader = resp.body.getReader();
         const dec = new TextDecoder();
         let buf = '';
-        let paintScheduled = false;
-        const schedulePaint = () => {
-          if (paintScheduled) return;
-          paintScheduled = true;
-          requestAnimationFrame(() => {
-            paintScheduled = false;
-            if (liveBubble && liveBubble.isConnected) {
-              renderAssistantBubble(liveBubble, assistantMsg.content, true);
-              msgBox.scrollTop = msgBox.scrollHeight;
-            }
-          });
-        };
 
         while (true) {
           const { done, value } = await reader.read();
@@ -15702,8 +15953,56 @@ jobs:
             let ev = null;
             try { ev = JSON.parse(rawData); } catch (_) { continue; }
             if (ev.error) throw new Error(ev.message || ev.error);
+            if (typeof ev.model === 'string' && ev.model.trim()) {
+              const resolvedId = ev.model.trim().slice(0, 80);
+              if (resolvedId.toLowerCase() !== 'auto' && resolvedId !== assistantMsg.resolvedModelId) {
+                assistantMsg.resolvedModelId = resolvedId;
+                assistantMsg.resolvedModelName = formatResolvedModelName(resolvedId) || resolvedId;
+                if (String(assistantMsg.modelId || '').toLowerCase() === 'auto') {
+                  appendThoughtStep(
+                    assistantMsg,
+                    'model',
+                    T(`Modèle choisi par Copilot Auto : ${assistantMsg.resolvedModelName}`, `Model selected by Copilot Auto: ${assistantMsg.resolvedModelName}`),
+                  );
+                }
+                if (liveRoleEl && liveRoleEl.isConnected) renderAssistantRole(liveRoleEl, assistantMsg);
+                schedulePaint();
+              }
+            }
+            if (typeof ev.status === 'string' && ev.status.trim()) {
+              const st = ev.status.trim().slice(0, 220);
+              if (st.toLowerCase() === 'thinking') {
+                assistantMsg.liveStatus = T('Réflexion en cours…', 'Thinking…');
+              } else {
+                assistantMsg.liveStatus = st;
+                appendThoughtStep(assistantMsg, 'status', st);
+              }
+              schedulePaint();
+            }
+            if (typeof ev.thought === 'string' && ev.thought) {
+              assistantMsg.thought += ev.thought;
+              schedulePaint();
+            }
             if (typeof ev.delta === 'string' && ev.delta) {
               assistantMsg.content += ev.delta;
+              const { cleanContent, inOpenThink } = extractInlineThinkBlocks(assistantMsg.content);
+              if (!assistantMsg.thoughtEndedAt && !inOpenThink && cleanContent.trim()) {
+                assistantMsg.thoughtEndedAt = Date.now();
+                assistantMsg.thoughtMs = Math.max(100, assistantMsg.thoughtEndedAt - assistantMsg.startedAt);
+                clearInterval(thinkTicker);
+              }
+              // Live detect workspace edits/fs blocks while streaming so the activity log stays informative
+              for (const m of cleanContent.matchAll(/```latexnc-edit\s+file="([^"]+)"/g)) {
+                const fp = m[1];
+                if (fp && !seenEditFiles.has(`edit:${fp}`)) {
+                  seenEditFiles.add(`edit:${fp}`);
+                  appendThoughtStep(assistantMsg, 'edit', T(`Modification préparée : ${fp}`, `Prepared edit: ${fp}`));
+                }
+              }
+              if (cleanContent.includes('```latexnc-fs') && !seenEditFiles.has('fs:ops')) {
+                seenEditFiles.add('fs:ops');
+                appendThoughtStep(assistantMsg, 'fs', T('Opérations sur les fichiers préparées', 'Prepared workspace file actions'));
+              }
               schedulePaint();
             }
           }
@@ -15715,6 +16014,10 @@ jobs:
           assistantMsg.content += (assistantMsg.content ? '\n\n' : '') + `${T('Erreur IA :', 'AI error:')} ${err && err.message ? err.message : String(err)}`;
         }
       } finally {
+        clearInterval(thinkTicker);
+        if (!assistantMsg.thoughtMs && assistantMsg.startedAt) {
+          assistantMsg.thoughtMs = Math.max(100, Date.now() - assistantMsg.startedAt);
+        }
         ai.streaming = false;
         ai.abortCtrl = null;
         updateSendButton();
@@ -15722,7 +16025,8 @@ jobs:
         renderMessages();
         // Agent Mode workspace actions: Ask = read-only; Agent · Request = confirm bar; Agent · Turbo = auto-apply non-destructive (confirm deletions!)
         if (runMode === 'agent' && canWrite()) {
-          const actionSegs = parseAiMarkdownSegments(assistantMsg.content)
+          const cleanFinal = extractInlineThinkBlocks(assistantMsg.content).cleanContent;
+          const actionSegs = parseAiMarkdownSegments(cleanFinal)
             .filter((s) => (s.kind === 'edit' || s.kind === 'fs') && !isSegProtected(s));
           if (actionSegs.length) {
             const hasDestructive = actionSegs.some(isSegDestructive);

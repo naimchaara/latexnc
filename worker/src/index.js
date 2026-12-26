@@ -659,7 +659,7 @@ function buildContextUserEnvelope(rawMessages, ctx, rawAttachments = []) {
   return { contextBlock: parts.join('\n\n'), messages: cleanMsgs, imageAttachments };
 }
 
-// Convert provider-specific SSE streams (OpenAI / Gemini / Anthropic / GitHub Models) into unified { delta } / { done } SSE
+// Convert provider-specific SSE streams (OpenAI / Gemini / Anthropic / GitHub Models) into unified { model } / { thought } / { delta } / { done } SSE
 function transformProviderSse(upstreamResp, provider, request, env) {
   const { readable, writable } = new TransformStream();
   const writer = writable.getWriter();
@@ -668,8 +668,15 @@ function transformProviderSse(upstreamResp, provider, request, env) {
 
   (async () => {
     let buf = '';
+    let emittedModel = '';
     const writeObj = async (obj) => {
       await writer.write(enc.encode(`data: ${JSON.stringify(obj)}\n\n`));
+    };
+    const maybeEmitModel = async (rawM) => {
+      const clean = String(rawM || '').trim().slice(0, 80);
+      if (!clean || clean.toLowerCase() === 'auto' || clean === emittedModel) return;
+      emittedModel = clean;
+      await writeObj({ model: clean });
     };
     try {
       const reader = upstreamResp.body.getReader();
@@ -687,18 +694,38 @@ function transformProviderSse(upstreamResp, provider, request, env) {
           let parsed = null;
           try { parsed = JSON.parse(payload); } catch (_) { continue; }
           let delta = '';
+          let thought = '';
           if (provider === 'gemini') {
+            if (parsed && typeof parsed.modelVersion === 'string') await maybeEmitModel(parsed.modelVersion);
             const parts = parsed && parsed.candidates && parsed.candidates[0] && parsed.candidates[0].content && parsed.candidates[0].content.parts;
-            if (Array.isArray(parts)) delta = parts.map((p) => (p && typeof p.text === 'string' ? p.text : '')).join('');
+            if (Array.isArray(parts)) {
+              for (const p of parts) {
+                if (!p || typeof p.text !== 'string' || !p.text) continue;
+                if (p.thought === true) thought += p.text;
+                else delta += p.text;
+              }
+            }
           } else if (provider === 'anthropic') {
-            if (parsed && parsed.type === 'content_block_delta' && parsed.delta && typeof parsed.delta.text === 'string') {
-              delta = parsed.delta.text;
+            if (parsed && parsed.type === 'message_start' && parsed.message && typeof parsed.message.model === 'string') {
+              await maybeEmitModel(parsed.message.model);
+            } else if (parsed && parsed.type === 'content_block_delta' && parsed.delta) {
+              if (parsed.delta.type === 'thinking_delta' && typeof parsed.delta.thinking === 'string') {
+                thought = parsed.delta.thinking;
+              } else if (typeof parsed.delta.text === 'string') {
+                delta = parsed.delta.text;
+              }
             }
           } else {
             // OpenAI / GitHub Models chat.completions chunk
+            if (parsed && typeof parsed.model === 'string') await maybeEmitModel(parsed.model);
             const ch = parsed && parsed.choices && parsed.choices[0];
-            delta = (ch && ch.delta && typeof ch.delta.content === 'string') ? ch.delta.content : '';
+            if (ch && ch.delta) {
+              if (typeof ch.delta.reasoning_content === 'string') thought = ch.delta.reasoning_content;
+              else if (typeof ch.delta.reasoning === 'string') thought = ch.delta.reasoning;
+              if (typeof ch.delta.content === 'string') delta = ch.delta.content;
+            }
           }
+          if (thought) await writeObj({ thought });
           if (delta) await writeObj({ delta });
         }
       }
@@ -2522,7 +2549,9 @@ export async function handleRequest(request, env) {
             }
             return { role: m.role === 'assistant' ? 'model' : 'user', parts };
           });
-          upResp = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(gemModel)}:streamGenerateContent?alt=sse`, {
+          const gemSupportsThoughts = /gemini-(?:2\.5|3)|thinking/i.test(gemModel);
+          const gemUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(gemModel)}:streamGenerateContent?alt=sse`;
+          const gemFetch = (withThoughts) => fetchWithTimeout(gemUrl, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -2531,9 +2560,15 @@ export async function handleRequest(request, env) {
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemPrompt }] },
               contents: gemContents,
-              generationConfig: { temperature: 0.25 },
+              generationConfig: withThoughts
+                ? { temperature: 0.25, thinkingConfig: { includeThoughts: true } }
+                : { temperature: 0.25 },
             }),
           }, 90_000);
+          upResp = await gemFetch(gemSupportsThoughts);
+          if (gemSupportsThoughts && upResp && upResp.status === 400) {
+            upResp = await gemFetch(false);
+          }
         } else if (provider === 'openai' || provider === 'github_models') {
           const endpoint = provider === 'github_models'
             ? 'https://models.github.ai/inference/chat/completions'
@@ -2564,6 +2599,7 @@ export async function handleRequest(request, env) {
             }),
           }, 90_000);
         } else if (provider === 'anthropic') {
+          const antModel = model || 'claude-sonnet-4-5';
           const antMsgs = enrichedMsgs.map((m, idx) => {
             if (idx === enrichedMsgs.length - 1 && m.role === 'user' && imageAttachments.length) {
               return {
@@ -2576,7 +2612,8 @@ export async function handleRequest(request, env) {
             }
             return m;
           });
-          upResp = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
+          const antSupportsThinking = /claude-(?:3-7|sonnet-4|opus-4|haiku-4)/i.test(antModel);
+          const antFetch = (withThinking) => fetchWithTimeout('https://api.anthropic.com/v1/messages', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -2584,13 +2621,18 @@ export async function handleRequest(request, env) {
               'anthropic-version': '2023-06-01',
             },
             body: JSON.stringify({
-              model: model || 'claude-sonnet-4-5',
-              max_tokens: 4096,
+              model: antModel,
+              max_tokens: withThinking ? 6144 : 4096,
               stream: true,
               system: systemPrompt,
               messages: antMsgs,
+              ...(withThinking ? { thinking: { type: 'enabled', budget_tokens: 2048 } } : {}),
             }),
           }, 90_000);
+          upResp = await antFetch(antSupportsThinking);
+          if (antSupportsThinking && upResp && upResp.status === 400) {
+            upResp = await antFetch(false);
+          }
         }
 
         if (!upResp || !upResp.ok || !upResp.body) {
