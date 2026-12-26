@@ -88,6 +88,8 @@ function buildIsolatedChildEnv(userToken, baseDirectory) {
     ...safe,
     HOME: baseDirectory,
     TMPDIR: baseDirectory,
+    SSL_CERT_FILE: process.env.SSL_CERT_FILE || '/etc/ssl/certs/ca-certificates.crt',
+    SSL_CERT_DIR: process.env.SSL_CERT_DIR || '/etc/ssl/certs',
     COPILOT_HOME: baseDirectory,
     COPILOT_DISABLE_KEYTAR: '1',
     COPILOT_GITHUB_TOKEN: userToken,
