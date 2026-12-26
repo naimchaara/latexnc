@@ -2041,18 +2041,6 @@
   .ai-icon-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); border-color: var(--border-1); }
   .ai-icon-btn svg { width: 14px; height: 14px; }
 
-  .ai-ctx-strip {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
-    padding: 6px 10px; border-bottom: 1px solid var(--border-1);
-    background: var(--bg-1); font-size: 11px; flex-shrink: 0; position: relative;
-  }
-  .ai-ctx-pill {
-    display: inline-flex; align-items: center; gap: 4px;
-    padding: 2px 7px; border-radius: 9999px; font-size: 11px; font-weight: 500;
-    border: 1px solid var(--border-1); background: var(--bg-surface); color: var(--text-2);
-    max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .ai-ctx-pill svg { width: 12px; height: 12px; flex-shrink: 0; }
   .ai-quick-btn {
     display: flex; align-items: center; gap: 7px;
     text-align: left; padding: 8px 10px; border-radius: var(--rad-md);
@@ -2121,17 +2109,6 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .ai-rf-acts { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
-  .ai-ctx-pill.active {
-    background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border);
-  }
-  .ai-ctx-pill.err {
-    background: var(--danger-bg); color: var(--danger); border-color: var(--danger-border);
-  }
-  .ai-ctx-pill button {
-    border: none; background: transparent; color: inherit; cursor: pointer;
-    padding: 0 2px; font-size: 11px; line-height: 1; opacity: 0.75;
-  }
-  .ai-ctx-pill button:hover { opacity: 1; }
 
   .ai-messages {
     flex: 1; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 10px;
@@ -2196,22 +2173,46 @@
     border-top: 1px solid var(--danger-border); font-weight: 600;
   }
   .ai-composer {
-    padding: 8px 10px; border-top: 1px solid var(--border-1); background: var(--bg-2);
-    display: flex; flex-direction: column; gap: 6px; flex-shrink: 0;
+    padding: 8px 10px 10px; border-top: 1px solid var(--border-1); background: var(--bg-2);
+    display: flex; flex-direction: column; flex-shrink: 0;
   }
   .ai-input-wrap {
-    display: flex; align-items: flex-end; gap: 6px;
-    background: var(--bg-surface); border: 1px solid var(--border-2); border-radius: var(--rad-md);
-    padding: 6px 8px; transition: border-color var(--tr-fast), box-shadow var(--tr-fast);
+    display: flex; flex-direction: column; gap: 6px;
+    background: var(--bg-surface); border: 1px solid var(--border-2); border-radius: 10px;
+    padding: 7px 9px; transition: border-color var(--tr-fast), box-shadow var(--tr-fast);
   }
   .ai-input-wrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ol-green-soft); }
+  .ai-prompt-ctx {
+    display: none; align-items: center; gap: 5px; flex-wrap: nowrap; min-height: 20px;
+  }
+  .ai-prompt-ctx.show { display: flex; }
+  .ai-file-chip {
+    display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 21px;
+    padding: 0 7px; border-radius: 5px; font-size: 11px; font-weight: 500;
+    border: 1px solid var(--border-1); background: var(--bg-1); color: var(--text-2);
+    overflow: hidden; white-space: nowrap;
+    transition: border-color var(--tr-fast), background var(--tr-fast), color var(--tr-fast);
+  }
+  .ai-file-chip.has-sel {
+    background: var(--ol-green-soft); border-color: var(--ol-green-border); color: var(--ol-green-text);
+  }
+  .ai-file-chip svg { width: 11px; height: 11px; flex-shrink: 0; opacity: 0.85; }
+  .ai-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .ai-chip-lines {
+    font-family: var(--font-mono); font-size: 10.5px; color: var(--text-3); flex-shrink: 0;
+  }
+  .ai-file-chip.has-sel .ai-chip-lines { color: var(--ol-green-text); font-weight: 600; }
   .ai-input {
-    flex: 1; border: none; outline: none; background: transparent; color: var(--text-1);
-    font-family: var(--font-ui); font-size: 12.5px; line-height: 1.45;
-    resize: none; max-height: 140px; min-height: 22px;
+    width: 100%; border: none; outline: none; background: transparent; color: var(--text-1);
+    font-family: var(--font-ui); font-size: 12.5px; line-height: 1.45; padding: 0;
+    resize: none; max-height: 150px; min-height: 40px;
+  }
+  .ai-input:focus { outline: none; border: none; box-shadow: none; }
+  .ai-input-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 2px;
   }
   .ai-send-btn {
-    height: 28px; padding: 0 11px; border-radius: var(--rad-md); border: none;
+    height: 26px; padding: 0 11px; border-radius: 6px; border: none;
     background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
     flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px;
     transition: background var(--tr-fast), transform var(--tr-fast);
@@ -2219,7 +2220,6 @@
   .ai-send-btn:hover { background: var(--accent-hover, #1D4ED8); }
   .ai-send-btn:active { transform: scale(0.96); }
   .ai-send-btn.stop { background: var(--danger); }
-  .ai-foot-note { font-size: 10.5px; color: var(--text-3); display: flex; justify-content: space-between; align-items: center; gap: 6px; }
   .ai-key-row {
     display: flex; flex-direction: column; gap: 4px; padding: 9px 10px;
     border: 1px solid var(--border-1); border-radius: var(--rad-md); background: var(--bg-1);
@@ -2895,30 +2895,26 @@
           </button>
         </div>
         <div class="ai-hist-pop" id="ai-hist-pop" role="menu"></div>
-        <div class="ai-ctx-strip" id="ai-ctx-strip">
-          <span class="ai-ctx-pill active" id="ai-ctx-project"></span>
-          <span class="ai-ctx-pill notranslate" translate="no" id="ai-ctx-active"></span>
-          <span class="ai-ctx-pill active" id="ai-ctx-sel" style="display:none;cursor:pointer;" title="Cliquer pour inclure/exclure la sélection"></span>
-          <span class="ai-ctx-pill err" id="ai-ctx-err" style="display:none;cursor:pointer;" title="Cliquer pour inclure/exclure le log d’erreur LaTeX"></span>
-        </div>
         <div class="ai-messages" id="ai-messages"></div>
         <div class="ai-composer">
           <div class="ai-input-wrap">
-            <textarea class="ai-input" id="ai-input" rows="1" placeholder="Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…"></textarea>
-            <button class="ai-send-btn" id="btn-ai-send" type="button">Envoyer</button>
-          </div>
-          <div class="ai-foot-note">
-            <div class="ai-mode-seg" id="ai-exec-mode-seg" role="group" aria-label="Mode d’application IA">
-              <button class="ai-mode-btn active" type="button" data-ai-exec="request" id="btn-ai-mode-req" title="Demander confirmation avant d’appliquer une modification">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                <span>Request</span>
-              </button>
-              <button class="ai-mode-btn" type="button" data-ai-exec="turbo" id="btn-ai-mode-turbo" title="Appliquer automatiquement les modifications (annulable en 1 clic)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                <span>Turbo</span>
-              </button>
+            <div class="ai-prompt-ctx" id="ai-prompt-ctx">
+              <span class="ai-file-chip notranslate" translate="no" id="ai-ctx-active"></span>
             </div>
-            <span id="ai-provider-hint" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+            <textarea class="ai-input" id="ai-input" rows="2" placeholder="Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…"></textarea>
+            <div class="ai-input-foot">
+              <div class="ai-mode-seg" id="ai-exec-mode-seg" role="group" aria-label="Mode d’application IA">
+                <button class="ai-mode-btn active" type="button" data-ai-exec="request" id="btn-ai-mode-req" title="Demander confirmation avant d’appliquer une modification">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                  <span>Request</span>
+                </button>
+                <button class="ai-mode-btn" type="button" data-ai-exec="turbo" id="btn-ai-mode-turbo" title="Appliquer automatiquement les modifications (annulable en 1 clic)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                  <span>Turbo</span>
+                </button>
+              </div>
+              <button class="ai-send-btn" id="btn-ai-send" type="button">Envoyer</button>
+            </div>
           </div>
         </div>
       </aside>
@@ -3071,7 +3067,7 @@
 <div class="modal-bg" id="ai-keys-modal">
   <div class="modal" style="max-width:540px;">
     <div class="modal-head">
-      <span style="display:inline-flex;align-items:center;gap:6px;"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg><span>Fournisseurs IA &amp; clés personnelles</span></span>
+      <span style="display:inline-flex;align-items:center;gap:6px;"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg><span id="ai-keys-modal-title">Fournisseurs IA &amp; clés personnelles</span></span>
       <button class="btn btn-ghost" id="btn-aik-close" type="button" style="height:26px;padding:0 8px;">✕</button>
     </div>
     <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">

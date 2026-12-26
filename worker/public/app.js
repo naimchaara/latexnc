@@ -12492,14 +12492,11 @@ jobs:
     const histPop = $('ai-hist-pop');
     const modelSel = $('ai-model-sel');
     const headSpacer = $('ai-head-spacer');
-    const ctxProject = $('ai-ctx-project');
+    const promptCtxRow = $('ai-prompt-ctx');
     const ctxActive = $('ai-ctx-active');
-    const ctxSel = $('ai-ctx-sel');
-    const ctxErr = $('ai-ctx-err');
     const msgBox = $('ai-messages');
     const inp = $('ai-input');
     const btnSend = $('btn-ai-send');
-    const hintEl = $('ai-provider-hint');
     const btnModeReq = $('btn-ai-mode-req');
     const btnModeTurbo = $('btn-ai-mode-turbo');
     const rfBar = $('ai-review-float');
@@ -12526,7 +12523,11 @@ jobs:
       lock: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
     };
 
-    const isEn = () => (typeof window.uiT === 'function' && document.documentElement.lang === 'en');
+    const isEn = () => {
+      if (document.documentElement.lang === 'en') return true;
+      if (typeof window.uiT === 'function') return document.documentElement.lang === 'en';
+      try { return localStorage.getItem('latexnc_ui_lang') === 'en'; } catch (_) { return false; }
+    };
     const T = (fr, en) => (isEn() ? en : fr);
     const canWrite = () => Boolean(state.activeRepo && state.activeRepo.canWrite);
 
@@ -12555,8 +12556,10 @@ jobs:
       threadId: '',
       messages: [], // [{ role, content, modelLabel }]
       pendingProposal: null, // { mode: 'request'|'turbo', segs, backups: Map<path, string> }
-      includeSelection: true,
-      includeCompileLog: true,
+      cursorLine: 0,
+      selStartLine: 0,
+      selEndLine: 0,
+      currentLineText: '',
       lastSelectionText: '',
       lastSelectionLines: 0,
       lastCompileLog: '',
@@ -12662,11 +12665,6 @@ jobs:
     function paintExecMode() {
       if (btnModeReq) btnModeReq.classList.toggle('active', ai.execMode === 'request');
       if (btnModeTurbo) btnModeTurbo.classList.toggle('active', ai.execMode === 'turbo');
-      if (hintEl) {
-        hintEl.textContent = ai.execMode === 'turbo'
-          ? T('Auto-application (annulable)', 'Auto-apply (undoable)')
-          : T('Validation avant modification', 'Confirm before edits');
-      }
     }
     if (btnModeReq) {
       btnModeReq.onclick = () => {
@@ -12789,6 +12787,17 @@ jobs:
 
     function updateAiLocalizedCopy() {
       const en = isEn();
+      if (aiCol) aiCol.setAttribute('aria-label', en ? 'LaTeXNC AI Assistant' : 'Assistant IA LaTeXNC');
+      if (modelSel) modelSel.title = en ? 'Select AI provider and model' : 'Choisir le fournisseur et le modèle IA';
+      if (btnHistory) btnHistory.title = en ? 'Saved conversations' : 'Historique des discussions';
+      if (btnKeys) btnKeys.title = en ? 'AI providers & personal API keys' : 'Fournisseurs IA & clés API personnelles';
+      if (btnClear) btnClear.title = en ? 'New chat' : 'Nouvelle discussion';
+      if (btnClose) btnClose.title = en ? 'Close AI assistant' : 'Fermer l’assistant IA';
+      if (inp) inp.placeholder = en ? 'Ask AI to write, fix, or edit your LaTeX…' : 'Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…';
+      if ($('ai-exec-mode-seg')) $('ai-exec-mode-seg').setAttribute('aria-label', en ? 'AI apply mode' : 'Mode d’application IA');
+      if (btnModeReq) btnModeReq.title = en ? 'Ask before applying edits' : 'Demander confirmation avant d’appliquer une modification';
+      if (btnModeTurbo) btnModeTurbo.title = en ? 'Auto-apply edits (1-click undo)' : 'Appliquer automatiquement les modifications (annulable en 1 clic)';
+      if ($('ai-keys-modal-title')) $('ai-keys-modal-title').textContent = en ? 'AI Providers & Personal Keys' : 'Fournisseurs IA & clés personnelles';
       if ($('ai-copilot-desc')) {
         $('ai-copilot-desc').innerHTML = en
           ? 'Uses your already-connected GitHub account directly via <strong>Microsoft Copilot SDK 2.0</strong> (Copilot Free, GitHub Student/Education, Pro or Pro+) — no key needed.'
@@ -12805,10 +12814,23 @@ jobs:
           ? '(fine-grained PAT <code>models:read</code>)'
           : '(PAT fine-grained <code>models:read</code>)';
       }
+      for (const p of ['gemini', 'openai', 'anthropic', 'github_models']) {
+        const sb = $(`btn-aik-save-${p}`);
+        if (sb) sb.textContent = en ? 'Save' : 'Enregistrer';
+        const cb = $(`btn-aik-clear-${p}`);
+        if (cb) cb.title = en ? 'Remove key' : 'Supprimer la clé';
+      }
+      if ($('btn-aik-refresh')) $('btn-aik-refresh').textContent = en ? '↻ Refresh models' : '↻ Actualiser les modèles';
+      if ($('btn-aik-done')) $('btn-aik-done').textContent = en ? 'Close' : 'Fermer';
       paintExecMode();
       updateSendButton();
       updateKeysModalBadges();
       updateContextStrip();
+      renderMessages();
+      if (ai.pendingProposal && rfBar && rfBar.classList.contains('open')) {
+        showReviewFloat(ai.pendingProposal.mode, ai.pendingProposal.segs, ai.pendingProposal.backups);
+      }
+      if (histPop && histPop.classList.contains('open')) renderHistoryPopover();
     }
     window.lncRefreshAiLang = updateAiLocalizedCopy;
 
@@ -12978,66 +13000,73 @@ jobs:
       }
     }
 
-    function updateContextStrip() {
-      const totalFiles = (state.files || []).filter((f) => !isProtectedAiPath(f.path)).length;
-      if (ctxProject) {
-        const lbl = totalFiles
-          ? `${T('Tout le projet', 'Whole project')} (${totalFiles})`
-          : T('Tout le projet', 'Whole project');
-        ctxProject.innerHTML = `${AI_SVG.folder}<span>${esc(lbl)}</span>`;
-      }
-      if (ctxActive) {
-        if (state.activeFile) {
-          ctxActive.style.display = 'inline-flex';
-          ctxActive.innerHTML = `${AI_SVG.file}<span>${esc(state.activeFile)}</span>`;
-          ctxActive.title = state.activeFile;
-        } else {
-          ctxActive.style.display = 'none';
-        }
-      }
-      if (ctxSel) {
-        if (ai.lastSelectionText) {
-          ctxSel.style.display = 'inline-flex';
-          const sLbl = `${ai.lastSelectionLines} ${T(ai.lastSelectionLines > 1 ? 'lignes' : 'ligne', ai.lastSelectionLines > 1 ? 'lines' : 'line')}`;
-          ctxSel.innerHTML = `${AI_SVG.scissors}<span>${esc(sLbl)}</span>`;
-          ctxSel.classList.toggle('active', ai.includeSelection);
-        } else {
-          ctxSel.style.display = 'none';
-        }
-      }
-      if (ctxErr) {
-        if (ai.lastCompileLog) {
-          ctxErr.style.display = 'inline-flex';
-          ctxErr.innerHTML = `${AI_SVG.alert}<span>${esc(T('Log erreur', 'Error log'))}</span>`;
-          ctxErr.classList.toggle('err', ai.includeCompileLog);
-        } else {
-          ctxErr.style.display = 'none';
-        }
-      }
+    function getRealLineFromDisp(dispLine) {
+      return (Array.isArray(state.trueLineMap) && state.trueLineMap[dispLine]) ? state.trueLineMap[dispLine] : dispLine;
     }
 
-    if (ctxSel) ctxSel.onclick = () => { ai.includeSelection = !ai.includeSelection; updateContextStrip(); };
-    if (ctxErr) ctxErr.onclick = () => { ai.includeCompileLog = !ai.includeCompileLog; updateContextStrip(); };
+    function updateContextStrip() {
+      if (!promptCtxRow || !ctxActive) return;
+      if (!state.activeFile) {
+        promptCtxRow.classList.remove('show');
+        return;
+      }
+      const activeObj = (state.files || []).find((f) => f.path === state.activeFile);
+      const isTextActive = Boolean(!activeObj || (activeObj.isText && !activeObj.isImage));
+      let lineSuffix = '';
+      let hasSel = false;
+      if (isTextActive && ai.lastSelectionText && ai.selStartLine > 0) {
+        hasSel = true;
+        lineSuffix = ai.selEndLine > ai.selStartLine ? `${ai.selStartLine}–${ai.selEndLine}` : `L${ai.selStartLine}`;
+      } else if (isTextActive && ai.cursorLine > 0) {
+        lineSuffix = `L${ai.cursorLine}`;
+      }
+      ctxActive.classList.toggle('has-sel', hasSel);
+      ctxActive.innerHTML = lineSuffix
+        ? `${AI_SVG.file}<span class="ai-chip-name">${esc(state.activeFile)}</span><span class="ai-chip-lines">:${esc(lineSuffix)}</span>`
+        : `${AI_SVG.file}<span class="ai-chip-name">${esc(state.activeFile)}</span>`;
+      ctxActive.title = hasSel
+        ? `${state.activeFile} — ${T('Sélection lignes', 'Selected lines')} ${lineSuffix}`
+        : (lineSuffix ? `${state.activeFile} — ${T('Ligne active', 'Active line')} ${lineSuffix}` : state.activeFile);
+      promptCtxRow.classList.add('show');
+    }
 
-    // Track current editor selection live
+    // Track current editor cursor line & selection live so the AI always sees the active file & line(s)
     const trackSelection = () => {
       if (!ed) return;
+      const val = ed.value || '';
       const s = ed.selectionStart || 0;
       const e = ed.selectionEnd || 0;
+      const startDisp = (val.slice(0, s).match(/\n/g) || []).length + 1;
+      ai.cursorLine = getRealLineFromDisp(startDisp);
+      const lineStartIdx = val.lastIndexOf('\n', Math.max(0, s - 1)) + 1;
+      const lineEndIdx = val.indexOf('\n', s);
+      ai.currentLineText = val.slice(lineStartIdx, lineEndIdx === -1 ? val.length : lineEndIdx);
       if (e > s) {
-        const sel = ed.value.slice(s, e);
+        const sel = val.slice(s, e);
+        const endPos = e > s && val[e - 1] === '\n' ? e - 1 : e;
+        const endDisp = (val.slice(0, endPos).match(/\n/g) || []).length + 1;
         ai.lastSelectionText = sel;
         ai.lastSelectionLines = sel.split('\n').length;
+        ai.selStartLine = getRealLineFromDisp(startDisp);
+        ai.selEndLine = Math.max(ai.selStartLine, getRealLineFromDisp(endDisp));
       } else {
         ai.lastSelectionText = '';
         ai.lastSelectionLines = 0;
+        ai.selStartLine = 0;
+        ai.selEndLine = 0;
       }
-      if (ai.open) updateContextStrip();
+      updateContextStrip();
     };
     if (ed) {
       ed.addEventListener('select', trackSelection);
       ed.addEventListener('mouseup', trackSelection);
       ed.addEventListener('keyup', trackSelection);
+      ed.addEventListener('click', trackSelection);
+      ed.addEventListener('input', trackSelection);
+      ed.addEventListener('focus', trackSelection);
+      document.addEventListener('selectionchange', () => {
+        if (document.activeElement === ed) trackSelection();
+      });
     }
 
     function setAiOpen(flag) {
@@ -13445,7 +13474,7 @@ jobs:
         wrap.className = `ai-msg ${m.role}`;
         const role = document.createElement('div');
         role.className = 'ai-msg-role';
-        role.textContent = m.role === 'user' ? (state.user ? `@${state.user.login}` : T('Vous', 'You')) : (m.modelLabel || 'Copilot IA');
+        role.textContent = m.role === 'user' ? (state.user ? `@${state.user.login}` : T('Vous', 'You')) : (m.modelLabel || T('Copilot IA', 'Copilot AI'));
         const bubble = document.createElement('div');
         bubble.className = 'ai-msg-bubble';
         const isLastStreaming = ai.streaming && idx === ai.messages.length - 1 && m.role === 'assistant';
@@ -13509,9 +13538,13 @@ jobs:
       }
       return {
         activeFile: state.activeFile || '',
+        cursorLine: ai.cursorLine || 0,
+        selectionStartLine: ai.selStartLine || 0,
+        selectionEndLine: ai.selEndLine || 0,
+        currentLineText: (ai.currentLineText || '').slice(0, 500),
         projectTree,
-        selection: ai.includeSelection ? ai.lastSelectionText.slice(0, 16000) : '',
-        compileLog: ai.includeCompileLog ? ai.lastCompileLog.slice(-12000) : '',
+        selection: (ai.lastSelectionText || '').slice(0, 16000),
+        compileLog: (ai.lastCompileLog || '').slice(-12000),
         files,
       };
     }
@@ -13668,6 +13701,10 @@ jobs:
       ai.threadId = '';
       ai.messages = [];
       ai.lastCompileLog = '';
+      ai.cursorLine = 0;
+      ai.selStartLine = 0;
+      ai.selEndLine = 0;
+      ai.currentLineText = '';
       ai.lastSelectionText = '';
       ai.lastSelectionLines = 0;
       hideReviewFloat();
@@ -13676,20 +13713,22 @@ jobs:
         ai.threadId = saved[0].id;
         ai.messages = Array.isArray(saved[0].messages) ? saved[0].messages.map((m) => ({ ...m })) : [];
       }
-      if (ai.open) { updateContextStrip(); renderMessages(); }
+      updateContextStrip();
+      if (ai.open) renderMessages();
     };
     window.lncOnAiFileSwitch = () => {
       ai.lastSelectionText = '';
       ai.lastSelectionLines = 0;
-      if (ai.open) updateContextStrip();
+      ai.selStartLine = 0;
+      ai.selEndLine = 0;
+      ai.cursorLine = 1;
+      ai.currentLineText = '';
+      trackSelection();
     };
     window.lncOnAiCompileLog = (logTxt) => {
       ai.lastCompileLog = String(logTxt || '');
-      ai.includeCompileLog = Boolean(ai.lastCompileLog);
-      if (ai.open) updateContextStrip();
     };
     window.lncAskAiToFixCompileError = () => {
-      ai.includeCompileLog = true;
       setAiOpen(true);
       setTimeout(() => {
         if (getSelectedProviderModel()) {
@@ -14033,11 +14072,16 @@ jobs:
     'ou choisissez depuis votre appareil':'or choose from your device',
     'Fichiers / .zip':'Files / .zip','Dossier':'Folder','Dossier vide.':'Empty folder.','Finalisation du commit…':'Finalizing commit…',
     'Ajouter un commentaire / Révision':'Add comment / Review','Éditeur visuel':'Visual Editor','Équation LaTeX':'LaTeX Equation','Appliquer':'Apply','Mode d\'affichage':'Editor view mode',
-    'IA':'AI','Assistant IA Copilot (Ctrl+Shift+A)':'AI Copilot Assistant (Ctrl+Shift+A)','Fournisseurs IA & clés API personnelles':'AI providers & personal API keys','Historique des discussions':'Saved conversations','Nouvelle discussion':'New chat','Fermer l’assistant IA':'Close AI assistant',
-    'Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…':'Ask AI to write, fix, or edit your LaTeX…','Envoyer':'Send','Arrêter':'Stop',
-    'Corriger avec l’IA':'Fix with AI','Fournisseurs IA & clés personnelles':'AI Providers & Personal Keys',
+    'IA':'AI','Assistant IA Copilot (Ctrl+Shift+A)':'AI Copilot Assistant (Ctrl+Shift+A)','Assistant IA LaTeXNC':'LaTeXNC AI Assistant','Fournisseurs IA & clés API personnelles':'AI providers & personal API keys','Choisir le fournisseur et le modèle IA':'Select AI provider and model','Historique des discussions':'Saved conversations','Nouvelle discussion':'New chat','Fermer l’assistant IA':'Close AI assistant','Glisser horizontalement pour redimensionner Aperçu PDF / Assistant IA':'Drag horizontally to resize PDF Preview / AI Assistant',
+    'Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…':'Ask AI to write, fix, or edit your LaTeX…','Envoyer':'Send','Arrêter':'Stop','Mode d’application IA':'AI apply mode',
+    'Corriger avec l’IA':'Fix with AI','Fournisseurs IA & clés personnelles':'AI Providers & Personal Keys','Accepter':'Accept','Refuser':'Reject','Garder':'Keep','Supprimer la clé':'Remove key',
     'Demander confirmation avant d’appliquer une modification':'Ask before applying edits','Appliquer automatiquement les modifications (annulable en 1 clic)':'Auto-apply edits (1-click undo)',
-    'Enregistrer':'Save','↻ Actualiser les modèles':'↻ Refresh models','Non configuré':'Not configured','Vérification…':'Checking…'
+    'Enregistrer':'Save','↻ Actualiser les modèles':'↻ Refresh models','Non configuré':'Not configured','Vérification…':'Checking…','(AI Studio — niveau gratuit)':'(AI Studio — free tier)',
+    'Navigation mobile':'Mobile navigation','Propositions de révision':'Review proposals','Fermeture auto des paires ({}, [], (), $$, \\begin)':'Auto-close pairs ({}, [], (), $$, \\begin)',
+    '✓ PDF à jour':'✓ PDF up to date','Formule trop longue pour l’aperçu':'Formula too long to preview','Rendu de l’équation…':'Rendering equation…',
+    'Nombre de mots et de pages du PDF compilé':'Word and page count of compiled PDF','Nombre de mots estimé depuis le code LaTeX':'Estimated word count from LaTeX source',
+    'Saisissez au moins 2 caractères pour rechercher dans tout le projet.':'Type at least 2 characters to search across the project.','Aucun résultat trouvé.':'No results found.',
+    'Tout est prêt pour le rendu ! Toutes les citations, références et images sont valides.':'All set to submit! All citations, references, and images are valid.'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],
