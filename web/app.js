@@ -3992,20 +3992,20 @@ jobs:
     if (restartBlink && (moved || !wasVisible)) {
       caret.classList.toggle('blink-alt');
     }
-    // Glide caret subtly in sync when lines shift on Enter / Backspace
+    // Glide caret subtly in sync when lines shift on Enter
     if (glideShiftY && typeof caret.animate === 'function') {
       caretGlideAnim = caret.animate(
         [
           { transform: `translate3d(${finalX}px, ${snapPx(finalY + glideShiftY)}px, 0)` },
           { transform: `translate3d(${finalX}px, ${finalY}px, 0)` },
         ],
-        { duration: 85, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+        { duration: 60, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
       );
       caretGlideAnim.onfinish = () => { caretGlideAnim = null; };
     }
   }
 
-  function updateWebActiveLine(keepSolid = false, skipCaret = false) {
+  function updateWebActiveLine(keepSolid = false, skipCaret = false, allowRender = true) {
     const ed = $('code-editor');
     if (!ed) return;
     const val = ed.value || '';
@@ -4024,7 +4024,7 @@ jobs:
           hl.children[ln - 1].classList.add('code-line-active');
         }
         if (gut.children[ln - 1]) gut.children[ln - 1].classList.add('cur-line');
-      } else {
+      } else if (allowRender) {
         renderWebEditor();
       }
     }
@@ -4089,6 +4089,7 @@ jobs:
 
   let prevRenderedLines = 0;
   let prevRenderedFile = '';
+  let preInputScrollTop = null;
 
   function animateCodeLineShift(hl, gut, deltaLines, activeLn) {
     if (!hl || !gut || !deltaLines || Math.abs(deltaLines) > 3) return 0;
@@ -4097,9 +4098,9 @@ jobs:
     const shell = $('code-shell');
     if (!ed || !shell) return 0;
     const lineH = parseFloat(getComputedStyle(ed).lineHeight) || (codeFontSize * 1.52);
-    // Whisper-subtle micro-glide (~32% of line height, max 7px, 85ms) so Enter/Backspace feels crisp, never heavy
-    const rawShift = -deltaLines * lineH * 0.32;
-    const shiftY = Math.max(-7, Math.min(7, rawShift));
+    // Ultra-subtle, fast micro-glide (~20% of line height, max 4px, 60ms) strictly on rows BELOW the split
+    const dist = Math.min(4, Math.max(2.5, Math.round(lineH * 0.20 * 2) / 2));
+    const shiftY = deltaLines > 0 ? -dist : dist;
     const startIdx = deltaLines > 0 ? Math.max(0, activeLn - 1) : Math.max(0, activeLn);
     const total = hl.children.length;
     if (startIdx >= total) return 0;
@@ -4111,7 +4112,7 @@ jobs:
       { transform: `translate3d(0, ${shiftY}px, 0)` },
       { transform: 'translate3d(0, 0, 0)' },
     ];
-    const animOpts = { duration: 85, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
+    const animOpts = { duration: 60, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
     let animated = 0;
     for (let i = startIdx; i < total && animated < 55; i++) {
       const hlRow = hl.children[i];
@@ -4180,6 +4181,10 @@ jobs:
       }
     }
 
+    const shellForLock = $('code-shell');
+    const lockedScrollTop = (fastSingleLine && preInputScrollTop !== null)
+      ? preInputScrollTop
+      : (shellForLock ? shellForLock.scrollTop : 0);
     hl.innerHTML = highlightLatex(src, state.jumpHighlightLine, state.activeLineNum, isBib);
     const errMap = state.compileErrors instanceof Map ? state.compileErrors : null;
     const curFile = state.activeFile || '';
@@ -4229,6 +4234,9 @@ jobs:
     if ($('code-shell')) $('code-shell').style.setProperty('--gutter-digits', digits);
     gut.style.setProperty('--gutter-digits', digits);
     gut.innerHTML = g.join('');
+    // Lock scroll position so inserting a newline NEVER pushes the top block upward (only the bottom block descends!)
+    if (ed && ed.scrollTop) ed.scrollTop = 0;
+    if (shellForLock) shellForLock.scrollTop = lockedScrollTop;
     syncGutterWrapHeights();
     syncWebScroll(true);
     prevRenderedLines = n;
@@ -4246,7 +4254,7 @@ jobs:
   function syncWebScroll() {
     // No-op: #code-shell is the single native GPU scroll container for gutter + highlight + textarea!
   }
-  function ensureCaretVisible() {
+  function ensureCaretVisible(bottomPad = 28) {
     const ed = _edEl || $('code-editor');
     const shell = _shellEl || $('code-shell');
     const hl = $('code-highlight');
@@ -4259,9 +4267,9 @@ jobs:
     const row = hl.children[ln - 1];
     const top = row.offsetTop;
     const bot = top + row.offsetHeight;
-    const pad = 28;
-    if (top < shell.scrollTop + pad) shell.scrollTop = Math.max(0, top - pad);
-    else if (bot > shell.scrollTop + shell.clientHeight - pad) shell.scrollTop = Math.max(0, bot - shell.clientHeight + pad);
+    const topPad = 24;
+    if (top < shell.scrollTop + topPad) shell.scrollTop = Math.max(0, top - topPad);
+    else if (bot > shell.scrollTop + shell.clientHeight - bottomPad) shell.scrollTop = Math.max(0, bot - shell.clientHeight + bottomPad);
     if (ed && shell.scrollWidth > shell.clientWidth) {
       const pos = ed.selectionStart || 0;
       const lineStart = ed.value.lastIndexOf('\n', pos - 1) + 1;
@@ -7029,10 +7037,15 @@ jobs:
     autoSaveTimer = setTimeout(() => { saveAndPushFile(true); }, 2500);
   }
 
+  $('code-editor').addEventListener('beforeinput', () => {
+    const sh = $('code-shell');
+    preInputScrollTop = sh ? sh.scrollTop : null;
+  });
   $('code-editor').oninput = () => {
-    updateWebActiveLine(true, true);
+    updateWebActiveLine(true, true, false);
     renderWebEditor(true);
-    ensureCaretVisible();
+    preInputScrollTop = null;
+    ensureCaretVisible(8);
     updateEditorAutocomplete();
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     recordUndoSnapshot();
@@ -7074,7 +7087,8 @@ jobs:
   _codeEdEl.addEventListener('keyup', (e) => {
     if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key)) updateEditorAutocomplete();
     updateWebActiveLine(true);
-    if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp', 'Enter', 'Home', 'End'].includes(e.key)) ensureCaretVisible();
+    if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) ensureCaretVisible();
+    else if (e.key === 'Enter') ensureCaretVisible(8);
     scheduleRealtimeBroadcast(false);
   });
   let navCaretRaf = 0;
@@ -13570,7 +13584,9 @@ jobs:
     btn.onclick = () => { on = !on; try { localStorage.setItem('latexnc_autoclose', on ? '1' : '0'); } catch (_) {} paint(); };
     const pairs = { '{': '}', '[': ']', '(': ')', '$': '$' };
     const edit = (s, e, text, caret) => {
-      ed.focus();
+      const sh = $('code-shell');
+      preInputScrollTop = sh ? sh.scrollTop : null;
+      ed.focus({ preventScroll: true });
       ed.setRangeText(text, s, e, 'end');
       ed.setSelectionRange(caret, caret);
       ed.dispatchEvent(new Event('input', { bubbles: true }));

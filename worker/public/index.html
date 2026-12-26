@@ -840,6 +840,7 @@
     flex: 1; min-height: 0; position: relative; display: block;
     overflow-y: auto; overflow-x: hidden; background: var(--ed-bg);
     overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    overflow-anchor: none;
     scrollbar-width: thin; scrollbar-color: var(--border-2) transparent;
   }
   .code-shell.no-wrap { overflow-x: auto; }
@@ -853,16 +854,18 @@
   .code-shell::-webkit-scrollbar-corner { background: transparent; }
   .code-scroll-inner {
     display: flex; align-items: stretch; min-height: 100%; width: 100%; position: relative;
+    overflow-anchor: none;
   }
   .code-shell.no-wrap .code-scroll-inner { width: max-content; min-width: 100%; }
   .code-gutter {
     flex-shrink: 0;
     width: calc(var(--gutter-digits, 3) * 0.63em + 1.88em);
     min-height: 100%; user-select: none; box-sizing: border-box;
-    padding: 8px 0.42em 48px 0.18em; text-align: right;
+    padding: 8px 0.42em max(180px, 40vh) 0.18em; text-align: right;
     background: var(--ed-gutter); color: var(--ed-gutter-text);
     border-right: 1px solid var(--ed-gutter-border);
     font-family: var(--font-mono); font-size: var(--ed-size); line-height: var(--ed-lh);
+    overflow-anchor: none;
   }
   .code-shell.no-wrap .code-gutter { position: sticky; left: 0; z-index: 4; }
   .code-shell.zooming .remote-cursors-layer,
@@ -1028,13 +1031,13 @@
   .psearch-ln { color: var(--text-3); font-size: 11px; flex-shrink: 0; min-width: 30px; text-align: right; }
   .psearch-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .psearch-txt mark { background: var(--ol-green-soft); color: var(--ol-green-text); border-radius: 2px; padding: 0 2px; }
-  .code-stage { flex: 1; min-width: 0; min-height: 100%; position: relative; background: var(--ed-bg); }
+  .code-stage { flex: 1; min-width: 0; min-height: 100%; position: relative; background: var(--ed-bg); overflow-anchor: none; }
   .code-highlight, .code-area {
-    margin: 0; padding: 8px 10px 48px 10px; border: none; border-radius: 0;
+    margin: 0; padding: 8px 10px max(180px, 40vh) 10px; border: none; border-radius: 0;
     font-family: var(--font-mono); font-size: var(--ed-size); line-height: var(--ed-lh);
     tab-size: 2; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
     letter-spacing: 0; word-spacing: 0; font-variant-ligatures: none;
-    box-sizing: border-box;
+    box-sizing: border-box; overflow-anchor: none;
   }
   .code-highlight {
     position: relative; z-index: 1; display: block; width: 100%; min-height: 100%;
