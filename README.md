@@ -1,93 +1,91 @@
-# LaTeXNC — Collaborative Web LaTeX Editor
+# LaTeXNC
 
-Live app: **https://latexnc-authf4e.naim-chaara.workers.dev/**
+Un éditeur LaTeX collaboratif dans le navigateur. Vos projets sont enregistrés dans des dépôts privés sur votre propre GitHub.
 
-An Overleaf-style collaborative LaTeX editor running on **Cloudflare Workers Static Assets** and backed by private **GitHub** repositories, with end-to-end encrypted real-time collaboration, a WYSIWYG Visual Editor, inline Review mode, and defense-in-depth security.
+**Essayer :** https://latexnc-authf4e.naim-chaara.workers.dev/
 
----
+## Ce qu’on peut faire
 
-## Key Features
+- **Écrire** en mode code ou en mode visuel.
+- **Voir le PDF** à côté du texte, avec la recherche et le zoom.
+- **Travailler à plusieurs** : inviter des personnes et voir leurs modifications en direct.
+- **Relire** : commenter une ligne, proposer un remplacement, l’accepter ou le refuser.
+- **Gérer ses projets** : étiquettes, archives, corbeille, historique des versions.
+- **Importer et exporter** : `.zip`, dossiers, Word, PDF.
+- **Assistant IA** : GitHub Copilot ou votre propre clé API.
 
-- **Code, Visual & Review Modes**:
-  - **Code Mode**: Overleaf Classic Light & Prism Pure-Black Dark syntax highlighting (selectable independently of global UI theme), lossless code folding, smooth optical GPU zoom, hover MathJax SVG equation preview, and smart `\cite{}` / `\ref{}` / `\` autocompletion.
-  - **Visual Mode**: Rich WYSIWYG rendering of sections, custom LaTeX environments (`tcolorbox`, theorems, Beamer slides, equations), MathJax SVG formulas, and inline PNG/JPG/SVG/PDF figures with lossless round-trip editing.
-  - **Review Mode**: Line-by-line comments and replacement suggestions visible inline with one-click Accept / Reject.
-  - **AI Co-Author & Agent (`IA` / `Ctrl+Shift+A`)**: Docked contextual AI chat with **Agent** (edit, create, rename, and delete files/folders with **Request** confirmation or **Turbo** auto-apply) and **Ask** (read-only) modes, multi-file project awareness, drag-and-drop / `+` attachments (images, PDFs, text/code), per-project chat history, live compile-error auto-fix, and streaming diff cards. Powered per user by **GitHub Copilot** (Claude, GPT, Gemini on each user's Copilot Free/Student/Pro plan via isolated **Microsoft Copilot SDK 2.0**) and/or optional personal encrypted BYOK API keys (Google Gemini, OpenAI, Anthropic, GitHub Models).
-- **Interactive PDF Preview**:
-  - Self-hosted **PDF.js 6.2.108** with continuous optical GPU zoom, cross-page text selection, `Ctrl+F` in-PDF search, page jump, fullscreen mode, auto-compile on PDF download, and bidirectional SyncTeX jump (double-click any word in the PDF to jump to its `.tex` line).
-  - Multi-tier fast compilation pipeline: `latex.ytotech.com` → dedicated private TeX Live Docker compiler (`compiler/server.mjs`, direct `pdflatex` with warm per-user cache) → GitHub Actions TeX Live fallback for massive projects.
-- **Project Management & Collaboration**:
-  - Instant stale-while-revalidate file tree loading, single-request GitHub tree sync, atomic multi-file uploads (large `.zip` imports with automatic rate-limit retry), bulk multi-project `.zip` export, **Project Tags**, shared **Archive** (owner-controlled, visible to collaborators), **Trash** with restore/permanent delete, and version history with side-by-side diffs.
-  - **2-Step Private Sharing**: Invite collaborators selectively to private personal or organization GitHub repositories.
-  - **Real-Time E2E Encrypted Sync**: Live cursors and document edits over MQTT (`broker.emqx.io`) encrypted with AES-256-GCM and authenticated via Worker-signed ECDSA P-256 certificates.
-  - **Productivity & Mobile**: Direct clipboard image paste (`Ctrl+V`), Excel/Sheets table-to-`booktabs` converter, client-side Word (`.docx`) ↔ LaTeX conversion, authenticated DOI → BibTeX lookup (`/api/doi`), FR / EN interface, and responsive mobile/tablet layout.
 
----
+## L’installer chez soi
 
-## Security Architecture
+### Il vous faut
 
-- **Same-Origin `HttpOnly` Sessions**: `__Host-lnc_sess` (`HttpOnly; Secure; SameSite=Strict; Path=/`) encrypted with AES-256-GCM; zero tokens stored in `localStorage`.
-- **Zero Third-Party Scripts in CSP**: `script-src 'self' 'wasm-unsafe-eval'`, zero inline `<script>` or `on*=` handlers, self-hosted PDF.js 6.2.108 (`enableScripting: false`) and self-hosted MathJax 3 with DOM SVG sanitization (`<script>`, `<foreignObject>`, `on*`, external `href` stripped).
-- **Allowlisted GitHub Proxy (`/api/gh/*`)**: Strict path normalization, `/repositories/*` bypass block, owner-only protection on `.github/**`, deployment files, and force-push, plus non-admin write blocks on the hub repository.
-- **SSRF & Compiler Sandboxing**:
-  - `/api/doi` enforces strict DOI syntax and validates every HTTPS redirect hop against private/loopback/metadata IP ranges.
-  - `compiler/server.mjs` runs `pdflatex -no-shell-escape -no-parse-first-line` with `openin_any=p`/`openout_any=p`, rejects client-uploaded `.bcf`/`.aux` build artifacts, and strictly validates every `biber`/`bibtex` datasource path to prevent local file disclosure and SSRF.
-- **Distributed Revocation & Moderation**: Mandatory Cloudflare KV (`REVOKED_SESSIONS`, fail-closed `503`), numeric GitHub ID admin lock & bans, constant-time CSRF verification, and per-user rate limits.
-- **Automated Security Test Suite**: `node tests/security.test.mjs` (**50 automated tests**).
+- un compte GitHub et un compte Cloudflare (l’offre gratuite suffit pour commencer) ;
+- [Node.js](https://nodejs.org/) (version LTS récente) et Git.
 
-See [SECURITY.md](SECURITY.md), [ARCHITECTURE_SECURITY.md](ARCHITECTURE_SECURITY.md), and [DEPLOY.md](DEPLOY.md) for full details.
-
----
-
-## Repository Structure
-
-```text
-web/                  Frontend source (index.html, app.js)
-ui/                   Design tokens (tokens.css) and self-hosted MathJax bundle
-worker/               Cloudflare Worker API/Auth gateway + synced static assets (worker/public/)
-compiler/             Optional self-hosted fast TeX Live Docker server (Render / HF Spaces / VPS)
-ai-agent/             Optional isolated Microsoft Copilot SDK 2.0 multi-tenant Docker server (Render / VPS)
-server/               Local Antigravity MCP plugin server (optional desktop companion)
-tests/                Automated security & non-regression test suite (security.test.mjs)
-```
-
----
-
-## Self-Hosting Quick Start
+### 1. Récupérer le projet
 
 ```bash
-# 1. Sync web assets into worker/public/
-node worker/scripts/sync-assets.mjs
-
-# 2. Configure and deploy the Cloudflare Worker
-cd worker
+git clone https://github.com/naimchaara/latexnc.git
+cd latexnc/worker
 npm install
 cp wrangler.example.toml wrangler.toml
-npx wrangler kv namespace create REVOKED_SESSIONS
-# Paste the KV namespace ID and public vars into worker/wrangler.toml
+npx wrangler login
+```
 
-npx wrangler secret put SESSION_SECRET        # >= 32 random chars
+### 2. Préparer GitHub
+
+1. Créez une organisation et un dépôt « hub » avec les *Issues* activées. Il sert aux invitations et à la modération.
+2. Dans **Settings → Developer settings → OAuth Apps**, créez une application.
+3. Mettez l’adresse de votre site (`https://<nom>.<sous-domaine>.workers.dev/`) dans **Homepage URL** et **Authorization callback URL**.
+4. Notez le *Client ID* et générez un *Client Secret*.
+
+### 3. Configurer le Worker
+
+Créez l’espace qui permet de révoquer les sessions :
+
+```bash
+npx wrangler kv namespace create REVOKED_SESSIONS
+```
+
+Dans `wrangler.toml`, collez l’identifiant obtenu dans le bloc `kv_namespaces`, puis renseignez `ALLOWED_ORIGINS` (l’adresse du site, sans `/` final), `HUB_ORG` et `HUB_REPO`.
+
+Pour réserver le site à certaines personnes, ajoutez leurs identifiants numériques GitHub dans `ALLOWED_GITHUB_IDS`.
+
+### 4. Ajouter les secrets
+
+```bash
+npx wrangler secret put SESSION_SECRET        # au moins 32 caractères aléatoires
 npx wrangler secret put GITHUB_CLIENT_ID
 npx wrangler secret put GITHUB_CLIENT_SECRET
-npx wrangler secret put ADMIN_GITHUB_ID       # numeric GitHub user ID
-# Optional private TeX Live compiler (see compiler/README.md):
-# npx wrangler secret put COMPILER_URL
-# npx wrangler secret put COMPILER_API_KEY
-# Optional isolated Copilot SDK 2.0 server (see ai-agent/README.md):
-# npx wrangler secret put AI_AGENT_URL
-# npx wrangler secret put AI_AGENT_API_KEY
+npx wrangler secret put ADMIN_GITHUB_ID       # votre identifiant numérique GitHub
+```
 
+Votre identifiant numérique est le champ `id` de `https://api.github.com/users/<votre-pseudo>`. Ne mettez jamais ces secrets dans Git.
+
+### 5. Mettre en ligne
+
+```bash
 npx wrangler deploy
 ```
 
-Run the security suite locally anytime:
+La copie des fichiers de `web/` vers `worker/public/` se fait automatiquement.
+
+### Options
+
+- Compilateur privé : voir [`compiler/README.md`](compiler/README.md).
+- Assistant Copilot : voir [`ai-agent/README.md`](ai-agent/README.md).
+
+Lancer les tests depuis la racine du projet :
 
 ```bash
 node tests/security.test.mjs
 ```
 
----
+## En savoir plus
 
-## License
+[Sécurité](SECURITY.md) · [Architecture](ARCHITECTURE_SECURITY.md) · [Déploiement détaillé](DEPLOY.md)
 
-[MIT](LICENSE)
+## Licence
+
+[MIT](LICENSE) © 2026 Naïm Chaara
+
