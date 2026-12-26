@@ -3892,10 +3892,13 @@ jobs:
     const rowRect = hlRow.getBoundingClientRect();
     if (!stageRect.width || !rowRect.height) return;
 
+    const dpr = window.devicePixelRatio || 1;
+    const snapPx = (v) => Math.round(v * dpr) / dpr;
     const lineH = parseFloat(getComputedStyle(ed).lineHeight) || (codeFontSize * 1.52);
     const isWrapped = rowRect.height > lineH + 2;
-    const caretH = isWrapped ? lineH : rowRect.height;
-    const caretW = Math.max(2, Math.min(3.5, Math.round(caretH * 0.11 * 2) / 2));
+    // Strictly constant height & physical-pixel-locked width (zero shimmer/variation across lines or DPI scaling!)
+    const caretH = snapPx(lineH);
+    const caretW = Math.max(2, Math.round(2.2 * dpr)) / dpr;
     let x = rowRect.left - stageRect.left;
     let y = rowRect.top - stageRect.top;
 
@@ -3971,7 +3974,7 @@ jobs:
     const clampedX = Math.max(2, Math.min(stageRect.width - caretW - 2, x));
     caret.style.width = `${caretW}px`;
     caret.style.height = `${caretH}px`;
-    caret.style.transform = `translate3d(${Math.round(clampedX)}px, ${Math.round(y * 2) / 2}px, 0)`;
+    caret.style.transform = `translate3d(${snapPx(clampedX)}px, ${snapPx(y)}px, 0)`;
     caret.classList.add('visible');
     if (keepSolid) {
       caret.classList.add('solid');
