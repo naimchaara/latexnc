@@ -1053,9 +1053,38 @@
   .code-area {
     position: absolute; inset: 0; width: 100%; height: 100%;
     z-index: 2; resize: none; background: transparent;
-    color: transparent; caret-color: var(--ed-text);
+    color: transparent; caret-color: #0B1220;
     -webkit-text-fill-color: transparent; outline: none;
     overflow: hidden;
+  }
+  .ed-theme-dark .code-area,
+  .ed-theme-monokai .code-area,
+  .ed-theme-solarized .code-area,
+  .ed-theme-nord .code-area,
+  .ed-theme-dracula .code-area { caret-color: #FFFFFF; }
+  .code-shell.has-custom-caret:not(.ime-composing) .code-area { caret-color: transparent !important; }
+  @keyframes lncCaretBlink {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0; }
+  }
+  .code-caret {
+    position: absolute; top: 0; left: 0;
+    width: 2.5px; height: 18px; border-radius: 1px;
+    background: #0B1220;
+    z-index: 3; pointer-events: none;
+    display: none;
+    will-change: transform, opacity;
+    animation: lncCaretBlink 1.06s step-end infinite;
+  }
+  .code-caret.visible { display: block; }
+  .code-caret.solid { animation: none; opacity: 1; }
+  .ed-theme-dark .code-caret,
+  .ed-theme-monokai .code-caret,
+  .ed-theme-solarized .code-caret,
+  .ed-theme-nord .code-caret,
+  .ed-theme-dracula .code-caret {
+    background: #FFFFFF;
+    box-shadow: 0 0 2px rgba(255, 255, 255, 0.45);
   }
   .code-area:focus, .code-area:focus-visible { outline: none !important; box-shadow: none !important; border: none !important; }
   .code-area::selection { background: var(--ed-selection); color: transparent; }
@@ -2923,6 +2952,7 @@
               <div class="code-stage" id="code-stage">
                 <pre class="code-highlight" id="code-highlight" aria-hidden="true"></pre>
                 <textarea class="code-area" id="code-editor" spellcheck="false"></textarea>
+                <div class="code-caret" id="code-caret" aria-hidden="true"></div>
                 <div class="remote-cursors-layer" id="remote-cursors-layer" aria-hidden="true"></div>
                 <div class="code-review-inline-layer" id="code-review-inline-layer" aria-label="Propositions de révision"></div>
               </div>

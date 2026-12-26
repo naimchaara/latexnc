@@ -3843,10 +3843,140 @@ jobs:
     return out.join('');
   }
 
-  function updateWebActiveLine() {
+  // Fast zero-allocation line & column lookup from textarea offset
+  function getLineColFromOffset(val, pos) {
+    let ln = 1;
+    let lineStart = 0;
+    let idx = val.indexOf('\n');
+    while (idx !== -1 && idx < pos) {
+      ln++;
+      lineStart = idx + 1;
+      idx = val.indexOf('\n', lineStart);
+    }
+    return { ln, col: pos - lineStart, lineStart };
+  }
+
+  let caretBlinkTimer = 0;
+  let caretComposing = false;
+  let caretRange = null;
+
+  function hideCustomCaret() {
+    const c = $('code-caret');
+    if (c) c.classList.remove('visible', 'solid');
+  }
+
+  function updateCustomCaret(keepSolid = false) {
     const ed = $('code-editor');
-    const pos = ed.selectionStart || 0;
-    const ln = ed.value.slice(0, pos).split('\n').length;
+    const hl = $('code-highlight');
+    const stage = $('code-stage');
+    const shell = $('code-shell');
+    const caret = $('code-caret');
+    if (!ed || !hl || !stage || !caret) return;
+    if (shell) shell.classList.add('has-custom-caret');
+
+    if (caretComposing || document.activeElement !== ed || ed.selectionStart !== ed.selectionEnd) {
+      caret.classList.remove('visible', 'solid');
+      return;
+    }
+
+    const val = ed.value || '';
+    const pos = Math.max(0, Math.min(val.length, ed.selectionStart || 0));
+    const { ln, col } = getLineColFromOffset(val, pos);
+    const hlRow = hl.children[ln - 1];
+    if (!hlRow) {
+      caret.classList.remove('visible', 'solid');
+      return;
+    }
+
+    const stageRect = stage.getBoundingClientRect();
+    const rowRect = hlRow.getBoundingClientRect();
+    if (!stageRect.width || !rowRect.height) return;
+
+    const lineH = parseFloat(getComputedStyle(ed).lineHeight) || (codeFontSize * 1.52);
+    const caretH = Math.max(12, Math.round(lineH * 0.94));
+    let x = rowRect.left - stageRect.left;
+    let y = rowRect.top - stageRect.top + (lineH - caretH) * 0.5;
+
+    if (col > 0) {
+      // Collect text nodes inside this single .hl-line (typically 1-12 nodes -> <0.03ms)
+      const nodes = [];
+      const walk = (n) => {
+        for (let ch = n.firstChild; ch; ch = ch.nextSibling) {
+          if (ch.nodeType === 3) {
+            if (ch.nodeValue && ch.nodeValue.length) nodes.push(ch);
+          } else if (ch.nodeType === 1) {
+            walk(ch);
+          }
+        }
+      };
+      walk(hlRow);
+
+      let totalLen = 0;
+      for (let i = 0; i < nodes.length; i++) totalLen += nodes[i].nodeValue.length;
+
+      if (nodes.length && totalLen > 0) {
+        if (!caretRange) caretRange = document.createRange();
+        let rect = null;
+        if (col < totalLen) {
+          let seen = 0;
+          for (let i = 0; i < nodes.length; i++) {
+            const nd = nodes[i];
+            const nl = nd.nodeValue.length;
+            if (col < seen + nl) {
+              const off = col - seen;
+              const code = nd.nodeValue.charCodeAt(off);
+              const step = (code >= 0xD800 && code <= 0xDBFF && off + 1 < nl) ? 2 : 1;
+              try {
+                caretRange.setStart(nd, off);
+                caretRange.setEnd(nd, off + step);
+                const rects = caretRange.getClientRects();
+                if (rects && rects.length) rect = rects[0];
+              } catch (_) {}
+              break;
+            }
+            seen += nl;
+          }
+          if (rect && rect.height > 0) {
+            x = rect.left - stageRect.left;
+            y = (rect.top + rect.bottom) * 0.5 - stageRect.top - caretH * 0.5;
+          }
+        } else {
+          // End of logical line: measure right edge of the last character on this line
+          const lastNd = nodes[nodes.length - 1];
+          const nl = lastNd.nodeValue.length;
+          const lastCode = lastNd.nodeValue.charCodeAt(nl - 1);
+          const step = (lastCode >= 0xDC00 && lastCode <= 0xDFFF && nl >= 2) ? 2 : 1;
+          try {
+            caretRange.setStart(lastNd, nl - step);
+            caretRange.setEnd(lastNd, nl);
+            const rects = caretRange.getClientRects();
+            if (rects && rects.length) rect = rects[rects.length - 1];
+          } catch (_) {}
+          if (rect && rect.height > 0) {
+            x = rect.right - stageRect.left;
+            y = (rect.top + rect.bottom) * 0.5 - stageRect.top - caretH * 0.5;
+          }
+        }
+      }
+    }
+
+    const clampedX = Math.max(2, Math.min(stageRect.width - 4, x));
+    caret.style.height = `${caretH}px`;
+    caret.style.transform = `translate3d(${Math.round(clampedX * 2) / 2}px, ${Math.round(y * 2) / 2}px, 0)`;
+    caret.classList.add('visible');
+    if (keepSolid) {
+      caret.classList.add('solid');
+      clearTimeout(caretBlinkTimer);
+      caretBlinkTimer = setTimeout(() => { caret.classList.remove('solid'); }, 480);
+    }
+  }
+
+  function updateWebActiveLine(keepSolid = false, skipCaret = false) {
+    const ed = $('code-editor');
+    if (!ed) return;
+    const val = ed.value || '';
+    const pos = Math.max(0, Math.min(val.length, ed.selectionStart || 0));
+    const { ln } = getLineColFromOffset(val, pos);
     if (ln !== state.activeLineNum) {
       const prev = state.activeLineNum;
       state.activeLineNum = ln;
@@ -3864,6 +3994,7 @@ jobs:
         renderWebEditor();
       }
     }
+    if (!skipCaret) updateCustomCaret(keepSolid);
   }
 
   let isCodeZooming = false;
@@ -3909,6 +4040,7 @@ jobs:
         gutKids[updates[k][0]].style.height = updates[k][1];
       }
       if (typeof window.lncPositionInlineReviewCards === 'function') window.lncPositionInlineReviewCards();
+      updateCustomCaret(false);
     });
   }
   if (typeof ResizeObserver !== 'undefined' && $('code-stage')) {
@@ -3964,6 +4096,7 @@ jobs:
           }
           scheduleWebOutline();
           scheduleWordPageCount();
+          updateCustomCaret(true);
           return;
         }
       }
@@ -4023,6 +4156,7 @@ jobs:
     if (fastSingleLine) scheduleWebOutline();
     else renderWebOutline();
     scheduleWordPageCount();
+    updateCustomCaret(fastSingleLine);
   }
 
   // Native Single-Scroller (#code-shell) — ZERO JS runs on scroll! Gutter, syntax highlight, textarea & remote cursors scroll together on GPU at 120fps!
@@ -6815,7 +6949,7 @@ jobs:
   }
 
   $('code-editor').oninput = () => {
-    updateWebActiveLine();
+    updateWebActiveLine(true, true);
     renderWebEditor(true);
     ensureCaretVisible();
     updateEditorAutocomplete();
@@ -6830,20 +6964,46 @@ jobs:
     scheduleAutoSave();
     scheduleAutoCompile();
   };
-  $('code-editor').addEventListener('click', () => { updateWebActiveLine(); updateEditorAutocomplete(); scheduleRealtimeBroadcast(false); });
-  $('code-editor').addEventListener('keyup', (e) => {
+  // Zero-delay active-line band & custom caret tracking (instant on mouse press, arrow repeat, selection & focus!)
+  const _codeEdEl = $('code-editor');
+  if ($('code-shell')) $('code-shell').classList.add('has-custom-caret');
+  document.addEventListener('selectionchange', () => {
+    if (document.activeElement === _codeEdEl) updateWebActiveLine(true);
+  });
+  _codeEdEl.addEventListener('pointerdown', () => {
+    queueMicrotask(() => updateWebActiveLine(true));
+    requestAnimationFrame(() => updateWebActiveLine(true));
+  }, { passive: true });
+  _codeEdEl.addEventListener('focus', () => {
+    updateWebActiveLine(true);
+    requestAnimationFrame(() => updateCustomCaret(true));
+  });
+  _codeEdEl.addEventListener('blur', hideCustomCaret);
+  _codeEdEl.addEventListener('compositionstart', () => {
+    caretComposing = true;
+    if ($('code-shell')) $('code-shell').classList.add('ime-composing');
+    hideCustomCaret();
+  });
+  _codeEdEl.addEventListener('compositionend', () => {
+    caretComposing = false;
+    if ($('code-shell')) $('code-shell').classList.remove('ime-composing');
+    updateWebActiveLine(true);
+  });
+  _codeEdEl.addEventListener('click', () => { updateWebActiveLine(true); updateEditorAutocomplete(); scheduleRealtimeBroadcast(false); });
+  _codeEdEl.addEventListener('keyup', (e) => {
     if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key)) updateEditorAutocomplete();
-    updateWebActiveLine();
+    updateWebActiveLine(true);
     if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp', 'Enter', 'Home', 'End'].includes(e.key)) ensureCaretVisible();
     scheduleRealtimeBroadcast(false);
   });
   let navCaretRaf = 0;
-  $('code-editor').addEventListener('keydown', (e) => {
+  _codeEdEl.addEventListener('keydown', (e) => {
     if (!e.ctrlKey && !e.metaKey && !e.altKey && ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) {
+      queueMicrotask(() => updateWebActiveLine(true));
       if (!navCaretRaf) {
         navCaretRaf = requestAnimationFrame(() => {
           navCaretRaf = 0;
-          updateWebActiveLine();
+          updateWebActiveLine(true);
           ensureCaretVisible();
         });
       }
