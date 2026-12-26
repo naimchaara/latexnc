@@ -7,6 +7,9 @@
 //  - All built-in tool permission requests explicitly denied; sessions disconnected immediately in finally{}
 import http from 'node:http';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { CopilotClient } from '@microsoft/copilot-sdk';
 
 const PORT = parseInt(process.env.PORT || '8788', 10);
@@ -74,34 +77,40 @@ function normalizeModelList(raw) {
 }
 
 async function withIsolatedCopilotClient(userToken, fn) {
-  // Try v2.0 nested github.token first, then gitHubToken (capital H), then legacy githubToken
+  // SDK 2.0 empty mode strictly requires an explicit baseDirectory (or sessionFs).
+  // We allocate an isolated ephemeral temp dir per request and wipe it in finally{}.
+  const baseDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'lnc-cp-'));
   const optionVariants = [
-    { mode: 'empty', github: { token: userToken, useLoggedInUser: false }, gitHubToken: userToken, useLoggedInUser: false },
-    { mode: 'empty', github: { token: userToken, useLoggedInUser: false } },
-    { mode: 'empty', gitHubToken: userToken, useLoggedInUser: false },
-    { mode: 'empty', githubToken: userToken, useLoggedInUser: false },
+    { mode: 'empty', baseDirectory, github: { token: userToken, useLoggedInUser: false }, gitHubToken: userToken, githubToken: userToken, useLoggedInUser: false },
+    { mode: 'empty', baseDirectory, github: { token: userToken, useLoggedInUser: false } },
+    { mode: 'empty', baseDirectory, gitHubToken: userToken, useLoggedInUser: false },
+    { mode: 'empty', baseDirectory, githubToken: userToken, useLoggedInUser: false },
   ];
   let lastErr = null;
-  for (let i = 0; i < optionVariants.length; i++) {
-    const opts = optionVariants[i];
-    let client = null;
-    try {
-      client = new CopilotClient(opts);
-      if (typeof client.start === 'function') await client.start();
-      return await fn(client);
-    } catch (err) {
-      lastErr = err;
-      const msg = String(err && err.message || err);
-      // Only retry alternate option shapes if the error looks like an option/auth-shape mismatch
-      const retryable = i < optionVariants.length - 1 && /option|schema|unknown|invalid|token|auth|unauthenticated|credential|not logged/i.test(msg);
-      if (!retryable) throw err;
-    } finally {
-      if (client && typeof client.stop === 'function') {
-        try { await client.stop(); } catch (_) {}
+  try {
+    for (let i = 0; i < optionVariants.length; i++) {
+      const opts = optionVariants[i];
+      let client = null;
+      try {
+        client = new CopilotClient(opts);
+        if (typeof client.start === 'function') await client.start();
+        return await fn(client);
+      } catch (err) {
+        lastErr = err;
+        const msg = String(err && err.message || err);
+        // Only retry alternate option shapes if the error looks like an option/auth-shape mismatch
+        const retryable = i < optionVariants.length - 1 && /option|schema|unknown|invalid|token|auth|unauthenticated|credential|not logged/i.test(msg);
+        if (!retryable) throw err;
+      } finally {
+        if (client && typeof client.stop === 'function') {
+          try { await client.stop(); } catch (_) {}
+        }
       }
     }
+    throw lastErr || new Error('COPILOT_CLIENT_INIT_FAILED');
+  } finally {
+    try { fs.rmSync(baseDirectory, { recursive: true, force: true }); } catch (_) {}
   }
-  throw lastErr || new Error('COPILOT_CLIENT_INIT_FAILED');
 }
 
 const server = http.createServer(async (req, res) => {
@@ -142,7 +151,17 @@ const server = http.createServer(async (req, res) => {
     activeSessions++;
     try {
       const models = await withIsolatedCopilotClient(auth.userToken, async (client) => {
-        const raw = await client.listModels();
+        let raw;
+        try {
+          raw = await client.listModels();
+        } catch (err) {
+          const m = String(err && err.message || '');
+          if (/auth|token|logged|credential/i.test(m)) {
+            raw = await client.listModels({ github: { token: auth.userToken } });
+          } else {
+            throw err;
+          }
+        }
         return normalizeModelList(raw);
       });
       if (modelListCache.size > 500) modelListCache.delete(modelListCache.keys().next().value);
@@ -208,22 +227,36 @@ const server = http.createServer(async (req, res) => {
 
     try {
       await withIsolatedCopilotClient(auth.userToken, async (client) => {
-        const sessionOpts = {
+        const denyPerm = async () => ({ kind: 'denied-by-rules' });
+        const baseSession = {
           streaming: true,
-          events: { streaming: true },
           availableTools: [],
-          // Deny EVERY built-in tool request (no shell, no filesystem, no network from agent)
-          onPermissionRequest: async () => ({ kind: 'denied-by-rules' }),
-          permissions: { onRequest: async () => ({ kind: 'denied-by-rules' }) },
+          onPermissionRequest: denyPerm,
         };
         if (requestedModel && requestedModel !== 'auto' && /^[A-Za-z0-9._:/-]{1,80}$/.test(requestedModel)) {
-          sessionOpts.model = requestedModel;
+          baseSession.model = requestedModel;
         }
         if (systemPrompt) {
-          sessionOpts.systemMessage = { mode: 'replace', content: systemPrompt };
+          baseSession.systemMessage = { mode: 'replace', content: systemPrompt };
         }
+        const sessionOptsV2 = {
+          ...baseSession,
+          github: { token: auth.userToken },
+          events: { streaming: true },
+          permissions: { onRequest: denyPerm },
+        };
 
-        const session = await client.createSession(sessionOpts);
+        let session;
+        try {
+          session = await client.createSession(sessionOptsV2);
+        } catch (err) {
+          const m = String(err && err.message || '');
+          if (/option|schema|unknown|invalid/i.test(m)) {
+            session = await client.createSession({ ...baseSession, github: { token: auth.userToken } });
+          } else {
+            throw err;
+          }
+        }
         let streamedAny = false;
         try {
           if (typeof session.on === 'function') {

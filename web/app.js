@@ -1234,8 +1234,8 @@
         } catch (_) {}
       }
       const oauthUrl = oauthClientId
-        ? `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(oauthClientId)}&redirect_uri=${encodeURIComponent(location.origin + '/')}&scope=repo%20delete_repo%20read:org%20workflow&state=${encodeURIComponent(elevState)}`
-        : 'https://github.com/settings/tokens/new?scopes=repo,delete_repo,read:org,workflow&description=LaTeXNC+Web';
+        ? `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(oauthClientId)}&redirect_uri=${encodeURIComponent(location.origin + '/')}&scope=repo%20delete_repo%20read:org%20read:user%20workflow&state=${encodeURIComponent(elevState)}`
+        : 'https://github.com/settings/tokens/new?scopes=repo,delete_repo,read:org,read:user,workflow&description=LaTeXNC+Web';
       $('del-proj-body').innerHTML = `
         <div style="font-size:13px;line-height:1.5;">
           GitHub a refusé la suppression définitive (<code>${esc(permFailed[0].msg)}</code>).<br/>
@@ -13000,7 +13000,7 @@ jobs:
             sessionStorage.setItem('latexnc_post_oauth_ai', '1');
           }
         } catch (_) {}
-        window.lncStartGithubOAuth('repo read:org workflow');
+        window.lncStartGithubOAuth('repo read:org read:user workflow');
       };
     }
 
@@ -13830,7 +13830,12 @@ jobs:
     if (cfg.hubRepo) state.hubRepo = cfg.hubRepo;
     if (cfg.clientId) oauthClientId = cfg.clientId;
     updateLandingLinks();
-    setupOAuthButton(oauthClientId);
+    if ($('oauth-loading-box')) $('oauth-loading-box').style.display = 'none';
+    if (oauthClientId) {
+      setupOAuthButton(oauthClientId);
+    } else if ($('key-login-box')) {
+      $('key-login-box').style.display = 'flex';
+    }
   }
 
   function setupOAuthButton(clientId) {
@@ -13840,14 +13845,15 @@ jobs:
       try { sessionStorage.setItem('latexnc_oauth_state', st); } catch (_) {}
       return `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent(scopes)}&state=${encodeURIComponent(st)}`;
     };
-    window.lncStartGithubOAuth = (scopes = 'repo read:org workflow') => {
+    window.lncStartGithubOAuth = (scopes = 'repo read:org read:user workflow') => {
       location.href = startOAuthWithState(scopes);
     };
     $('btn-oauth-login').href = '#';
     $('btn-oauth-login').onclick = (ev) => {
       ev.preventDefault();
-      window.lncStartGithubOAuth('repo read:org workflow');
+      window.lncStartGithubOAuth('repo read:org read:user workflow');
     };
+    if ($('oauth-loading-box')) $('oauth-loading-box').style.display = 'none';
     $('oauth-oneclick-box').style.display = 'flex';
     $('key-login-box').style.display = 'none';
   }
@@ -13857,9 +13863,16 @@ jobs:
       .then((r) => r.json())
       .then((d) => {
         if (d && d.config) applyPublicConfig(d.config);
+        else {
+          if ($('oauth-loading-box')) $('oauth-loading-box').style.display = 'none';
+          if (!oauthClientId && $('key-login-box')) $('key-login-box').style.display = 'flex';
+        }
         if (d && d.authenticated && d.user) return loginWithWorkerSession(d.user, d.isSiteAdmin, d.csrfToken, d.adminIds);
       })
-      .catch(() => {});
+      .catch(() => {
+        if ($('oauth-loading-box')) $('oauth-loading-box').style.display = 'none';
+        if (!oauthClientId && $('key-login-box')) $('key-login-box').style.display = 'flex';
+      });
   }
 
   if (oauthClientId) setupOAuthButton(oauthClientId);
@@ -13964,7 +13977,8 @@ jobs:
     'Filtrer les utilisateurs...':'Filter users...','Bannir un @login GitHub...':'Ban a GitHub @login...','Bannir':'Ban','Débannir':'Unban',
     'Rechercher un profil ou saisir un @login...':'Search a profile or enter a @login...','Login GitHub sélectionné ou saisi (ex: prenom-nom)':'Selected or typed GitHub login (e.g. first-last)','Lecture & Écriture':'Read & Write',
     'Connectez-vous avec votre compte GitHub':'Sign in with your GitHub account','Se connecter avec GitHub':'Sign in with GitHub','LaTeXNC Web — Éditeur LaTeX collaboratif':'LaTeXNC Web — Collaborative LaTeX Editor',
-    'Connexion officielle GitHub en 1 clic — vos projets privés restent 100 % privés sur votre compte.':'Official 1-click GitHub sign-in — your private projects remain 100% private on your account.',
+    'Connexion officielle GitHub OAuth en 1 clic — vos projets privés restent 100 % privés et votre abonnement GitHub Copilot est directement compatible.':'Official 1-click GitHub OAuth sign-in — your private projects remain 100% private and your GitHub Copilot subscription works out of the box.',
+    'Chargement…':'Loading…',
     'Votre clé est scellée côté serveur dans un cookie HttpOnly chiffré (aucun stockage dans localStorage) et vos invitations sont acceptées automatiquement.':'Your token is sealed server-side in an encrypted HttpOnly cookie (never stored in localStorage) and your invitations are accepted automatically.',
     'Accès suspendu':'Access suspended','Votre compte GitHub a été banni de LaTeXNC par l’administrateur.':'Your GitHub account has been banned from LaTeXNC by the administrator.',
     'Importer (.zip / dossier / fichiers)':'Import (.zip / folder / files)','Coller du code':'Paste code','Nouveau modèle':'New template','Rapport ULB':'ULB Report',

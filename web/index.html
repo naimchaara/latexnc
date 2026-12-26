@@ -2324,11 +2324,12 @@
     <div class="step-box">
       <div class="step-title">Connectez-vous avec votre compte GitHub</div>
       <div class="step-desc" id="login-desc">Accédez immédiatement à votre <strong>espace privé personnel</strong> (stocké en privé sur votre propre GitHub), créez ou importez vos projets LaTeX (<code>.zip</code>, dossiers, modèles) et collaborez en direct avec d’autres membres LaTeXNC.</div>
+      <div id="oauth-loading-box" style="font-size:12px;color:var(--text-3);">Chargement…</div>
       <div id="oauth-oneclick-box" style="display:none;flex-direction:column;gap:8px;">
         <div><a class="btn btn-ol" id="btn-oauth-login" href="#"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg> Se connecter avec GitHub</a></div>
-        <div style="font-size:11.5px;color:var(--text-3);">Connexion officielle GitHub en 1 clic — vos projets privés restent 100 % privés sur votre compte.</div>
+        <div style="font-size:11.5px;color:var(--text-3);">Connexion officielle GitHub OAuth en 1 clic — vos projets privés restent 100 % privés et votre abonnement GitHub Copilot est directement compatible.</div>
       </div>
-      <div id="key-login-box" style="display:flex;flex-direction:column;gap:8px;">
+      <div id="key-login-box" style="display:none;flex-direction:column;gap:8px;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <a class="btn" id="btn-gen-token" href="https://github.com/settings/tokens/new?scopes=repo,read:org,workflow&description=LaTeXNC+Web" target="_blank" rel="noopener"><svg class="ui-ico" viewBox="0 0 24 24"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> 1. Obtenir ma clé d’accès GitHub</a>
           <span style="font-size:11.5px;color:var(--text-3);">(cliquez sur <strong>Generate token</strong> en bas de la page GitHub)</span>
