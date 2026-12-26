@@ -10368,7 +10368,7 @@ jobs:
       return clone.outerHTML;
     }
 
-    window.lncRenderMathSvg = async (rawTex, display = false) => {
+    function normalizeMathTexForCache(rawTex) {
       let tex = String(rawTex || '').replace(/\r\n/g, '\n').split('\n').map((l) => {
         for (let j = 0; j < l.length; j++) if (l[j] === '%' && !isEsc(l, j)) return l.slice(0, j);
         return l;
@@ -10379,6 +10379,19 @@ jobs:
       if (/^\\begin\{(equation|displaymath|math)\*?\}/.test(tex)) {
         tex = tex.replace(/^\\begin\{(?:equation|displaymath|math)\*?\}/, '').replace(/\\end\{(?:equation|displaymath|math)\*?\}\s*$/, '').trim();
       }
+      return tex;
+    }
+
+    window.lncGetCachedMathSvg = (rawTex, display = false) => {
+      const tex = normalizeMathTexForCache(rawTex);
+      if (!tex) return '';
+      const { hash } = extractMacrosCached();
+      const cacheKey = `vis|${tex}|${hash}|${display ? 1 : 0}`;
+      return svgCache.get(cacheKey) || '';
+    };
+
+    window.lncRenderMathSvg = async (rawTex, display = false) => {
+      const tex = normalizeMathTexForCache(rawTex);
       if (!tex) return '';
       const { macros, hash } = extractMacrosCached();
       const cacheKey = `vis|${tex}|${hash}|${display ? 1 : 0}`;
@@ -15190,9 +15203,47 @@ jobs:
       return true;
     }
 
-    // Safe DOM-only inline markdown renderer (bold, inline code) — ZERO raw HTML injection!
+    // Guard: never typeset document-level LaTeX source commands as math (only mathematical equations!)
+    const AI_NON_MATH_LATEX_RE = /\\(?:documentclass|usepackage|usetheme|setbeamertemplate|defbeamertemplate|includegraphics|section|subsection|subsubsection|chapter|title|author|institute|date|maketitle|tableofcontents|bibliography|bibliographystyle|input|include|definecolor|newcommand|renewcommand|setlength|hspace|vspace|begin\{(?:document|frame|figure|table|center|minipage|itemize|enumerate|tabular|tikzpicture|beamercolorbox)\})/;
+
+    function createAiMathNode(tex, display) {
+      const el = document.createElement(display ? 'div' : 'span');
+      el.className = (display ? 'ai-math-block' : 'ai-math-inline') + ' notranslate';
+      el.setAttribute('translate', 'no');
+      el.title = tex;
+      const cached = typeof window.lncGetCachedMathSvg === 'function' ? window.lncGetCachedMathSvg(tex, display) : '';
+      if (cached) {
+        el.innerHTML = cached;
+      } else {
+        const fb = document.createElement('span');
+        fb.className = 'ai-math-pending';
+        fb.textContent = tex;
+        el.appendChild(fb);
+        if (typeof window.lncRenderMathSvg === 'function') {
+          window.lncRenderMathSvg(tex, display).then((svgHtml) => {
+            if (!el.isConnected || !svgHtml) return;
+            if (svgHtml.includes('class="math-err"')) return;
+            el.innerHTML = svgHtml;
+          }).catch(() => {});
+        }
+      }
+      return el;
+    }
+
+    function looksLikeValidInlineDollarMath(inner) {
+      const t = String(inner || '');
+      if (!t || t.length > 260 || t.includes('\n')) return false;
+      if (/^\s|\s$/.test(t)) return false; // currency/prose guard: no leading or trailing space inside $...$
+      if (AI_NON_MATH_LATEX_RE.test(t)) return false;
+      // Reject obvious currency fragments like "$50 et $100" where inner starts with digits + words and no math symbols
+      if (/^\d[\d.,]*\s+[a-zA-ZÀ-ÿ]/.test(t) && !/[\\^_=<>±×÷∈∀∃∑∫∂]/.test(t)) return false;
+      return true;
+    }
+
+    // Safe DOM-only inline markdown + LaTeX math renderer — ZERO raw HTML injection!
+    // Priority: 1) `inline code` (never math-rendered!)  2) \(...\) / \[...\] / $$...$$ / $...$ (equations only)  3) **bold**
     function appendSafeInlineText(parent, text) {
-      const re = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g;
+      const re = /(`[^`\n]+`|\\\[[\s\S]+?\\\]|\$\$[\s\S]+?\$\$|\\\([\s\S]+?\\\)|(?<!\\)\$(?!\$)([^$\n]+?)(?<!\\)\$|\*\*[^*\n]+\*\*)/g;
       let last = 0;
       let m;
       while ((m = re.exec(text)) !== null) {
@@ -15205,10 +15256,28 @@ jobs:
           code.style.cssText = 'padding:1px 4px;border-radius:4px;background:var(--bg-2);border:1px solid var(--border-1);font-family:var(--font-mono);font-size:11.5px;';
           code.textContent = tok.slice(1, -1);
           parent.appendChild(code);
-        } else {
+        } else if (tok.startsWith('\\[') && tok.endsWith('\\]')) {
+          const inner = tok.slice(2, -2).trim();
+          if (inner && !AI_NON_MATH_LATEX_RE.test(inner)) parent.appendChild(createAiMathNode(inner, true));
+          else parent.appendChild(document.createTextNode(tok));
+        } else if (tok.startsWith('$$') && tok.endsWith('$$')) {
+          const inner = tok.slice(2, -2).trim();
+          if (inner && !AI_NON_MATH_LATEX_RE.test(inner)) parent.appendChild(createAiMathNode(inner, true));
+          else parent.appendChild(document.createTextNode(tok));
+        } else if (tok.startsWith('\\(') && tok.endsWith('\\)')) {
+          const inner = tok.slice(2, -2).trim();
+          if (inner && !AI_NON_MATH_LATEX_RE.test(inner)) parent.appendChild(createAiMathNode(inner, false));
+          else parent.appendChild(document.createTextNode(tok));
+        } else if (tok.startsWith('$') && tok.endsWith('$')) {
+          const inner = tok.slice(1, -1);
+          if (looksLikeValidInlineDollarMath(inner)) parent.appendChild(createAiMathNode(inner.trim(), false));
+          else parent.appendChild(document.createTextNode(tok));
+        } else if (tok.startsWith('**') && tok.endsWith('**')) {
           const st = document.createElement('strong');
-          st.textContent = tok.slice(2, -2);
+          appendSafeInlineText(st, tok.slice(2, -2));
           parent.appendChild(st);
+        } else {
+          parent.appendChild(document.createTextNode(tok));
         }
         last = m.index + tok.length;
       }
@@ -15723,26 +15792,169 @@ jobs:
       msgBox.scrollTop = msgBox.scrollHeight;
     }
 
-    async function gatherProjectContext() {
-      const allSafeFiles = (state.files || []).filter((f) => !isProtectedAiPath(f.path));
-      const projectTree = allSafeFiles.map((f) => f.path);
-      const files = [];
-      const activeObj = allSafeFiles.find((f) => f.path === state.activeFile);
-      if (activeObj && activeObj.isText && !activeObj.isImage && ed) {
-        files.push({ path: activeObj.path, content: getEditorFullText().slice(0, 60000) });
+    function normalizeSearchTokens(str) {
+      return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((t) => t.length >= 2);
+    }
+
+    async function renderProjectPdfAssetForAi(pdfBytes, filePath) {
+      const pdfjsLib = window.pdfjsLib || await import('/vendor/pdfjs-6.2.108/build/pdf.mjs').catch(() => null);
+      if (!pdfjsLib) return { image: null, text: '' };
+      window.pdfjsLib = pdfjsLib;
+      pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs-6.2.108/build/pdf.worker.mjs';
+      const doc = await pdfjsLib.getDocument({
+        data: pdfBytes.slice(0),
+        enableScripting: false,
+        cMapUrl: '/vendor/pdfjs-6.2.108/cmaps/',
+        cMapPacked: true,
+        standardFontDataUrl: '/vendor/pdfjs-6.2.108/standard_fonts/',
+        wasmUrl: '/vendor/pdfjs-6.2.108/wasm/',
+      }).promise;
+      let textOut = '';
+      try {
+        const maxTxtPages = Math.min(doc.numPages || 0, 5);
+        const chunks = [];
+        for (let p = 1; p <= maxTxtPages; p++) {
+          const pg = await doc.getPage(p);
+          const tc = await pg.getTextContent();
+          const line = (tc.items || []).map((it) => (it && typeof it.str === 'string' ? it.str : '')).join(' ').replace(/\s+/g, ' ').trim();
+          if (line) chunks.push(`[Page ${p}/${doc.numPages}] ${line}`);
+        }
+        textOut = chunks.join('\n').slice(0, 12000);
+      } catch (_) {}
+      let imgObj = null;
+      if (doc.numPages >= 1) {
+        try {
+          const page1 = await doc.getPage(1);
+          const baseVp = page1.getViewport({ scale: 1 });
+          const maxDim = Math.max(baseVp.width || 600, baseVp.height || 600);
+          const scale = Math.max(1.2, Math.min(2.6, 1350 / maxDim));
+          const vp = page1.getViewport({ scale });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.min(1600, Math.round(vp.width)));
+          canvas.height = Math.max(1, Math.min(1800, Math.round(vp.height)));
+          const ctx2d = canvas.getContext('2d');
+          ctx2d.fillStyle = '#ffffff';
+          ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+          await page1.render({ canvasContext: ctx2d, viewport: vp }).promise;
+          let mimeType = 'image/png';
+          let dataUrl = canvas.toDataURL('image/png');
+          if (dataUrl.length > 680_000) {
+            mimeType = 'image/jpeg';
+            dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+          }
+          const b64 = dataUrl.split(',')[1] || '';
+          if (b64) {
+            imgObj = {
+              name: `${filePath} (page 1)`,
+              projectPath: filePath,
+              kind: 'image',
+              mimeType,
+              dataBase64: b64,
+            };
+          }
+        } catch (_) {}
       }
-      // Automatically attach ALL other text files in the project (prioritizing .tex, .bib, .cls, .sty)
+      try { doc.destroy(); } catch (_) {}
+      return { image: imgObj, text: textOut };
+    }
+
+    async function prepareProjectImageForAi(rawB64, filePath) {
+      const ext = filePath.split('.').pop().toLowerCase().replace('jpg', 'jpeg');
+      const rawMime = ext === 'png' ? 'image/png' : (ext === 'webp' ? 'image/webp' : (ext === 'gif' ? 'image/gif' : 'image/jpeg'));
+      if (rawB64.length <= 650_000) {
+        return { name: filePath, projectPath: filePath, kind: 'image', mimeType: rawMime, dataBase64: rawB64 };
+      }
+      try {
+        const dataUrl = `data:${rawMime};base64,${rawB64}`;
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = reject;
+          el.src = dataUrl;
+        });
+        const maxSide = 1450;
+        const ratio = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round((img.width || 800) * ratio));
+        canvas.height = Math.max(1, Math.round((img.height || 600) * ratio));
+        const ctx2d = canvas.getContext('2d');
+        ctx2d.fillStyle = '#ffffff';
+        ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+        ctx2d.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const outUrl = canvas.toDataURL('image/jpeg', 0.86);
+        return {
+          name: filePath,
+          projectPath: filePath,
+          kind: 'image',
+          mimeType: 'image/jpeg',
+          dataBase64: outUrl.split(',')[1] || rawB64.slice(0, 0),
+        };
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function gatherProjectContext(promptText = '', existingAttCount = 0, onStep = null) {
+      const allSafeFiles = (state.files || []).filter((f) => !isProtectedAiPath(f.path));
+      // Include ALL folders + ALL file paths across the entire project
+      const folderSet = new Set();
+      for (const f of allSafeFiles) {
+        const parts = f.path.split('/');
+        let acc = '';
+        for (let i = 0; i < parts.length - 1; i++) {
+          acc = acc ? `${acc}/${parts[i]}` : parts[i];
+          folderSet.add(`${acc}/`);
+        }
+      }
+      const projectTree = [...Array.from(folderSet).sort(), ...allSafeFiles.map((f) => f.path)];
+      const files = [];
+      const projectAttachments = [];
+      const activeObj = allSafeFiles.find((f) => f.path === state.activeFile);
+      let activeTexContent = '';
+      if (activeObj && activeObj.isText && !activeObj.isImage && ed) {
+        activeTexContent = getEditorFullText().slice(0, 60000);
+        files.push({ path: activeObj.path, content: activeTexContent });
+      }
+
+      const promptTokSet = new Set(normalizeSearchTokens(promptText));
+      const STOP_TOKS = new Set(['le', 'la', 'les', 'un', 'une', 'des', 'du', 'de', 'mon', 'ma', 'mes', 'ton', 'son', 'est', 'sont', 'il', 'elle', 'et', 'ou', 'en', 'sur', 'dans', 'pour', 'avec', 'par', 'the', 'my', 'is', 'are', 'in', 'of', 'to', 'and', 'or', 'pdf', 'png', 'jpg', 'jpeg', 'webp', 'tex', 'bib']);
+      const scorePathAgainstPrompt = (filePath) => {
+        const lowPrompt = String(promptText || '').toLowerCase();
+        const lowPath = filePath.toLowerCase();
+        const base = lowPath.split('/').pop() || lowPath;
+        const stem = base.replace(/\.[^.]+$/, '');
+        if (lowPrompt.includes(lowPath) || lowPrompt.includes(base)) return 150;
+        const stemToks = normalizeSearchTokens(stem).filter((t) => !STOP_TOKS.has(t));
+        if (!stemToks.length) return 0;
+        let hits = 0;
+        for (const t of stemToks) {
+          if (promptTokSet.has(t)) hits++;
+        }
+        if (hits === 0) return 0;
+        return hits === stemToks.length ? 110 + hits * 10 : hits * 35;
+      };
+
+      // Automatically attach ALL text files across ALL folders (including .svg XML, .tex, .bib, .cls, .sty, .csv, .py, etc.)
       const rankFile = (p) => {
+        const pm = scorePathAgainstPrompt(p);
+        if (pm >= 100) return -1;
         if (/^main\.tex$/i.test(p)) return 0;
         if (/\.tex$/i.test(p)) return 1;
         if (/\.bib$/i.test(p)) return 2;
         if (/\.(cls|sty)$/i.test(p)) return 3;
-        return 4;
+        if (/\.(tikz|pgf|svg|md|txt|csv|dat|json|py|m)$/i.test(p)) return 4;
+        return 5;
       };
+      const isReadableTextFile = (f) => (f.isText && !f.isImage) || /\.svg$/i.test(f.path);
       const otherTextFiles = allSafeFiles
-        .filter((f) => f.isText && !f.isImage && f.path !== state.activeFile)
+        .filter((f) => isReadableTextFile(f) && f.path !== state.activeFile)
         .sort((a, b) => rankFile(a.path) - rankFile(b.path) || a.path.localeCompare(b.path))
-        .slice(0, 35);
+        .slice(0, 50);
 
       const missing = otherTextFiles.filter((f) => {
         const c = state.fileCache.get(f.path);
@@ -15763,7 +15975,7 @@ jobs:
         await Promise.all(Array.from({ length: Math.min(6, missing.length) }, worker));
       }
 
-      let budget = 220_000;
+      let budget = 250_000;
       for (const f of otherTextFiles) {
         if (budget <= 0) break;
         const cached = state.fileCache.get(f.path);
@@ -15773,16 +15985,82 @@ jobs:
         budget -= chunk.length;
         files.push({ path: f.path, content: chunk });
       }
+
+      // Automatically inspect project PDF figures & images (PNG/JPG/WEBP/GIF) so the AI sees ALL visual assets in the project!
+      const maxAutoVisuals = Math.max(0, Math.min(4, 6 - existingAttCount));
+      const visualFiles = allSafeFiles.filter((f) => /\.(pdf|png|jpe?g|webp|gif)$/i.test(f.path));
+      if (maxAutoVisuals > 0 && visualFiles.length && state.activeRepo) {
+        const normPrompt = String(promptText || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const hasVisualIntent = /\b(figur\w*|imag\w*|schema\w*|graph\w*|courb\w*|diagram\w*|plot\w*|chart\w*|pdf\b|visuel\w*|photo\w*|capture\w*|dessin\w*|coheren\w*|voir|regarde\w*|inspect\w*|verifi\w*|compar\w*|slide\w*|diapo\w*|tout le projet|tous les fichiers|all files)\b/.test(normPrompt);
+        const texCorpus = `${activeTexContent}\n${files.map((x) => x.content).join('\n')}`;
+        const scoredVisuals = visualFiles.map((f) => {
+          let score = scorePathAgainstPrompt(f.path);
+          if (f.path === state.activeFile) score += 200;
+          const base = f.path.split('/').pop() || f.path;
+          const stem = base.replace(/\.[^.]+$/, '');
+          if (texCorpus && (texCorpus.includes(f.path) || texCorpus.includes(base) || texCorpus.includes(stem))) {
+            score += hasVisualIntent ? 15 : 0;
+          }
+          return { f, score };
+        });
+        scoredVisuals.sort((a, b) => b.score - a.score || a.f.path.localeCompare(b.f.path));
+        const directMatches = scoredVisuals.filter((x) => x.score >= 30).slice(0, maxAutoVisuals);
+        const chosenVisuals = directMatches.length
+          ? directMatches
+          : (hasVisualIntent ? scoredVisuals.slice(0, maxAutoVisuals) : []);
+
+        for (const { f } of chosenVisuals) {
+          const isPdf = /\.pdf$/i.test(f.path);
+          try {
+            let cached = state.fileCache.get(f.path);
+            let rawB64 = '';
+            let pdfBytes = cached && cached.sha === f.sha && cached.pdfBytes ? cached.pdfBytes : null;
+            if (isPdf && !pdfBytes) {
+              const b = await ghWithRetry(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
+              rawB64 = String(b.json.content || '').replace(/\s+/g, '');
+              pdfBytes = b64ToBytes(rawB64);
+              state.fileCache.set(f.path, { sha: f.sha, pdfBytes });
+            } else if (!isPdf) {
+              if (cached && cached.sha === f.sha && typeof cached.dataUrl === 'string' && cached.dataUrl.includes(',')) {
+                rawB64 = cached.dataUrl.split(',')[1] || '';
+              } else {
+                const b = await ghWithRetry(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
+                rawB64 = String(b.json.content || '').replace(/\s+/g, '');
+                const ext = f.path.split('.').pop().toLowerCase().replace('jpg', 'jpeg');
+                state.fileCache.set(f.path, { sha: f.sha, dataUrl: `data:image/${ext};base64,${rawB64}` });
+              }
+            }
+            if (isPdf && pdfBytes) {
+              if (typeof onStep === 'function') onStep('file', T(`Rendu de la figure PDF : ${f.path}`, `Rendering PDF figure: ${f.path}`));
+              const rendered = await renderProjectPdfAssetForAi(pdfBytes, f.path);
+              if (rendered.image && rendered.image.dataBase64) projectAttachments.push(rendered.image);
+              if (rendered.text && budget > 0) {
+                const tChunk = rendered.text.slice(0, Math.min(10_000, budget));
+                budget -= tChunk.length;
+                files.push({ path: `${f.path} [PDF text]`, content: tChunk });
+              }
+            } else if (!isPdf && rawB64) {
+              if (typeof onStep === 'function') onStep('file', T(`Chargement de l’image : ${f.path}`, `Loading project image: ${f.path}`));
+              const imgAtt = await prepareProjectImageForAi(rawB64, f.path);
+              if (imgAtt && imgAtt.dataBase64) projectAttachments.push(imgAtt);
+            }
+          } catch (_) {}
+        }
+      }
+
       return {
-        activeFile: state.activeFile || '',
-        cursorLine: ai.cursorLine || 0,
-        selectionStartLine: ai.selStartLine || 0,
-        selectionEndLine: ai.selEndLine || 0,
-        currentLineText: (ai.currentLineText || '').slice(0, 500),
-        projectTree,
-        selection: (ai.lastSelectionText || '').slice(0, 16000),
-        compileLog: (ai.lastCompileLog || '').slice(-12000),
-        files,
+        context: {
+          activeFile: state.activeFile || '',
+          cursorLine: ai.cursorLine || 0,
+          selectionStartLine: ai.selStartLine || 0,
+          selectionEndLine: ai.selEndLine || 0,
+          currentLineText: (ai.currentLineText || '').slice(0, 500),
+          projectTree,
+          selection: (ai.lastSelectionText || '').slice(0, 16000),
+          compileLog: (ai.lastCompileLog || '').slice(-12000),
+          files,
+        },
+        projectAttachments,
       };
     }
 
@@ -15887,14 +16165,22 @@ jobs:
       const seenEditFiles = new Set();
 
       try {
-        const context = await gatherProjectContext();
+        const { context, projectAttachments } = await gatherProjectContext(text, attPayload.length, (kind, stepTxt) => {
+          appendThoughtStep(assistantMsg, kind, stepTxt);
+          assistantMsg.liveStatus = stepTxt;
+          schedulePaint();
+        });
+        const mergedAttachments = [...attPayload, ...projectAttachments].slice(0, 6);
         const fileCount = Array.isArray(context.files) ? context.files.length : 0;
         const activeName = context.activeFile || '';
+        const figNote = projectAttachments.length
+          ? T(` · ${projectAttachments.length} figure(s)`, ` · ${projectAttachments.length} figure(s)`)
+          : '';
         const ctxSummary = activeName
           ? (fileCount > 1
-            ? T(`Contexte lu : ${activeName} (+${fileCount - 1} fichiers)`, `Read context: ${activeName} (+${fileCount - 1} files)`)
-            : T(`Contexte lu : ${activeName}`, `Read context: ${activeName}`))
-          : T(`Contexte lu : ${fileCount} fichier(s)`, `Read context: ${fileCount} file(s)`);
+            ? T(`Contexte lu : ${activeName} (+${fileCount - 1} fichiers${figNote})`, `Read context: ${activeName} (+${fileCount - 1} files${figNote})`)
+            : T(`Contexte lu : ${activeName}${figNote}`, `Read context: ${activeName}${figNote}`))
+          : T(`Contexte lu : ${fileCount} fichier(s)${figNote}`, `Read context: ${fileCount} file(s)${figNote}`);
         if (assistantMsg.steps.length) assistantMsg.steps[0] = { kind: 'file', text: ctxSummary };
         if (context.compileLog) {
           appendThoughtStep(assistantMsg, 'status', T('Log de compilation LaTeX analysé', 'LaTeX compile log attached'));
@@ -15924,7 +16210,7 @@ jobs:
             mode: runMode,
             messages: historyPayload,
             context,
-            attachments: attPayload,
+            attachments: mergedAttachments,
           }),
         });
 

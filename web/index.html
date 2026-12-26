@@ -2334,6 +2334,25 @@
     margin: 4px 0 0; font-size: 13px; font-weight: 700; color: var(--text-1); line-height: 1.4;
   }
   .ai-md-p { margin: 0; white-space: pre-wrap; }
+  .ai-math-inline {
+    display: inline-flex; align-items: baseline; vertical-align: middle;
+    margin: 0 1px; color: var(--text-1); line-height: 1;
+  }
+  .ai-math-inline svg {
+    max-height: 2.1em; width: auto; height: auto; vertical-align: -0.18em;
+    color: var(--text-1);
+  }
+  .ai-math-block {
+    display: block; overflow-x: auto; overflow-y: hidden; text-align: center;
+    margin: 6px 0; padding: 8px 10px; border-radius: var(--rad-md);
+    background: var(--bg-2); border: 1px solid var(--border-1);
+    color: var(--text-1);
+    scrollbar-width: thin; scrollbar-color: var(--border-2) transparent;
+  }
+  .ai-math-block svg { max-width: 100%; height: auto; color: var(--text-1); }
+  .ai-math-pending {
+    font-family: var(--font-mono); font-size: 11.5px; color: var(--text-2);
+  }
   .ai-md-code {
     background: var(--bg-2); border: 1px solid var(--border-1); border-radius: var(--rad-md);
     overflow: hidden; font-family: var(--font-mono); font-size: 11.5px;

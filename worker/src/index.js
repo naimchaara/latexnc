@@ -576,8 +576,11 @@ function buildLatexSystemPrompt(lang = 'fr', mode = 'agent') {
   }
   lines.push(
     isEn
-      ? 'Keep explanations concise, preserve the user\'s packages/macros/language, and ensure valid compilable LaTeX.'
-      : 'Reste concis et clair, respecte les paquets, macros et la langue du document, et produis du LaTeX directement compilable.',
+      ? 'You automatically have access to the open project tree (<project_tree>), text files (<project_file>), and any attached project images or rendered PDF figures listed in <attached_project_figures>. When project figures/PDFs are attached, inspect them directly in detail (geometry, axes, labels, colors, values, readability) and cross-check them with the LaTeX source. Never claim a figure/PDF is missing if it appears in <attached_project_figures>.'
+      : 'Tu as automatiquement accès à l\'arborescence du projet ouvert (<project_tree>), aux fichiers texte (<project_file>) et aux images ou figures PDF rendues du projet listées dans <attached_project_figures>. Lorsque des figures/PDF du projet sont jointes, analyse-les directement en détail (géométrie, axes, légendes, couleurs, valeurs, lisibilité) et recoupe-les avec le code LaTeX. Ne dis jamais qu\'une figure/PDF n\'est pas jointe si elle figure dans <attached_project_figures>.',
+    isEn
+      ? 'Format mathematical expressions in prose with \\(...\\) or \\[...\\] (never inside code fences), and use backticks (`...`) when discussing literal LaTeX commands/code. Keep explanations concise, preserve the user\'s packages/macros/language, and ensure valid compilable LaTeX.'
+      : 'Formate les expressions mathématiques dans le texte avec \\(...\\) ou \\[...\\] (jamais pour du code source), et utilise des backticks (`...`) quand tu cites des commandes ou du code LaTeX littéral. Reste concis et clair, respecte les paquets, macros et la langue du document, et produis du LaTeX directement compilable.',
   );
   return lines.join('\n\n');
 }
@@ -605,7 +608,7 @@ function buildContextUserEnvelope(rawMessages, ctx, rawAttachments = []) {
       const safePaths = ctx.projectTree
         .map((p) => String(p || '').trim().slice(0, 180))
         .filter((p) => p && !isProtectedRepoPath(p))
-        .slice(0, 300);
+        .slice(0, 450);
       if (safePaths.length) {
         parts.push(`<project_tree count="${safePaths.length}">\n${safePaths.join('\n')}\n</project_tree>`);
       }
@@ -619,7 +622,7 @@ function buildContextUserEnvelope(rawMessages, ctx, rawAttachments = []) {
     if (ctx.compileLog && String(ctx.compileLog).trim()) {
       parts.push(`<compile_log>\n${String(ctx.compileLog).slice(-12000)}\n</compile_log>`);
     }
-    const files = Array.isArray(ctx.files) ? ctx.files.slice(0, 40) : [];
+    const files = Array.isArray(ctx.files) ? ctx.files.slice(0, 55) : [];
     let budget = 260_000;
     for (const f of files) {
       if (!f || typeof f.path !== 'string' || typeof f.content !== 'string') continue;
@@ -632,20 +635,28 @@ function buildContextUserEnvelope(rawMessages, ctx, rawAttachments = []) {
     }
   }
   if (Array.isArray(rawAttachments)) {
-    let imgBudget = 4 * 1024 * 1024;
-    for (const att of rawAttachments.slice(0, 5)) {
+    let imgBudget = 5 * 1024 * 1024;
+    const figureNotes = [];
+    for (const att of rawAttachments.slice(0, 6)) {
       if (!att || typeof att !== 'object') continue;
-      const name = String(att.name || 'file').replace(/[\r\n"<>]/g, '').slice(0, 120) || 'file';
+      const name = String(att.name || 'file').replace(/[\r\n"<>]/g, '').slice(0, 140) || 'file';
+      const projectPath = typeof att.projectPath === 'string'
+        ? att.projectPath.replace(/[\r\n"<>]/g, '').slice(0, 180)
+        : '';
       if (att.kind === 'image' && typeof att.dataBase64 === 'string') {
         const mimeType = String(att.mimeType || 'image/png').toLowerCase();
         const b64 = att.dataBase64.replace(/\s+/g, '');
         if (!AI_ALLOWED_IMG_MIMES.has(mimeType) || !b64 || b64.length > imgBudget || !/^[A-Za-z0-9+/=]+$/.test(b64)) continue;
         imgBudget -= b64.length;
         imageAttachments.push({ name, mimeType, dataBase64: b64 });
+        figureNotes.push(`Image #${imageAttachments.length}: ${projectPath || name}${projectPath && name !== projectPath ? ` (${name})` : ''}`);
       } else if (typeof att.content === 'string' && att.content.trim()) {
         const txt = att.content.slice(0, 60_000);
         parts.push(`<attached_file name="${name}">\n${txt}\n</attached_file>`);
       }
+    }
+    if (figureNotes.length) {
+      parts.push(`<attached_project_figures count="${figureNotes.length}">\n${figureNotes.join('\n')}\n</attached_project_figures>`);
     }
   }
   const cleanMsgs = [];

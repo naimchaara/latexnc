@@ -20,7 +20,7 @@ const MAX_BODY_BYTES = 8 * 1024 * 1024; // 8 MB max JSON prompt + project contex
 const MAX_CONCURRENT = 8;
 const MAX_PER_USER = 2;
 const MAX_IMG_BYTES = 2 * 1024 * 1024;
-const MAX_TOTAL_IMG_BYTES = 4 * 1024 * 1024;
+const MAX_TOTAL_IMG_BYTES = 5 * 1024 * 1024;
 const ALLOWED_IMG_MIMES = new Map([
   ['image/png', '.png'],
   ['image/jpeg', '.jpg'],
@@ -328,7 +328,7 @@ const server = http.createServer(async (req, res) => {
     const prompt = String((body && body.prompt) || '').trim();
     const systemPrompt = String((body && body.systemPrompt) || '').trim();
     const requestedModel = String((body && body.model) || '').trim();
-    const rawAttachments = Array.isArray(body && body.attachments) ? body.attachments.slice(0, 5) : [];
+    const rawAttachments = Array.isArray(body && body.attachments) ? body.attachments.slice(0, 6) : [];
     if (!prompt) return sendJson(res, 400, { error: 'MISSING_PROMPT' });
 
     if (!acquireUserSlot(auth.userId)) {
