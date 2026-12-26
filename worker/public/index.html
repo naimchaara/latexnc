@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
-<meta name="theme-color" content="#0B0C0E" />
+<meta name="theme-color" content="#151A22" />
 <meta name="referrer" content="no-referrer" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://latex.ytotech.com https://texlive.net wss://broker.emqx.io:8084; frame-src 'self' blob: https://texlive.net; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://texlive.net;" />
 <title>LaTeXNC Web — Espace de collaboration privé</title>
@@ -24,19 +24,19 @@
     --ol-green: #3B82F6;
     --ol-green-hover: #2563EB;
     --ol-green-active: #1D4ED8;
-    --ol-green-soft: rgba(59, 130, 246, 0.14);
-    --ol-green-border: rgba(59, 130, 246, 0.32);
+    --ol-green-soft: rgba(59, 130, 246, 0.16);
+    --ol-green-border: rgba(59, 130, 246, 0.36);
     --ol-green-text: #60A5FA;
-    --accent-bg: rgba(59, 130, 246, 0.14);
-    --shadow-focus: 0 0 0 3px rgba(59, 130, 246, 0.14);
-    --tree-selected-bg: rgba(59, 130, 246, 0.14);
+    --accent-bg: rgba(59, 130, 246, 0.16);
+    --shadow-focus: 0 0 0 3px rgba(59, 130, 246, 0.16);
+    --tree-selected-bg: rgba(59, 130, 246, 0.16);
     --tree-selected-text: #60A5FA;
-    --tree-drop-bg: rgba(59, 130, 246, 0.12);
+    --tree-drop-bg: rgba(59, 130, 246, 0.14);
     --tree-drop-border: #3B82F6;
     --ed-synctex-jump: rgba(59, 130, 246, 0.24);
-    --checkbox-border: #3A414E;
+    --checkbox-border: #475368;
     --shadow-sm: none;
-    --shadow-md: 0 0 0 1px #22262E;
+    --shadow-md: 0 0 0 1px #272F3D;
     --shadow-card: none;
   }
   html[data-theme="light"] {
@@ -1468,21 +1468,21 @@
   .dash-side-sep { height: 1px; background: var(--border-1); margin: 8px 4px; }
   .dash-tags-sec { display: flex; flex-direction: column; gap: 2px; }
   .dash-tags-head {
-    display: flex; align-items: center; gap: 8px; padding: 4px 10px 3px;
+    display: flex; align-items: center; gap: 8px; padding: 4px 7px 3px 10px;
     font-size: 12.5px; font-weight: 600; color: var(--text-2);
   }
   .dash-tags-head .ui-ico { width: 14px; height: 14px; flex-shrink: 0; opacity: 0.85; }
   .dash-tag-add-btn {
     margin-left: auto; width: 22px; height: 22px; padding: 0; border-radius: 5px;
     border: 1px solid transparent; background: transparent; color: var(--text-2);
-    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
     transition: background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
   }
   .dash-tag-add-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); border-color: var(--border-1); }
   .dash-tag-add-btn svg { width: 13px; height: 13px; }
   .dash-tags-list { display: flex; flex-direction: column; gap: 2px; }
   .dash-tag-row {
-    display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 10px 0 22px;
+    display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 6px 0 22px;
     border-radius: var(--rad-md); border: 1px solid transparent; background: transparent;
     color: var(--text-2); font-family: var(--font-ui); font-size: 12.5px; font-weight: 500;
     cursor: pointer; text-align: left; position: relative;
@@ -1498,14 +1498,20 @@
   }
   .dash-tag-ico { width: 13px; height: 13px; flex-shrink: 0; }
   .dash-tag-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dash-tag-cnt { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .dash-tag-cnt {
+    width: 22px; text-align: center; font-size: 11.5px; color: var(--text-3);
+    font-variant-numeric: tabular-nums; flex-shrink: 0;
+  }
   .dash-tag-row.active .dash-tag-cnt { color: var(--ol-green-text); }
   .dash-tag-more {
-    display: none; width: 20px; height: 20px; padding: 0; border-radius: 4px; border: none;
+    display: none; width: 22px; height: 22px; padding: 0; border-radius: 5px; border: none;
     background: transparent; color: var(--text-2); cursor: pointer; flex-shrink: 0;
-    align-items: center; justify-content: center; font-size: 13px;
+    align-items: center; justify-content: center; font-size: 15px; line-height: 1;
   }
-  .dash-tag-row:hover .dash-tag-more { display: inline-flex; }
+  .dash-tag-row.has-more:hover .dash-tag-cnt,
+  .dash-tag-row.has-more:focus-within .dash-tag-cnt { display: none; }
+  .dash-tag-row.has-more:hover .dash-tag-more,
+  .dash-tag-row.has-more:focus-within .dash-tag-more { display: inline-flex; }
   .dash-tag-more:hover { background: var(--bg-surface); color: var(--text-1); }
   .proj-tag-pill {
     display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 6px;
@@ -1665,7 +1671,7 @@
 
   /* --- Account row + popup menu (click the name → Log out) --- */
   .dash-account-btn {
-    display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; border-radius: 6px;
+    display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 6px 6px 8px; border-radius: 6px;
     border: 1px solid transparent; background: transparent; color: var(--text-1); cursor: pointer; text-align: left;
     font-size: 13px; font-weight: 500; transition: background 150ms ease, border-color 150ms ease;
   }
@@ -1673,7 +1679,10 @@
   .dash-account-btn .avatar { width: 24px; height: 24px; border-radius: 99px; flex-shrink: 0; }
   .dash-account-btn .acct-ico { width: 20px; height: 20px; color: var(--text-2); flex-shrink: 0; }
   .dash-account-btn .acct-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dash-account-btn .acct-dots { color: var(--text-2); font-size: 16px; line-height: 1; letter-spacing: 0; }
+  .dash-account-btn .acct-dots {
+    width: 22px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    color: var(--text-2); font-size: 16px; line-height: 1; letter-spacing: 0;
+  }
   .dash-account-menu {
     position: fixed; display: none; min-width: 210px; padding: 6px; z-index: var(--z-popover);
     background: var(--bg-surface); border: 1px solid var(--border-2); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.28);
@@ -1735,12 +1744,12 @@
     font-size: 14.5px; line-height: 1.65;
   }
   .visual-shell.ed-theme-dark {
-    --vis-bg: #0B0C0E;
-    --vis-page-bg: #121417;
-    --vis-card-bg: #191C21;
-    --vis-text: #ECEEF2;
-    --vis-muted: #9BA3B0;
-    --vis-border: #262B34;
+    --vis-bg: #151A22;
+    --vis-page-bg: #191F29;
+    --vis-card-bg: #222A36;
+    --vis-text: #EEF2F7;
+    --vis-muted: #9AA5B6;
+    --vis-border: #272F3D;
   }
   .visual-shell.open { display: flex; }
   .visual-doc {
@@ -3270,7 +3279,6 @@
   <div class="modal" style="max-width:540px;">
     <div class="modal-head">
       <span style="display:inline-flex;align-items:center;gap:6px;"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg><span id="ai-keys-modal-title">Fournisseurs IA &amp; clés personnelles</span></span>
-      <button class="btn btn-ghost" id="btn-aik-close" type="button" style="height:26px;padding:0 8px;">✕</button>
     </div>
     <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
       <div class="ai-key-row">

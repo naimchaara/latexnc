@@ -1141,7 +1141,7 @@
     for (const tag of store.tags) {
       const cnt = activeNonArchived.filter((r) => getProjectTagIds(r.fullName).includes(tag.id)).length;
       const row = document.createElement('div');
-      row.className = 'dash-tag-row' + (projFilterMode === `tag:${tag.id}` ? ' active' : '');
+      row.className = 'dash-tag-row has-more' + (projFilterMode === `tag:${tag.id}` ? ' active' : '');
       row.setAttribute('role', 'button');
       row.tabIndex = 0;
       row.innerHTML = `
@@ -14184,9 +14184,11 @@ jobs:
     }
     function closeKeysModal() { if (keysModal) keysModal.classList.remove('open'); }
     if (btnKeys) btnKeys.onclick = openKeysModal;
-    if ($('btn-aik-close')) $('btn-aik-close').onclick = closeKeysModal;
     if ($('btn-aik-done')) $('btn-aik-done').onclick = closeKeysModal;
     if (keysModal) keysModal.addEventListener('click', (e) => { if (e.target === keysModal) closeKeysModal(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && keysModal && keysModal.classList.contains('open')) closeKeysModal();
+    });
     if ($('btn-ai-oauth-reauth')) {
       $('btn-ai-oauth-reauth').onclick = () => {
         if (typeof window.lncStartGithubOAuth !== 'function') return;

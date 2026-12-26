@@ -123,30 +123,30 @@
   --tr-slow: 260ms var(--ease-out-strong);
 
   /* ==========================================================================
-   * DEFAULT DARK THEME (Deep Black + Blue Touch + Crisp White Text)
+   * DEFAULT DARK THEME (Balanced Slate-Black Midpoint + Blue Accent + Crisp White Text)
    * ========================================================================== */
-  --bg-1: #0B0C0E;
-  --bg-2: #121417;
-  --bg-3: #191C21;
-  --bg-topbar: #0B0C0E;
-  --bg-rail: #121417;
-  --bg-sidebar: #121417;
-  --bg-toolbar: #0F1114;
-  --bg-pdf-toolbar: #121417;
-  --bg-surface: #121417;
-  --bg-surface-hover: #191C21;
-  --bg-input: #0F1114;
-  --bg-search: #191C21;
-  --bg-backdrop: rgba(0, 0, 0, 0.66);
+  --bg-1: #151A22;
+  --bg-2: #191F29;
+  --bg-3: #222A36;
+  --bg-topbar: #151A22;
+  --bg-rail: #11151C;
+  --bg-sidebar: #11151C;
+  --bg-toolbar: #141921;
+  --bg-pdf-toolbar: #141921;
+  --bg-surface: #191F29;
+  --bg-surface-hover: #222A36;
+  --bg-input: #12161E;
+  --bg-search: #222A36;
+  --bg-backdrop: rgba(8, 11, 16, 0.64);
 
-  --text-1: #ECEEF2;
-  --text-2: #8A93A2;
-  --text-3: #6B7483;
+  --text-1: #EEF2F7;
+  --text-2: #9AA5B6;
+  --text-3: #748194;
   --text-on-brand: #ffffff;
 
-  --border-1: #22262E;
-  --border-2: #2D323C;
-  --divider-bg: #22262E;
+  --border-1: #272F3D;
+  --border-2: #333D4E;
+  --divider-bg: #272F3D;
   --divider-hover: var(--brand-green);
 
   --accent: #61afef;
@@ -483,9 +483,9 @@ html[data-theme="light"] {
   --ed-active-line: #0E1013;
   --ed-selection: rgba(59, 130, 246, 0.34);
   --ed-synctex-jump: rgba(59, 130, 246, 0.26);
-  --math-tip-bg: #121417;
-  --math-tip-border: #22262E;
-  --math-tip-text: #ECEEF2;
+  --math-tip-bg: #191F29;
+  --math-tip-border: #272F3D;
+  --math-tip-text: #EEF2F7;
   --math-tip-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
   --math-tip-err: #f87171;
   --syn-cmd: #4EC9B0;
