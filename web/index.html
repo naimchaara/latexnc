@@ -3094,7 +3094,7 @@
         <div class="ai-composer">
           <div class="ai-input-wrap" id="ai-input-wrap">
             <div class="ai-att-row" id="ai-att-row"></div>
-            <textarea class="ai-input" id="ai-input" rows="2" placeholder="Demandez à l’IA ou déposez un fichier…"></textarea>
+            <textarea class="ai-input" id="ai-input" rows="2" placeholder="Demandez n’importe quoi"></textarea>
             <input type="file" id="ai-file-input" multiple style="display:none;" accept="image/*,.pdf,.tex,.bib,.cls,.sty,.txt,.md,.csv,.json,.yml,.yaml,.py,.js,.ts,.m,.c,.cpp,.h" />
             <div class="ai-input-foot">
               <div class="ai-foot-left">
@@ -3527,6 +3527,19 @@
   </div>
 </div>
 
+<svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;" aria-hidden="true">
+  <defs>
+    <linearGradient id="lnc-gemini-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4285F4" />
+      <stop offset="52%" stop-color="#9B72CB" />
+      <stop offset="100%" stop-color="#D96570" />
+    </linearGradient>
+    <linearGradient id="lnc-copilot-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60A5FA" />
+      <stop offset="100%" stop-color="#8B5CF6" />
+    </linearGradient>
+  </defs>
+</svg>
 <div class="ai-comp-pop" id="ai-mode-pop" role="menu"></div>
 <div class="ai-comp-pop" id="ai-model-pop" role="menu"></div>
 
