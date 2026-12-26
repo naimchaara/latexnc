@@ -13142,15 +13142,21 @@ jobs:
     const btnKeys = $('btn-ai-keys');
     const btnHistory = $('btn-ai-history');
     const histPop = $('ai-hist-pop');
-    const modelSel = $('ai-model-sel');
-    const headSpacer = $('ai-head-spacer');
-    const promptCtxRow = $('ai-prompt-ctx');
-    const ctxActive = $('ai-ctx-active');
     const msgBox = $('ai-messages');
+    const inpWrap = $('ai-input-wrap');
+    const attRow = $('ai-att-row');
+    const fileInp = $('ai-file-input');
+    const btnAttach = $('btn-ai-attach');
+    const btnModePick = $('btn-ai-mode-pick');
+    const modeIcoEl = $('ai-mode-ico');
+    const modeLblEl = $('ai-mode-lbl');
+    const modePop = $('ai-mode-pop');
+    const btnModelPick = $('btn-ai-model-pick');
+    const modelIcoEl = $('ai-model-ico');
+    const modelLblEl = $('ai-model-lbl');
+    const modelPop = $('ai-model-pop');
     const inp = $('ai-input');
     const btnSend = $('btn-ai-send');
-    const btnModeReq = $('btn-ai-mode-req');
-    const btnModeTurbo = $('btn-ai-mode-turbo');
     const rfBar = $('ai-review-float');
     const rfMsg = $('ai-rf-msg');
     const rfAccept = $('btn-ai-rf-accept');
@@ -13162,9 +13168,11 @@ jobs:
     // Clean monochrome stroke SVG icons (zero colored emojis)
     const AI_SVG = {
       folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+      folderPlus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>',
       file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
-      scissors: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>',
-      alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+      image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+      trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+      rename: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
       key: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>',
       wrench: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
       pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
@@ -13173,7 +13181,42 @@ jobs:
       shield: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
       diff: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>',
       lock: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+      agent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 8 3 12 7 16"/><polyline points="17 8 21 12 17 16"/><line x1="14" y1="4" x2="10" y2="20"/></svg>',
+      turbo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+      ask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+      sendArrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>',
+      stopSquare: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="6.5" width="11" height="11" rx="2.2"/></svg>',
     };
+
+    // Respective monochrome AI vendor logos (Antigravity-style crisp marks)
+    const AI_VENDOR_SVG = {
+      anthropic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="12" y1="2.5" x2="12" y2="21.5"/><line x1="2.5" y1="12" x2="21.5" y2="12"/><line x1="5.3" y1="5.3" x2="18.7" y2="18.7"/><line x1="18.7" y1="5.3" x2="5.3" y2="18.7"/></svg>',
+      openai: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.7"/><path d="M12 3a4.2 4.2 0 0 1 3.7 6.2"/><path d="M19.8 7.5a4.2 4.2 0 0 1-3.6 6.3"/><path d="M19.8 16.5a4.2 4.2 0 0 1-7.3 0"/><path d="M12 21a4.2 4.2 0 0 1-3.7-6.2"/><path d="M4.2 16.5a4.2 4.2 0 0 1 3.6-6.3"/><path d="M4.2 7.5a4.2 4.2 0 0 1 7.3 0"/></svg>',
+      gemini: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C12.8 7.4 16.6 11.2 22 12c-5.4.8-9.2 4.6-10 10-.8-5.4-4.6-9.2-10-10 5.4-.8 9.2-4.6 10-10z"/></svg>',
+      xai: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l16 16"/><path d="M20 4L9.5 14.5"/><path d="M4 20l4.5-4.5"/></svg>',
+      meta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13c0-3.2 2-6 4.4-6 2.1 0 3.6 2 4.6 4.2 1-2.2 2.5-4.2 4.6-4.2C19 7 21 9.8 21 13c0 2.5-1.5 4.2-3.5 4.2-1.9 0-3.4-1.5-5.5-5.2-2.1 3.7-3.6 5.2-5.5 5.2C4.5 17.2 3 15.5 3 13z"/></svg>',
+      mistral: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="4" width="4" height="4" rx="0.5"/><rect x="17" y="4" width="4" height="4" rx="0.5"/><rect x="3" y="10" width="8" height="4" rx="0.5"/><rect x="13" y="10" width="8" height="4" rx="0.5"/><rect x="3" y="16" width="4" height="4" rx="0.5"/><rect x="10" y="16" width="4" height="4" rx="0.5"/><rect x="17" y="16" width="4" height="4" rx="0.5"/></svg>',
+      deepseek: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14c2-4.5 6.5-7 11.5-6.5 3 .3 5.5 2.4 6.5 5.5-2.2 3.2-5.8 5-10 5-3.4 0-6.2-1.4-8-4z"/><circle cx="15" cy="11.5" r="1.1" fill="currentColor"/></svg>',
+      copilot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/><rect x="3" y="11" width="8" height="7" rx="3"/><rect x="13" y="11" width="8" height="7" rx="3"/><line x1="11" y1="14" x2="13" y2="14"/><line x1="6.8" y1="14.5" x2="6.8" y2="15.5"/><line x1="17.2" y1="14.5" x2="17.2" y2="15.5"/></svg>',
+      generic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>',
+    };
+
+    function getModelVendorKey(provider, modelId = '') {
+      const m = String(modelId || '').toLowerCase();
+      if (/claude|anthropic/.test(m)) return 'anthropic';
+      if (/gpt|openai|codex|\bo[134](?:[-.]|\b)/.test(m)) return 'openai';
+      if (/gemini|gemma|google/.test(m)) return 'gemini';
+      if (/grok|xai/.test(m)) return 'xai';
+      if (/llama|meta/.test(m)) return 'meta';
+      if (/mistral|codestral|pixtral|ministral/.test(m)) return 'mistral';
+      if (/deepseek/.test(m)) return 'deepseek';
+      if (provider === 'anthropic') return 'anthropic';
+      if (provider === 'openai') return 'openai';
+      if (provider === 'gemini') return 'gemini';
+      if (provider === 'copilot' || provider === 'github_models') return 'copilot';
+      return 'generic';
+    }
+    const getVendorSvg = (provider, modelId = '') => AI_VENDOR_SVG[getModelVendorKey(provider, modelId)] || AI_VENDOR_SVG.generic;
 
     const isEn = () => {
       if (document.documentElement.lang === 'en') return true;
@@ -13185,7 +13228,7 @@ jobs:
 
     // Hard client-side guard matching Worker protected paths (defense-in-depth against prompt injection)
     const isProtectedAiPath = (rawPath) => {
-      const s = String(rawPath || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+      const s = String(rawPath || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '').replace(/^\.\//, '');
       const p = s.toLowerCase();
       if (!p || p.includes('\0') || p.split('/').some((seg) => !seg || seg === '.' || seg === '..')) return true;
       if (p === '.github' || p.startsWith('.github/') || p === '.latexnc-rt-key.json') return true;
@@ -13204,9 +13247,13 @@ jobs:
       copilotConfigured: false,
       copilotError: '',
       copilotErrorDetail: '',
+      selectedModelValue: (() => { try { return localStorage.getItem('latexnc_ai_model') || ''; } catch (_) { return ''; } })(),
+      selectedModelName: '',
+      agentMode: (() => { try { return localStorage.getItem('latexnc_ai_agent_mode') === 'ask' ? 'ask' : 'agent'; } catch (_) { return 'agent'; } })(),
       execMode: (() => { try { return localStorage.getItem('latexnc_ai_exec_mode') === 'turbo' ? 'turbo' : 'request'; } catch (_) { return 'request'; } })(),
+      attachments: [], // [{ id, name, kind: 'image'|'text', mimeType, dataBase64?, content?, previewUrl? }]
       threadId: '',
-      messages: [], // [{ role, content, modelLabel }]
+      messages: [], // [{ role, content, modelLabel, provider?, modelId?, attachments?: [{ name, kind }] }]
       pendingProposal: null, // { mode: 'request'|'turbo', segs, backups: Map<path, string> }
       cursorLine: 0,
       selStartLine: 0,
@@ -13217,7 +13264,27 @@ jobs:
       lastCompileLog: '',
     };
 
-    // Per-project saved conversations in localStorage (zero tokens/secrets stored)
+    // Position a fixed composer popover cleanly above its trigger button without overflowing viewport
+    function positionComposerPopover(pop, trigger) {
+      if (!pop || !trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const popW = Math.min(276, window.innerWidth - 16);
+      pop.style.width = `${popW}px`;
+      let left = rect.left;
+      if (left + popW > window.innerWidth - 8) left = window.innerWidth - popW - 8;
+      if (left < 8) left = 8;
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.bottom = `${Math.max(8, Math.round(window.innerHeight - rect.top + 6))}px`;
+      pop.style.top = 'auto';
+    }
+    function closeComposerPopovers() {
+      if (modePop) modePop.classList.remove('open');
+      if (modelPop) modelPop.classList.remove('open');
+      if (btnModePick) btnModePick.setAttribute('aria-expanded', 'false');
+      if (btnModelPick) btnModelPick.setAttribute('aria-expanded', 'false');
+    }
+
+    // Per-project saved conversations in localStorage (zero tokens/secrets/base64 stored)
     const getThreadsKey = () => (state.activeRepo ? AI_THREADS_PREFIX + (state.activeRepo.fullName || state.activeRepo.repo) : '');
     function loadProjectThreads() {
       const k = getThreadsKey();
@@ -13242,7 +13309,14 @@ jobs:
         id: ai.threadId,
         title,
         updatedAt: Date.now(),
-        messages: ai.messages.slice(-30).map((m) => ({ role: m.role, content: m.content, modelLabel: m.modelLabel || '' })),
+        messages: ai.messages.slice(-30).map((m) => ({
+          role: m.role,
+          content: m.content,
+          modelLabel: m.modelLabel || '',
+          provider: m.provider || '',
+          modelId: m.modelId || '',
+          attachments: Array.isArray(m.attachments) ? m.attachments.map((a) => ({ name: a.name, kind: a.kind })) : undefined,
+        })),
       });
       saveProjectThreads(list);
     }
@@ -13304,6 +13378,7 @@ jobs:
     if (btnHistory && histPop) {
       btnHistory.onclick = (e) => {
         e.stopPropagation();
+        closeComposerPopovers();
         if (histPop.classList.contains('open')) { histPop.classList.remove('open'); return; }
         renderHistoryPopover();
         histPop.classList.add('open');
@@ -13313,24 +13388,420 @@ jobs:
       });
     }
 
-    // Request vs Turbo execution mode toggle
-    function paintExecMode() {
-      if (btnModeReq) btnModeReq.classList.toggle('active', ai.execMode === 'request');
-      if (btnModeTurbo) btnModeTurbo.classList.toggle('active', ai.execMode === 'turbo');
+    // --- Mode Picker (Agent / Agent · Turbo / Ask) ---
+    function paintModePicker() {
+      if (!btnModePick || !modeIcoEl || !modeLblEl) return;
+      const isAsk = ai.agentMode === 'ask';
+      const isTurbo = !isAsk && ai.execMode === 'turbo';
+      btnModePick.classList.toggle('turbo', isTurbo);
+      if (isAsk) {
+        modeIcoEl.innerHTML = AI_SVG.ask;
+        modeLblEl.textContent = 'Ask';
+      } else if (isTurbo) {
+        modeIcoEl.innerHTML = AI_SVG.turbo;
+        modeLblEl.textContent = 'Agent · Turbo';
+      } else {
+        modeIcoEl.innerHTML = AI_SVG.agent;
+        modeLblEl.textContent = 'Agent';
+      }
     }
-    if (btnModeReq) {
-      btnModeReq.onclick = () => {
-        ai.execMode = 'request';
-        try { localStorage.setItem('latexnc_ai_exec_mode', 'request'); } catch (_) {}
-        paintExecMode();
+
+    function renderModePopover() {
+      if (!modePop) return;
+      modePop.innerHTML = '';
+      const opts = [
+        {
+          id: 'agent-request',
+          ico: AI_SVG.agent,
+          title: 'Agent',
+          desc: T('Modifie, crée et supprime fichiers/dossiers (avec confirmation)', 'Edits, creates & deletes files/folders (with confirmation)'),
+          active: ai.agentMode === 'agent' && ai.execMode === 'request',
+          onSelect: () => {
+            ai.agentMode = 'agent';
+            ai.execMode = 'request';
+            try {
+              localStorage.setItem('latexnc_ai_agent_mode', 'agent');
+              localStorage.setItem('latexnc_ai_exec_mode', 'request');
+            } catch (_) {}
+          },
+        },
+        {
+          id: 'agent-turbo',
+          ico: AI_SVG.turbo,
+          title: 'Agent · Turbo',
+          desc: T('Applique auto. éditions & créations (suppressions confirmées)', 'Auto-applies edits & creations (deletions still confirmed)'),
+          active: ai.agentMode === 'agent' && ai.execMode === 'turbo',
+          onSelect: () => {
+            ai.agentMode = 'agent';
+            ai.execMode = 'turbo';
+            try {
+              localStorage.setItem('latexnc_ai_agent_mode', 'agent');
+              localStorage.setItem('latexnc_ai_exec_mode', 'turbo');
+            } catch (_) {}
+          },
+        },
+        {
+          id: 'ask',
+          ico: AI_SVG.ask,
+          title: 'Ask',
+          desc: T('Questions et explications sans modifier vos fichiers', 'Questions & explanations without modifying files'),
+          active: ai.agentMode === 'ask',
+          onSelect: () => {
+            ai.agentMode = 'ask';
+            try { localStorage.setItem('latexnc_ai_agent_mode', 'ask'); } catch (_) {}
+          },
+        },
+      ];
+      for (const o of opts) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ai-pop-opt' + (o.active ? ' active' : '');
+        b.setAttribute('role', 'menuitemradio');
+        b.setAttribute('aria-checked', String(o.active));
+        b.innerHTML = `${o.ico}<span class="ai-pop-opt-meta"><span class="ai-pop-opt-title">${esc(o.title)}</span><span class="ai-pop-opt-desc">${esc(o.desc)}</span></span>${o.active ? '<span class="ai-pop-chk">✓</span>' : ''}`;
+        b.onclick = () => {
+          o.onSelect();
+          paintModePicker();
+          closeComposerPopovers();
+        };
+        modePop.appendChild(b);
+      }
+    }
+
+    if (btnModePick && modePop) {
+      btnModePick.onclick = (e) => {
+        e.stopPropagation();
+        if (histPop) histPop.classList.remove('open');
+        const wasOpen = modePop.classList.contains('open');
+        closeComposerPopovers();
+        if (wasOpen) return;
+        renderModePopover();
+        positionComposerPopover(modePop, btnModePick);
+        modePop.classList.add('open');
+        btnModePick.setAttribute('aria-expanded', 'true');
       };
     }
-    if (btnModeTurbo) {
-      btnModeTurbo.onclick = () => {
-        ai.execMode = 'turbo';
-        try { localStorage.setItem('latexnc_ai_exec_mode', 'turbo'); } catch (_) {}
-        paintExecMode();
+
+    // --- File Attachments (+ button, Drag & Drop, Image Paste, Client-Side PDF Text Extraction) ---
+    function renderAttachmentsRow() {
+      if (!attRow) return;
+      attRow.innerHTML = '';
+      if (!ai.attachments.length) {
+        attRow.classList.remove('show');
+        return;
+      }
+      for (const att of ai.attachments) {
+        const chip = document.createElement('span');
+        chip.className = 'ai-att-chip notranslate';
+        chip.setAttribute('translate', 'no');
+        chip.title = att.name;
+        if (att.kind === 'image' && att.previewUrl) {
+          const img = document.createElement('img');
+          img.className = 'ai-att-thumb';
+          img.src = att.previewUrl;
+          img.alt = att.name;
+          chip.appendChild(img);
+        } else {
+          const ic = document.createElement('span');
+          ic.style.cssText = 'display:inline-flex;align-items:center;';
+          ic.innerHTML = att.kind === 'image' ? AI_SVG.image : AI_SVG.file;
+          chip.appendChild(ic);
+        }
+        const nm = document.createElement('span');
+        nm.className = 'ai-att-name';
+        nm.textContent = att.name;
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'ai-att-rm';
+        rm.textContent = '×';
+        rm.title = T('Retirer la pièce jointe', 'Remove attachment');
+        rm.onclick = () => {
+          ai.attachments = ai.attachments.filter((x) => x.id !== att.id);
+          renderAttachmentsRow();
+        };
+        chip.append(nm, rm);
+        attRow.appendChild(chip);
+      }
+      attRow.classList.add('show');
+    }
+
+    function readBlobAsDataUrl(blob) {
+      return new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(String(fr.result || ''));
+        fr.onerror = () => reject(fr.error || new Error('Read failed'));
+        fr.readAsDataURL(blob);
+      });
+    }
+
+    async function encodeImageAttachment(file) {
+      const origMime = (file.type || 'image/png').toLowerCase();
+      const allowed = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+      const dataUrl = await readBlobAsDataUrl(file);
+      if (origMime === 'image/gif' && file.size <= 1_200_000) {
+        const b64 = dataUrl.split(',')[1] || '';
+        return { mimeType: 'image/gif', dataBase64: b64, previewUrl: dataUrl };
+      }
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Invalid image'));
+        el.src = dataUrl;
+      });
+      const maxDim = 1600;
+      let w = img.naturalWidth || img.width || 1;
+      let h = img.naturalHeight || img.height || 1;
+      if (w > maxDim || h > maxDim) {
+        const ratio = Math.min(maxDim / w, maxDim / h);
+        w = Math.max(1, Math.round(w * ratio));
+        h = Math.max(1, Math.round(h * ratio));
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx2d = canvas.getContext('2d');
+      ctx2d.drawImage(img, 0, 0, w, h);
+      let outMime = (allowed.has(origMime) && origMime !== 'image/gif' && file.size <= 800_000) ? origMime : 'image/jpeg';
+      let outUrl = canvas.toDataURL(outMime, outMime === 'image/jpeg' ? 0.86 : undefined);
+      if (outUrl.length > 1_600_000) {
+        outMime = 'image/jpeg';
+        outUrl = canvas.toDataURL('image/jpeg', 0.72);
+      }
+      const b64 = outUrl.split(',')[1] || '';
+      return { mimeType: outMime, dataBase64: b64, previewUrl: outUrl };
+    }
+
+    async function extractPdfAttachment(file) {
+      const pdfjsLib = window.pdfjsLib || await import('/vendor/pdfjs-6.2.108/build/pdf.mjs').catch(() => null);
+      if (!pdfjsLib) throw new Error(T('Lecteur PDF indisponible', 'PDF reader unavailable'));
+      window.pdfjsLib = pdfjsLib;
+      pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs-6.2.108/build/pdf.worker.mjs';
+      const ab = await file.arrayBuffer();
+      const doc = await pdfjsLib.getDocument({ data: new Uint8Array(ab) }).promise;
+      const maxPages = Math.min(doc.numPages || 0, 25);
+      const chunks = [];
+      let totalChars = 0;
+      for (let p = 1; p <= maxPages && totalChars < 45000; p++) {
+        const page = await doc.getPage(p);
+        const tc = await page.getTextContent();
+        const pageTxt = (tc.items || []).map((it) => (it && typeof it.str === 'string' ? it.str : '')).join(' ').replace(/\s+/g, ' ').trim();
+        if (pageTxt) {
+          const block = `[Page ${p}/${doc.numPages}] ${pageTxt}`;
+          chunks.push(block);
+          totalChars += block.length;
+        }
+      }
+      const joined = chunks.join('\n\n').slice(0, 45000);
+      if (joined.trim()) {
+        return { kind: 'text', mimeType: 'application/pdf', content: joined };
+      }
+      // Scanned PDF fallback: render page 1 as JPEG so vision-capable models can read it
+      if (doc.numPages >= 1) {
+        const page1 = await doc.getPage(1);
+        const vp = page1.getViewport({ scale: 1.5 });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.min(1600, Math.round(vp.width));
+        canvas.height = Math.min(2000, Math.round(vp.height));
+        const ctx2d = canvas.getContext('2d');
+        ctx2d.fillStyle = '#ffffff';
+        ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+        await page1.render({ canvasContext: ctx2d, viewport: vp }).promise;
+        const outUrl = canvas.toDataURL('image/jpeg', 0.85);
+        return { kind: 'image', mimeType: 'image/jpeg', dataBase64: outUrl.split(',')[1] || '', previewUrl: outUrl };
+      }
+      throw new Error(T('PDF vide', 'Empty PDF'));
+    }
+
+    async function addAiFiles(fileList) {
+      const incoming = Array.from(fileList || []);
+      if (!incoming.length) return;
+      for (const file of incoming) {
+        if (ai.attachments.length >= 5) {
+          toast(T('Maximum 5 fichiers joints par message.', 'Maximum 5 attached files per message.'), 3200);
+          break;
+        }
+        const name = String(file.name || 'file').slice(0, 120);
+        const lower = name.toLowerCase();
+        const mime = (file.type || '').toLowerCase();
+        if (file.size > 12 * 1024 * 1024) {
+          toast(`${name}: ${T('fichier trop volumineux (> 12 Mo).', 'file too large (> 12 MB).')}`, 3500);
+          continue;
+        }
+        try {
+          if (mime.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(lower)) {
+            const imgData = await encodeImageAttachment(file);
+            ai.attachments.push({
+              id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              name,
+              kind: 'image',
+              mimeType: imgData.mimeType,
+              dataBase64: imgData.dataBase64,
+              previewUrl: imgData.previewUrl,
+            });
+          } else if (mime === 'application/pdf' || lower.endsWith('.pdf')) {
+            const pdfData = await extractPdfAttachment(file);
+            ai.attachments.push({
+              id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              name,
+              ...pdfData,
+            });
+          } else {
+            const txt = await file.text();
+            if (txt.includes('\0')) {
+              toast(`${name}: ${T('format binaire non pris en charge (utilisez image, PDF ou texte).', 'unsupported binary format (use image, PDF, or text).')}`, 3500);
+              continue;
+            }
+            ai.attachments.push({
+              id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              name,
+              kind: 'text',
+              mimeType: mime || 'text/plain',
+              content: txt.slice(0, 60000),
+            });
+          }
+          renderAttachmentsRow();
+        } catch (err) {
+          toast(`${T('Impossible de joindre', 'Failed to attach')} ${name}: ${err && err.message ? err.message : ''}`, 3500);
+        }
+      }
+    }
+
+    if (btnAttach && fileInp) {
+      btnAttach.onclick = () => fileInp.click();
+      fileInp.onchange = () => {
+        if (fileInp.files && fileInp.files.length) addAiFiles(fileInp.files);
+        fileInp.value = '';
       };
+    }
+    const wireAiDrop = (target) => {
+      if (!target) return;
+      target.addEventListener('dragover', (e) => {
+        if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (inpWrap) inpWrap.classList.add('drag-over');
+      });
+      target.addEventListener('dragleave', (e) => {
+        if (!target.contains(e.relatedTarget) && inpWrap) inpWrap.classList.remove('drag-over');
+      });
+      target.addEventListener('drop', (e) => {
+        if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (inpWrap) inpWrap.classList.remove('drag-over');
+        addAiFiles(e.dataTransfer.files);
+      });
+    };
+    wireAiDrop(aiCol);
+    inp.addEventListener('paste', (e) => {
+      const items = e.clipboardData && e.clipboardData.files;
+      if (items && items.length) {
+        e.preventDefault();
+        addAiFiles(items);
+      }
+    });
+
+    // --- Agent File & Folder Operations (latexnc-fs) ---
+    function normalizeAiFsPath(p) {
+      return String(p || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').replace(/\/+/g, '/');
+    }
+    function isSegProtected(seg) {
+      if (!seg) return true;
+      if (seg.kind === 'edit') return isProtectedAiPath(seg.file);
+      if (seg.kind === 'fs') {
+        if (seg.action === 'rename') return isProtectedAiPath(seg.from) || isProtectedAiPath(seg.to);
+        return isProtectedAiPath(seg.path);
+      }
+      return false;
+    }
+    function isSegDestructive(seg) {
+      return seg && seg.kind === 'fs' && (seg.action === 'delete_file' || seg.action === 'delete_folder');
+    }
+
+    async function applyAiFsAction(seg) {
+      if (!canWrite() || !state.activeRepo) {
+        toast(T('Projet en lecture seule.', 'Project is read-only.'), 3000);
+        return false;
+      }
+      if (isSegProtected(seg)) {
+        toast(T('Action bloquée : chemin protégé par la politique de sécurité.', 'Action blocked: protected path under security policy.'), 4500);
+        return false;
+      }
+      try {
+        if (seg.action === 'create_folder') {
+          const clean = normalizeAiFsPath(seg.path);
+          for (const part of clean.split('/')) {
+            const err = validateTreeName(part, []);
+            if (err) { toast(err, 4000); return false; }
+          }
+          const keepPath = `${clean}/.gitkeep`;
+          if ((state.files || []).some((f) => f.path === keepPath || f.path.startsWith(`${clean}/`))) {
+            state.collapsedFolders.delete(clean); saveTreeCollapseState(); renderFilesList();
+            toast(`✓ ${T('Dossier déjà présent :', 'Folder already exists:')} ${clean}/`, 2500);
+            return true;
+          }
+          const apiPath = `${repoApi(state.activeRepo)}/contents/${encodePath(keepPath)}`;
+          const existing = await gh(apiPath, { okStatuses: [404] });
+          if (existing.status !== 200) {
+            await gh(apiPath, {
+              method: 'PUT',
+              body: { message: `Création du dossier ${clean}/ (Agent IA LaTeXNC)`, content: utf8ToB64('') },
+            });
+          }
+          state.selectedFolder = clean;
+          expandParentsOf(keepPath);
+          await refreshProjectFiles(false);
+          rtBroadcast({ type: 'tree_changed' });
+          toast(`✓ ${T('Dossier créé :', 'Folder created:')} ${clean}/`, 2800);
+          return true;
+        }
+        if (seg.action === 'delete_file') {
+          const clean = normalizeAiFsPath(seg.path);
+          await commitTreeTransform((blobs) => blobs.filter((b) => b.path !== clean), `Suppression de ${clean} (Agent IA LaTeXNC)`);
+          if (state.activeFile === clean) state.activeFile = null;
+          state.fileCache.delete(clean);
+          await refreshProjectFiles(true);
+          toast(`✓ ${T('Fichier supprimé :', 'File deleted:')} ${clean}`, 2800);
+          return true;
+        }
+        if (seg.action === 'delete_folder') {
+          const clean = normalizeAiFsPath(seg.path);
+          await commitTreeTransform((blobs) => blobs.filter((b) => b.path !== clean && !b.path.startsWith(`${clean}/`)), `Suppression du dossier ${clean}/ (Agent IA LaTeXNC)`);
+          if (state.activeFile && (state.activeFile === clean || state.activeFile.startsWith(`${clean}/`))) state.activeFile = null;
+          await refreshProjectFiles(true);
+          toast(`✓ ${T('Dossier supprimé :', 'Folder deleted:')} ${clean}/`, 2800);
+          return true;
+        }
+        if (seg.action === 'rename') {
+          const from = normalizeAiFsPath(seg.from);
+          const to = normalizeAiFsPath(seg.to);
+          for (const part of to.split('/')) {
+            const err = validateTreeName(part, []);
+            if (err) { toast(err, 4000); return false; }
+          }
+          const isDir = (state.files || []).some((f) => f.path.startsWith(`${from}/`)) && !(state.files || []).some((f) => f.path === from);
+          await commitTreeTransform((blobs) => blobs.map((b) => {
+            if (isDir && b.path.startsWith(`${from}/`)) return { ...b, path: `${to}${b.path.slice(from.length)}` };
+            if (!isDir && b.path === from) return { ...b, path: to };
+            return b;
+          }), `Renommage ${from} -> ${to} (Agent IA LaTeXNC)`);
+          if (state.activeFile === from) state.activeFile = to;
+          else if (isDir && state.activeFile && state.activeFile.startsWith(`${from}/`)) {
+            state.activeFile = `${to}${state.activeFile.slice(from.length)}`;
+          }
+          await refreshProjectFiles(false);
+          toast(`✓ ${T('Renommé :', 'Renamed:')} ${from} → ${to}`, 2800);
+          return true;
+        }
+      } catch (e) {
+        toast(`${T('Erreur :', 'Error:')} ${e && e.message ? e.message : String(e)}`, 4500);
+      }
+      return false;
+    }
+
+    async function applyAiActionSegment(seg, backupsMap = null) {
+      if (seg.kind === 'fs') return applyAiFsAction(seg);
+      return applyAiEditProposal(seg, backupsMap);
     }
 
     // VS Code-style floating Accept / Reject (Request) or Keep / Undo (Turbo) popup bar over the editor
@@ -13341,20 +13812,20 @@ jobs:
     function showReviewFloat(mode, segs, backups = null) {
       if (!rfBar || !rfMsg || !rfAccept || !rfReject || !segs.length) return;
       ai.pendingProposal = { mode, segs, backups: backups || new Map() };
-      const files = Array.from(new Set(segs.map((s) => s.file)));
-      const fileTxt = files.length === 1 ? files[0].split('/').pop() : `${files.length} ${T('fichiers', 'files')}`;
+      const targets = Array.from(new Set(segs.map((s) => (s.kind === 'fs' ? (s.to || s.path || s.from || '') : s.file)).filter(Boolean)));
+      const targetTxt = targets.length === 1 ? targets[0].split('/').pop() : `${targets.length} ${T('éléments', 'items')}`;
+      const hasDelete = segs.some(isSegDestructive);
       if (mode === 'turbo') {
         rfMsg.textContent = T(
-          `Turbo : ${segs.length} modif. appliquée(s) (${fileTxt})`,
-          `Turbo: ${segs.length} edit(s) applied (${fileTxt})`,
+          `Turbo : ${segs.length} action(s) appliquée(s) (${targetTxt})`,
+          `Turbo: ${segs.length} action(s) applied (${targetTxt})`,
         );
         rfReject.textContent = T('Annuler', 'Undo');
         rfAccept.textContent = T('Garder', 'Keep');
       } else {
-        rfMsg.textContent = T(
-          `L’IA propose ${segs.length} modif. (${fileTxt})`,
-          `AI proposes ${segs.length} edit(s) (${fileTxt})`,
-        );
+        rfMsg.textContent = hasDelete
+          ? T(`Confirmer ${segs.length} action(s) dont suppression (${targetTxt})`, `Confirm ${segs.length} action(s) incl. delete (${targetTxt})`)
+          : T(`Agent propose ${segs.length} action(s) (${targetTxt})`, `Agent proposes ${segs.length} action(s) (${targetTxt})`);
         rfReject.textContent = T('Refuser', 'Reject');
         rfAccept.textContent = T('Accepter', 'Accept');
       }
@@ -13372,14 +13843,16 @@ jobs:
         rfAccept.disabled = true;
         const backups = new Map();
         let applied = 0;
+        let onlyFs = true;
         for (const seg of prop.segs) {
-          if (isProtectedAiPath(seg.file)) continue;
-          const ok = await applyAiEditProposal(seg, backups);
+          if (isSegProtected(seg)) continue;
+          if (seg.kind === 'edit') onlyFs = false;
+          const ok = await applyAiActionSegment(seg, backups);
           if (ok) applied++;
         }
         rfAccept.disabled = false;
-        if (applied > 0) {
-          showReviewFloat('turbo', prop.segs, backups);
+        if (applied > 0 && !onlyFs && backups.size > 0) {
+          showReviewFloat('turbo', prop.segs.filter((s) => s.kind === 'edit'), backups);
         } else {
           hideReviewFloat();
         }
@@ -13402,7 +13875,7 @@ jobs:
           }
           toast(T('Modifications annulées', 'Changes reverted'), 2400);
         } else {
-          toast(T('Modifications refusées', 'Changes rejected'), 2000);
+          toast(T('Actions refusées', 'Actions rejected'), 2000);
         }
         hideReviewFloat();
       };
@@ -13444,15 +13917,18 @@ jobs:
     function updateAiLocalizedCopy() {
       const en = isEn();
       if (aiCol) aiCol.setAttribute('aria-label', en ? 'LaTeXNC AI Assistant' : 'Assistant IA LaTeXNC');
-      if (modelSel) modelSel.title = en ? 'Select AI provider and model' : 'Choisir le fournisseur et le modèle IA';
       if (btnHistory) btnHistory.title = en ? 'Chat history' : 'Historique des discussions';
       if (btnKeys) btnKeys.title = en ? 'AI providers & personal API keys' : 'Fournisseurs IA & clés API personnelles';
       if (btnClear) btnClear.title = en ? 'New chat' : 'Nouvelle discussion';
       if (btnClose) btnClose.title = en ? 'Close AI assistant' : 'Fermer l’assistant IA';
-      if (inp) inp.placeholder = en ? 'Ask AI to write, fix, or edit your LaTeX…' : 'Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…';
-      if ($('ai-exec-mode-seg')) $('ai-exec-mode-seg').setAttribute('aria-label', en ? 'AI apply mode' : 'Mode d’application IA');
-      if (btnModeReq) btnModeReq.title = en ? 'Ask before applying edits' : 'Demander confirmation avant d’appliquer une modification';
-      if (btnModeTurbo) btnModeTurbo.title = en ? 'Auto-apply edits (1-click undo)' : 'Appliquer automatiquement les modifications (annulable en 1 clic)';
+      if (btnAttach) {
+        const lbl = en ? 'Attach a file or image' : 'Joindre un fichier ou une image';
+        btnAttach.title = lbl;
+        btnAttach.setAttribute('aria-label', lbl);
+      }
+      if (btnModePick) btnModePick.title = en ? 'AI mode (Agent / Ask)' : 'Mode IA (Agent / Ask)';
+      if (btnModelPick) btnModelPick.title = en ? 'Select AI provider and model' : 'Choisir le fournisseur et le modèle IA';
+      if (inp) inp.placeholder = en ? 'Ask AI or drop a file…' : 'Demandez à l’IA ou déposez un fichier…';
       if ($('ai-keys-modal-title')) $('ai-keys-modal-title').textContent = en ? 'AI Providers & Personal Keys' : 'Fournisseurs IA & clés personnelles';
       if ($('ai-copilot-desc')) {
         $('ai-copilot-desc').innerHTML = en
@@ -13478,15 +13954,18 @@ jobs:
       }
       if ($('btn-aik-done')) $('btn-aik-done').textContent = en ? 'Close' : 'Fermer';
       if ($('btn-ai-oauth-reauth')) $('btn-ai-oauth-reauth').textContent = en ? 'Reconnect via GitHub OAuth →' : 'Reconnecter via GitHub OAuth →';
-      paintExecMode();
+      paintModePicker();
+      paintModelTrigger();
       updateSendButton();
       updateKeysModalBadges();
-      updateContextStrip();
+      renderAttachmentsRow();
       renderMessages();
       if (ai.pendingProposal && rfBar && rfBar.classList.contains('open')) {
         showReviewFloat(ai.pendingProposal.mode, ai.pendingProposal.segs, ai.pendingProposal.backups);
       }
       if (histPop && histPop.classList.contains('open')) renderHistoryPopover();
+      if (modePop && modePop.classList.contains('open')) renderModePopover();
+      if (modelPop && modelPop.classList.contains('open')) renderModelPopover();
     }
     window.lncRefreshAiLang = updateAiLocalizedCopy;
 
@@ -13536,43 +14015,136 @@ jobs:
       }
     }
 
-    function populateModelDropdown() {
-      if (!modelSel) return;
-      const savedChoice = (() => { try { return localStorage.getItem('latexnc_ai_model') || ''; } catch (_) { return ''; } })();
-      modelSel.innerHTML = '';
-      const groups = [
-        { key: 'copilot', label: 'GitHub Copilot' },
-        { key: 'gemini', label: 'Google Gemini API' },
-        { key: 'openai', label: 'OpenAI API' },
-        { key: 'anthropic', label: 'Anthropic Claude API' },
-        { key: 'github_models', label: 'GitHub Models' },
-      ];
-      let firstVal = '';
-      let matchedSaved = false;
-      for (const g of groups) {
+    const MODEL_PROVIDER_GROUPS = [
+      { key: 'copilot', label: 'GitHub Copilot' },
+      { key: 'gemini', label: 'Google Gemini' },
+      { key: 'openai', label: 'OpenAI' },
+      { key: 'anthropic', label: 'Anthropic Claude' },
+      { key: 'github_models', label: 'GitHub Models' },
+    ];
+
+    function getAllAvailableModels() {
+      const items = [];
+      for (const g of MODEL_PROVIDER_GROUPS) {
         const info = ai.providers && ai.providers[g.key];
         if (!info || !info.available || !Array.isArray(info.models) || !info.models.length) continue;
-        const og = document.createElement('optgroup');
-        og.label = g.label;
         for (const m of info.models) {
-          const opt = document.createElement('option');
-          const val = `${g.key}::${m.id}`;
-          opt.value = val;
-          opt.textContent = m.name || m.id;
-          if (!firstVal) firstVal = val;
-          if (val === savedChoice) matchedSaved = true;
-          og.appendChild(opt);
+          items.push({
+            groupKey: g.key,
+            groupLabel: g.label,
+            provider: g.key,
+            id: m.id,
+            name: m.name || m.id,
+            value: `${g.key}::${m.id}`,
+          });
         }
-        modelSel.appendChild(og);
       }
-      if (!firstVal) {
-        modelSel.style.display = 'none';
-        if (headSpacer) headSpacer.style.display = 'block';
+      return items;
+    }
+
+    function paintModelTrigger() {
+      if (!btnModelPick || !modelIcoEl || !modelLblEl) return;
+      const list = getAllAvailableModels();
+      if (!list.length) {
+        btnModelPick.style.display = 'inline-flex';
+        modelIcoEl.innerHTML = AI_SVG.key;
+        modelLblEl.textContent = T('Modèle…', 'Model…');
+        return;
+      }
+      const cur = list.find((x) => x.value === ai.selectedModelValue) || list[0];
+      ai.selectedModelValue = cur.value;
+      ai.selectedModelName = cur.name;
+      btnModelPick.style.display = 'inline-flex';
+      modelIcoEl.innerHTML = getVendorSvg(cur.provider, cur.id);
+      modelLblEl.textContent = cur.name;
+    }
+
+    function renderModelPopover() {
+      if (!modelPop) return;
+      modelPop.innerHTML = '';
+      const list = getAllAvailableModels();
+      if (!list.length) {
+        const empty = document.createElement('div');
+        empty.className = 'ai-pop-empty';
+        empty.textContent = T('Aucun modèle connecté.', 'No connected models.');
+        modelPop.appendChild(empty);
       } else {
-        modelSel.style.display = '';
-        if (headSpacer) headSpacer.style.display = 'none';
-        modelSel.value = matchedSaved ? savedChoice : firstVal;
+        for (const g of MODEL_PROVIDER_GROUPS) {
+          const gItems = list.filter((x) => x.groupKey === g.key);
+          if (!gItems.length) continue;
+          const hd = document.createElement('div');
+          hd.className = 'ai-pop-group';
+          hd.textContent = g.label;
+          modelPop.appendChild(hd);
+          for (const m of gItems) {
+            const active = m.value === ai.selectedModelValue;
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'ai-pop-opt notranslate' + (active ? ' active' : '');
+            b.setAttribute('translate', 'no');
+            b.setAttribute('role', 'menuitemradio');
+            b.setAttribute('aria-checked', String(active));
+            b.innerHTML = `${getVendorSvg(m.provider, m.id)}<span class="ai-pop-opt-meta"><span class="ai-pop-opt-title">${esc(m.name)}</span></span>${active ? '<span class="ai-pop-chk">✓</span>' : ''}`;
+            b.onclick = () => {
+              ai.selectedModelValue = m.value;
+              ai.selectedModelName = m.name;
+              try { localStorage.setItem('latexnc_ai_model', m.value); } catch (_) {}
+              paintModelTrigger();
+              closeComposerPopovers();
+            };
+            modelPop.appendChild(b);
+          }
+        }
       }
+      const sep = document.createElement('div');
+      sep.className = 'ai-pop-sep';
+      const cfg = document.createElement('button');
+      cfg.type = 'button';
+      cfg.className = 'ai-pop-opt';
+      cfg.innerHTML = `${AI_SVG.key}<span class="ai-pop-opt-meta"><span class="ai-pop-opt-title">${esc(T('Gérer les fournisseurs & clés…', 'Manage providers & keys…'))}</span></span>`;
+      cfg.onclick = () => { closeComposerPopovers(); openKeysModal(); };
+      modelPop.append(sep, cfg);
+    }
+
+    if (btnModelPick && modelPop) {
+      btnModelPick.onclick = (e) => {
+        e.stopPropagation();
+        if (histPop) histPop.classList.remove('open');
+        const list = getAllAvailableModels();
+        if (!list.length) { closeComposerPopovers(); openKeysModal(); return; }
+        const wasOpen = modelPop.classList.contains('open');
+        closeComposerPopovers();
+        if (wasOpen) return;
+        renderModelPopover();
+        positionComposerPopover(modelPop, btnModelPick);
+        modelPop.classList.add('open');
+        btnModelPick.setAttribute('aria-expanded', 'true');
+      };
+    }
+    document.addEventListener('click', (e) => {
+      if (modePop && modePop.classList.contains('open') && !modePop.contains(e.target) && (!btnModePick || !btnModePick.contains(e.target))) {
+        modePop.classList.remove('open');
+        if (btnModePick) btnModePick.setAttribute('aria-expanded', 'false');
+      }
+      if (modelPop && modelPop.classList.contains('open') && !modelPop.contains(e.target) && (!btnModelPick || !btnModelPick.contains(e.target))) {
+        modelPop.classList.remove('open');
+        if (btnModelPick) btnModelPick.setAttribute('aria-expanded', 'false');
+      }
+    });
+    window.addEventListener('resize', closeComposerPopovers);
+
+    function populateModelDropdown() {
+      const savedChoice = (() => { try { return localStorage.getItem('latexnc_ai_model') || ai.selectedModelValue || ''; } catch (_) { return ai.selectedModelValue || ''; } })();
+      const list = getAllAvailableModels();
+      if (!list.length) {
+        ai.selectedModelValue = '';
+        ai.selectedModelName = '';
+      } else {
+        const hit = list.find((x) => x.value === savedChoice) || list[0];
+        ai.selectedModelValue = hit.value;
+        ai.selectedModelName = hit.name;
+      }
+      paintModelTrigger();
       updateKeysModalBadges();
     }
 
@@ -13598,17 +14170,10 @@ jobs:
     window.lncEnsureAiReady = () => loadAiModels(false);
 
     function getSelectedProviderModel() {
-      const raw = String((modelSel && modelSel.value) || '');
+      const raw = String(ai.selectedModelValue || '');
       if (!raw || !raw.includes('::')) return null;
       const idx = raw.indexOf('::');
-      return { provider: raw.slice(0, idx), model: raw.slice(idx + 2) };
-    }
-
-    if (modelSel) {
-      modelSel.onchange = () => {
-        if (!modelSel.value) { openKeysModal(); return; }
-        try { localStorage.setItem('latexnc_ai_model', modelSel.value); } catch (_) {}
-      };
+      return { provider: raw.slice(0, idx), model: raw.slice(idx + 2), name: ai.selectedModelName || raw.slice(idx + 2) };
     }
 
     function openKeysModal() {
@@ -13672,33 +14237,7 @@ jobs:
       return (Array.isArray(state.trueLineMap) && state.trueLineMap[dispLine]) ? state.trueLineMap[dispLine] : dispLine;
     }
 
-    function updateContextStrip() {
-      if (!promptCtxRow || !ctxActive) return;
-      if (!state.activeFile) {
-        promptCtxRow.classList.remove('show');
-        return;
-      }
-      const activeObj = (state.files || []).find((f) => f.path === state.activeFile);
-      const isTextActive = Boolean(!activeObj || (activeObj.isText && !activeObj.isImage));
-      let lineSuffix = '';
-      let hasSel = false;
-      if (isTextActive && ai.lastSelectionText && ai.selStartLine > 0) {
-        hasSel = true;
-        lineSuffix = ai.selEndLine > ai.selStartLine ? `${ai.selStartLine}–${ai.selEndLine}` : `L${ai.selStartLine}`;
-      } else if (isTextActive && ai.cursorLine > 0) {
-        lineSuffix = `L${ai.cursorLine}`;
-      }
-      ctxActive.classList.toggle('has-sel', hasSel);
-      ctxActive.innerHTML = lineSuffix
-        ? `${AI_SVG.file}<span class="ai-chip-name">${esc(state.activeFile)}</span><span class="ai-chip-lines">:${esc(lineSuffix)}</span>`
-        : `${AI_SVG.file}<span class="ai-chip-name">${esc(state.activeFile)}</span>`;
-      ctxActive.title = hasSel
-        ? `${state.activeFile} — ${T('Sélection lignes', 'Selected lines')} ${lineSuffix}`
-        : (lineSuffix ? `${state.activeFile} — ${T('Ligne active', 'Active line')} ${lineSuffix}` : state.activeFile);
-      promptCtxRow.classList.add('show');
-    }
-
-    // Track current editor cursor line & selection live so the AI always sees the active file & line(s)
+    // Track current editor cursor line & selection silently in the background so the AI always sees active context
     const trackSelection = () => {
       if (!ed) return;
       const val = ed.value || '';
@@ -13723,7 +14262,6 @@ jobs:
         ai.selStartLine = 0;
         ai.selEndLine = 0;
       }
-      updateContextStrip();
     };
     if (ed) {
       ed.addEventListener('select', trackSelection);
@@ -13741,10 +14279,12 @@ jobs:
       ai.open = Boolean(flag);
       studio.classList.toggle('ai-open', ai.open);
       btnToggle.classList.toggle('active', ai.open);
+      closeComposerPopovers();
       if (ai.open) {
         loadAiModels(false);
         trackSelection();
-        updateContextStrip();
+        paintModePicker();
+        paintModelTrigger();
         renderMessages();
         if (window.innerWidth <= 768 && typeof window.lncSetMobPane === 'function') window.lncSetMobPane('ai');
         setTimeout(() => { try { inp.focus(); } catch (_) {} }, 60);
@@ -13761,6 +14301,8 @@ jobs:
         persistCurrentThread();
         ai.threadId = '';
         ai.messages = [];
+        ai.attachments = [];
+        renderAttachmentsRow();
         hideReviewFloat();
         renderMessages();
       };
@@ -13775,7 +14317,7 @@ jobs:
       }
     });
 
-    // Parse ```latexnc-edit file="..." [mode="replace"]``` blocks + regular fenced code blocks safely
+    // Parse ```latexnc-edit ...```, ```latexnc-fs ...```, and regular fenced code blocks safely
     function parseAiMarkdownSegments(rawText) {
       const txt = String(rawText || '').replace(/\r\n/g, '\n');
       const segs = [];
@@ -13789,6 +14331,7 @@ jobs:
         const header = (m[1] || '').trim();
         const body = m[2] || '';
         const editM = header.match(/^latexnc-edit\b([\s\S]*)$/i);
+        const fsM = header.match(/^latexnc-fs\b/i);
         if (editM) {
           const attrs = editM[1] || '';
           const fileM = attrs.match(/file="([^"]+)"/) || attrs.match(/file=([^\s]+)/);
@@ -13806,6 +14349,25 @@ jobs:
           } else {
             segs.push({ kind: 'edit', file: targetFile, mode: mode === 'replace' ? 'replace' : 'replace', fullContent: body.replace(/\n$/, '') });
           }
+        } else if (fsM) {
+          let parsed = null;
+          try { parsed = JSON.parse(body.trim()); } catch (_) { parsed = null; }
+          const arr = Array.isArray(parsed) ? parsed : (parsed && typeof parsed === 'object' ? [parsed] : []);
+          let pushed = false;
+          for (const item of arr) {
+            if (!item || typeof item !== 'object') continue;
+            const action = String(item.action || '').trim().toLowerCase();
+            if (!['create_folder', 'delete_file', 'delete_folder', 'rename'].includes(action)) continue;
+            if (action === 'rename') {
+              const from = normalizeAiFsPath(item.from);
+              const to = normalizeAiFsPath(item.to);
+              if (from && to) { segs.push({ kind: 'fs', action, from, to }); pushed = true; }
+            } else {
+              const p = normalizeAiFsPath(item.path);
+              if (p) { segs.push({ kind: 'fs', action, path: p }); pushed = true; }
+            }
+          }
+          if (!pushed) segs.push({ kind: 'code', lang: 'json', code: body.replace(/\n$/, '') });
         } else {
           segs.push({ kind: 'code', lang: header.split(/\s+/)[0] || 'latex', code: body.replace(/\n$/, '') });
         }
@@ -13869,7 +14431,7 @@ jobs:
           toast(`${T('Fichier introuvable dans le projet :', 'File not found in project:')} ${targetPath}`, 4000);
           return false;
         }
-        // Create new file via GitHub Contents API (protected paths already blocked above!)
+        // Create new file (including nested folders) via GitHub Contents API (protected paths already blocked above!)
         const res = await gh(`${repoApi(state.activeRepo)}/contents/${encodePath(targetPath)}`, {
           method: 'PUT',
           body: { message: `Création de ${targetPath} (Assistant IA LaTeXNC)`, content: utf8ToB64(seg.fullContent) },
@@ -13879,7 +14441,9 @@ jobs:
         state.files.sort((a, b) => a.path.localeCompare(b.path));
         state.activeRepo.shas[targetPath] = newSha;
         state.fileCache.set(targetPath, { sha: newSha, text: seg.fullContent });
+        expandParentsOf(targetPath);
         renderFilesList();
+        rtBroadcast({ type: 'tree_changed' });
         await openFile(targetPath);
         toast(`✓ ${targetPath} ${T('créé et ouvert', 'created & opened')}`, 3000);
         return true;
@@ -13994,6 +14558,67 @@ jobs:
           pre.textContent = seg.code;
           box.append(head, pre);
           bubble.appendChild(box);
+        } else if (seg.kind === 'fs') {
+          const card = document.createElement('div');
+          card.className = 'ai-edit-card notranslate';
+          card.setAttribute('translate', 'no');
+          const head = document.createElement('div');
+          head.className = 'ai-edit-head';
+          const fsMeta = {
+            create_folder: { ico: AI_SVG.folderPlus, title: T('Créer un dossier', 'Create folder'), badge: T('Dossier', 'Folder'), danger: false },
+            delete_file: { ico: AI_SVG.trash, title: T('Supprimer un fichier', 'Delete file'), badge: T('Suppression', 'Delete'), danger: true },
+            delete_folder: { ico: AI_SVG.trash, title: T('Supprimer un dossier', 'Delete folder'), badge: T('Suppression', 'Delete'), danger: true },
+            rename: { ico: AI_SVG.rename, title: T('Renommer / déplacer', 'Rename / move'), badge: T('Renommage', 'Rename'), danger: false },
+          }[seg.action] || { ico: AI_SVG.folder, title: seg.action, badge: 'Agent', danger: false };
+          const titleLbl = document.createElement('span');
+          titleLbl.style.cssText = 'display:inline-flex;align-items:center;gap:5px;';
+          titleLbl.innerHTML = `<span style="display:inline-flex;width:13px;height:13px;">${fsMeta.ico}</span><span>${esc(fsMeta.title)}</span>`;
+          const badge = document.createElement('span');
+          badge.className = 'pill ' + (fsMeta.danger ? 'pill-ro' : 'pill-priv');
+          badge.style.fontSize = '10px';
+          badge.textContent = fsMeta.badge;
+          head.append(titleLbl, badge);
+          card.appendChild(head);
+
+          const body = document.createElement('div');
+          body.className = 'ai-fs-body' + (fsMeta.danger ? ' danger' : '');
+          body.textContent = seg.action === 'rename'
+            ? `${seg.from}  →  ${seg.to}`
+            : (seg.action.includes('folder') ? `${seg.path}/` : seg.path);
+          card.appendChild(body);
+
+          if (isSegProtected(seg)) {
+            const blk = document.createElement('div');
+            blk.className = 'ai-edit-blocked';
+            blk.style.cssText = 'display:flex;align-items:center;gap:6px;';
+            blk.innerHTML = `${AI_SVG.shield}<span>${esc(T('Bloqué : chemin protégé (.github/, déploiement ou clé temps réel)', 'Blocked: protected path (.github/, deployment or realtime key)'))}</span>`;
+            card.appendChild(blk);
+          } else {
+            const acts = document.createElement('div');
+            acts.className = 'ai-edit-acts';
+            const ignBtn = document.createElement('button');
+            ignBtn.type = 'button';
+            ignBtn.className = 'rev-btn-sm no';
+            ignBtn.textContent = T('✕ Ignorer', '✕ Dismiss');
+            const appBtn = document.createElement('button');
+            appBtn.type = 'button';
+            appBtn.className = 'rev-btn-sm ' + (fsMeta.danger ? 'no' : 'ok');
+            appBtn.textContent = fsMeta.danger ? T('✓ Supprimer', '✓ Delete') : T('✓ Appliquer', '✓ Apply');
+            appBtn.disabled = !canWrite() || isStreamingNow;
+            if (!canWrite()) appBtn.title = T('Projet en lecture seule', 'Read-only project');
+            ignBtn.onclick = () => {
+              acts.innerHTML = `<span class="rev-status-tag rejected">${esc(T('Ignoré', 'Dismissed'))}</span>`;
+            };
+            appBtn.onclick = async () => {
+              appBtn.disabled = true;
+              const ok = await applyAiFsAction(seg);
+              if (ok) acts.innerHTML = `<span class="rev-status-tag accepted">${esc(T('✓ Appliqué', '✓ Applied'))}</span>`;
+              else appBtn.disabled = false;
+            };
+            acts.append(ignBtn, appBtn);
+            card.appendChild(acts);
+          }
+          bubble.appendChild(card);
         } else if (seg.kind === 'edit') {
           const card = document.createElement('div');
           card.className = 'ai-edit-card notranslate';
@@ -14088,7 +14713,7 @@ jobs:
         sub.className = 'ai-empty-sub';
         const hasAnyProvider = Boolean(getSelectedProviderModel());
         sub.textContent = hasAnyProvider
-          ? T('Posez une question, corrigez des erreurs de compilation ou demandez une modification directe de vos fichiers LaTeX.', 'Ask a question, fix compile errors, or request direct edits across your LaTeX files.')
+          ? T('Posez une question, joignez une image ou un PDF, corrigez des erreurs ou laissez l’Agent modifier et organiser vos fichiers LaTeX.', 'Ask a question, attach an image or PDF, fix compile errors, or let Agent edit and organize your LaTeX files.')
           : T('Connectez GitHub Copilot (via ai-agent) ou ajoutez une clé API personnelle (Gemini gratuit, OpenAI, Claude) pour démarrer.', 'Connect GitHub Copilot (via ai-agent) or add a personal API key (free Gemini, OpenAI, Claude) to get started.');
         empty.append(title, sub);
         if (!hasAnyProvider) {
@@ -14142,12 +14767,38 @@ jobs:
         wrap.className = `ai-msg ${m.role}`;
         const role = document.createElement('div');
         role.className = 'ai-msg-role';
-        role.textContent = m.role === 'user' ? (state.user ? `@${state.user.login}` : T('Vous', 'You')) : (m.modelLabel || T('Copilot IA', 'Copilot AI'));
+        if (m.role === 'user') {
+          role.textContent = state.user ? `@${state.user.login}` : T('Vous', 'You');
+        } else {
+          const ico = document.createElement('span');
+          ico.className = 'ai-role-ico';
+          ico.innerHTML = getVendorSvg(m.provider || '', m.modelId || m.modelLabel || '');
+          const lbl = document.createElement('span');
+          lbl.textContent = m.modelLabel || T('Copilot IA', 'Copilot AI');
+          role.append(ico, lbl);
+        }
         const bubble = document.createElement('div');
         bubble.className = 'ai-msg-bubble';
         const isLastStreaming = ai.streaming && idx === ai.messages.length - 1 && m.role === 'assistant';
-        if (m.role === 'user') bubble.textContent = m.content;
-        else renderAssistantBubble(bubble, m.content, isLastStreaming);
+        if (m.role === 'user') {
+          if (Array.isArray(m.attachments) && m.attachments.length) {
+            const attList = document.createElement('div');
+            attList.className = 'ai-msg-atts notranslate';
+            attList.setAttribute('translate', 'no');
+            for (const a of m.attachments) {
+              const p = document.createElement('span');
+              p.className = 'ai-msg-att-pill';
+              p.innerHTML = `${a.kind === 'image' ? AI_SVG.image : AI_SVG.file}<span>${esc(a.name)}</span>`;
+              attList.appendChild(p);
+            }
+            bubble.appendChild(attList);
+          }
+          const txtNode = document.createElement('div');
+          txtNode.textContent = m.content;
+          bubble.appendChild(txtNode);
+        } else {
+          renderAssistantBubble(bubble, m.content, isLastStreaming);
+        }
         wrap.append(role, bubble);
         msgBox.appendChild(wrap);
       });
@@ -14219,10 +14870,16 @@ jobs:
 
     function updateSendButton() {
       if (ai.streaming) {
-        btnSend.textContent = T('Arrêter', 'Stop');
+        btnSend.innerHTML = AI_SVG.stopSquare;
+        const lbl = T('Arrêter', 'Stop');
+        btnSend.title = lbl;
+        btnSend.setAttribute('aria-label', lbl);
         btnSend.classList.add('stop');
       } else {
-        btnSend.textContent = T('Envoyer', 'Send');
+        btnSend.innerHTML = AI_SVG.sendArrow;
+        const lbl = T('Envoyer', 'Send');
+        btnSend.title = lbl;
+        btnSend.setAttribute('aria-label', lbl);
         btnSend.classList.remove('stop');
       }
     }
@@ -14232,7 +14889,11 @@ jobs:
         if (ai.abortCtrl) ai.abortCtrl.abort();
         return;
       }
-      const text = (explicitPrompt || inp.value || '').trim();
+      const pendingAtts = ai.attachments.slice();
+      let text = (explicitPrompt || inp.value || '').trim();
+      if (!text && pendingAtts.length) {
+        text = T('Analyse les fichiers joints.', 'Analyze the attached files.');
+      }
       if (!text) return;
       const choice = getSelectedProviderModel();
       if (!choice) {
@@ -14240,16 +14901,29 @@ jobs:
         toast(T('Configurez d’abord un fournisseur IA.', 'Configure an AI provider first.'), 3000);
         return;
       }
+      closeComposerPopovers();
       if (!explicitPrompt) {
         inp.value = '';
         inp.style.height = 'auto';
       }
-      const selectedOptText = modelSel && modelSel.selectedOptions && modelSel.selectedOptions[0]
-        ? modelSel.selectedOptions[0].textContent
-        : choice.model;
+      ai.attachments = [];
+      renderAttachmentsRow();
 
-      ai.messages.push({ role: 'user', content: text });
-      const assistantMsg = { role: 'assistant', content: '', modelLabel: selectedOptText };
+      const attMeta = pendingAtts.map((a) => ({ name: a.name, kind: a.kind }));
+      const attPayload = pendingAtts.map((a) => (
+        a.kind === 'image'
+          ? { name: a.name, kind: 'image', mimeType: a.mimeType, dataBase64: a.dataBase64 }
+          : { name: a.name, kind: 'text', mimeType: a.mimeType, content: a.content }
+      ));
+
+      ai.messages.push({ role: 'user', content: text, attachments: attMeta.length ? attMeta : undefined });
+      const assistantMsg = {
+        role: 'assistant',
+        content: '',
+        modelLabel: choice.name || choice.model,
+        provider: choice.provider,
+        modelId: choice.model,
+      };
       ai.messages.push(assistantMsg);
       ai.streaming = true;
       ai.abortCtrl = new AbortController();
@@ -14257,6 +14931,7 @@ jobs:
       renderMessages();
 
       const liveBubble = msgBox.lastElementChild && msgBox.lastElementChild.querySelector('.ai-msg-bubble');
+      const runMode = ai.agentMode === 'ask' ? 'ask' : 'agent';
       try {
         const context = await gatherProjectContext();
         const historyPayload = ai.messages
@@ -14275,8 +14950,10 @@ jobs:
             provider: choice.provider,
             model: choice.model,
             lang: isEn() ? 'en' : 'fr',
+            mode: runMode,
             messages: historyPayload,
             context,
+            attachments: attPayload,
           }),
         });
 
@@ -14335,19 +15012,25 @@ jobs:
         updateSendButton();
         persistCurrentThread();
         renderMessages();
-        // Check for proposed edits: in Turbo mode auto-apply (with Undo popup), in Request mode pop Accept/Reject bar
-        const editSegs = parseAiMarkdownSegments(assistantMsg.content).filter((s) => s.kind === 'edit' && !isProtectedAiPath(s.file));
-        if (editSegs.length && canWrite()) {
-          if (ai.execMode === 'turbo') {
-            const backups = new Map();
-            let applied = 0;
-            for (const seg of editSegs) {
-              const ok = await applyAiEditProposal(seg, backups);
-              if (ok) applied++;
+        // Agent Mode workspace actions: Ask = read-only; Agent · Request = confirm bar; Agent · Turbo = auto-apply non-destructive (confirm deletions!)
+        if (runMode === 'agent' && canWrite()) {
+          const actionSegs = parseAiMarkdownSegments(assistantMsg.content)
+            .filter((s) => (s.kind === 'edit' || s.kind === 'fs') && !isSegProtected(s));
+          if (actionSegs.length) {
+            const hasDestructive = actionSegs.some(isSegDestructive);
+            if (ai.execMode === 'turbo' && !hasDestructive) {
+              const backups = new Map();
+              let applied = 0;
+              for (const seg of actionSegs) {
+                const ok = await applyAiActionSegment(seg, backups);
+                if (ok) applied++;
+              }
+              if (applied > 0 && backups.size > 0) {
+                showReviewFloat('turbo', actionSegs.filter((s) => s.kind === 'edit'), backups);
+              }
+            } else {
+              showReviewFloat('request', actionSegs);
             }
-            if (applied > 0) showReviewFloat('turbo', editSegs, backups);
-          } else {
-            showReviewFloat('request', editSegs);
           }
         }
       }
@@ -14368,6 +15051,7 @@ jobs:
     window.lncOnAiProjectOpen = () => {
       ai.threadId = '';
       ai.messages = [];
+      ai.attachments = [];
       ai.lastCompileLog = '';
       ai.cursorLine = 0;
       ai.selStartLine = 0;
@@ -14375,13 +15059,13 @@ jobs:
       ai.currentLineText = '';
       ai.lastSelectionText = '';
       ai.lastSelectionLines = 0;
+      renderAttachmentsRow();
       hideReviewFloat();
       const saved = loadProjectThreads();
       if (saved.length) {
         ai.threadId = saved[0].id;
         ai.messages = Array.isArray(saved[0].messages) ? saved[0].messages.map((m) => ({ ...m })) : [];
       }
-      updateContextStrip();
       if (ai.open) renderMessages();
     };
     window.lncOnAiFileSwitch = () => {
@@ -14755,7 +15439,8 @@ jobs:
     'Compilation en cours...':'Compiling...','Enregistrement...':'Saving...','Modifications non enregistrées':'Unsaved changes',
     'Compilation rapide (YtoTech)…':'Fast compile (YtoTech)…','Compilation serveur privé (Render)…':'Private server compile (Render)…',
     'Corbeille':'Trash','Vider la corbeille':'Empty trash','Mettre à la corbeille':'Trash','Restaurer':'Restore','Supprimer définitivement':'Delete permanently',
-    'Archives':'Archive','Archiver':'Archive','Désarchiver':'Unarchive','Archivé':'Archived','Étiquettes':'Tags','Nouvelle étiquette':'New tag','Nom de l’étiquette':'Tag name','Couleur':'Color','Non classés':'Uncategorized','Ex: ULB, Mémoire, Cours…':'e.g. ULB, Thesis, Courses…',
+    'Archives':'Archive','Archiver':'Archive','Désarchiver':'Unarchive','Archivé':'Archived','Étiquettes':'Tags','Nouvelle étiquette':'New tag','Nouvelle étiquette…':'New tag…','Modifier l’étiquette':'Edit tag','Options de l’étiquette':'Tag options','Aucune étiquette. Créez-en une ci-dessous.':'No tags yet. Create one below.','Nom de l’étiquette':'Tag name','Couleur':'Color','Non classés':'Uncategorized','Ex: ULB, Mémoire, Cours…':'e.g. ULB, Thesis, Courses…',
+    'Les projets archivés restent accessibles ici pour les propriétaires comme pour les collaborateurs.':'Archived projects remain accessible here for both owners and collaborators.','Projets actifs sans étiquette attribuée.':'Active projects with no tag assigned.',
     'Télécharger les projets sélectionnés (.zip)':'Download selected projects (.zip)','Gérer les étiquettes des projets sélectionnés':'Manage tags for selected projects',
     'Seul le propriétaire peut archiver ce projet.':'Only the owner can archive this project.','Seul le propriétaire peut désarchiver ce projet.':'Only the owner can unarchive this project.',
     '✓ Projet archivé':'✓ Project archived','✓ Projet désarchivé':'✓ Project unarchived','Aucun fichier à télécharger.':'No files to download.','Aucun projet archivé.':'No archived projects.',
@@ -14767,7 +15452,7 @@ jobs:
     'Fichiers / .zip':'Files / .zip','Dossier':'Folder','Dossier vide.':'Empty folder.','Finalisation du commit…':'Finalizing commit…',
     'Ajouter un commentaire / Révision':'Add comment / Review','Éditeur visuel':'Visual Editor','Équation LaTeX':'LaTeX Equation','Appliquer':'Apply','Mode d\'affichage':'Editor view mode',
     'IA':'AI','Assistant IA Copilot (Ctrl+Shift+A)':'AI Copilot Assistant (Ctrl+Shift+A)','Assistant IA LaTeXNC':'LaTeXNC AI Assistant','Fournisseurs IA & clés API personnelles':'AI providers & personal API keys','Choisir le fournisseur et le modèle IA':'Select AI provider and model','Historique des discussions':'Chat history','Nouvelle discussion':'New chat','Fermer l’assistant IA':'Close AI assistant','Glisser horizontalement pour redimensionner Aperçu PDF / Assistant IA':'Drag horizontally to resize PDF Preview / AI Assistant',
-    'Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…':'Ask AI to write, fix, or edit your LaTeX…','Envoyer':'Send','Arrêter':'Stop','Mode d’application IA':'AI apply mode',
+    'Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…':'Ask AI to write, fix, or edit your LaTeX…','Demandez à l’IA ou déposez un fichier…':'Ask AI or drop a file…','Joindre un fichier ou une image':'Attach a file or image','Mode IA (Agent / Ask)':'AI mode (Agent / Ask)','Modèle…':'Model…','Envoyer':'Send','Arrêter':'Stop','Mode d’application IA':'AI apply mode',
     'Corriger avec l’IA':'Fix with AI','Fournisseurs IA & clés personnelles':'AI Providers & Personal Keys','Accepter':'Accept','Refuser':'Reject','Garder':'Keep','Supprimer la clé':'Remove key','Reconnecter via GitHub OAuth →':'Reconnect via GitHub OAuth →',
     'Demander confirmation avant d’appliquer une modification':'Ask before applying edits','Appliquer automatiquement les modifications (annulable en 1 clic)':'Auto-apply edits (1-click undo)',
     'Enregistrer':'Save','↻ Actualiser les modèles':'↻ Refresh models','Non configuré':'Not configured','Vérification…':'Checking…','(AI Studio — niveau gratuit)':'(AI Studio — free tier)',

@@ -16,7 +16,7 @@ const { CopilotClient, RuntimeConnection } = CopilotSdk;
 
 const PORT = parseInt(process.env.PORT || '8788', 10);
 const API_KEY = String(process.env.AI_AGENT_API_KEY || '').trim();
-const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB max JSON prompt + project context
+const MAX_BODY_BYTES = 8 * 1024 * 1024; // 8 MB max JSON prompt + project context + image attachments
 const MAX_CONCURRENT = 8;
 const MODEL_CACHE_TTL_MS = 120_000;
 const REQUEST_TIMEOUT_MS = 110_000;
@@ -263,6 +263,7 @@ const server = http.createServer(async (req, res) => {
     const prompt = String((body && body.prompt) || '').trim();
     const systemPrompt = String((body && body.systemPrompt) || '').trim();
     const requestedModel = String((body && body.model) || '').trim();
+    const rawAttachments = Array.isArray(body && body.attachments) ? body.attachments.slice(0, 5) : [];
     if (!prompt) return sendJson(res, 400, { error: 'MISSING_PROMPT' });
 
     if (activeSessions >= MAX_CONCURRENT) {
@@ -335,7 +336,32 @@ const server = http.createServer(async (req, res) => {
               }
             });
           }
-          const finalRes = await session.sendAndWait({ prompt });
+          const sdkAttachments = [];
+          if (rawAttachments.length) {
+            const attDir = path.join(baseDirectory, 'att');
+            fs.mkdirSync(attDir, { recursive: true });
+            rawAttachments.forEach((a, idx) => {
+              if (!a || typeof a.dataBase64 !== 'string') return;
+              const ext = String(a.mimeType || '').includes('jpeg') ? '.jpg' : (String(a.mimeType || '').includes('webp') ? '.webp' : (String(a.mimeType || '').includes('gif') ? '.gif' : '.png'));
+              const safeBase = String(a.name || `img_${idx}`).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60);
+              const fname = safeBase.endsWith(ext) ? `${idx}_${safeBase}` : `${idx}_${safeBase}${ext}`;
+              const dest = path.join(attDir, fname);
+              try {
+                fs.writeFileSync(dest, Buffer.from(a.dataBase64, 'base64'));
+                sdkAttachments.push({ type: 'file', path: dest });
+              } catch (_) {}
+            });
+          }
+          let finalRes;
+          if (sdkAttachments.length) {
+            try {
+              finalRes = await session.sendAndWait({ prompt, attachments: sdkAttachments });
+            } catch (_) {
+              finalRes = await session.sendAndWait({ prompt });
+            }
+          } else {
+            finalRes = await session.sendAndWait({ prompt });
+          }
           if (!streamedAny) {
             const fallbackTxt = String(
               (finalRes && finalRes.data && (finalRes.data.content || finalRes.data.text))
