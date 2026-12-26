@@ -1466,6 +1466,96 @@
   }
   .dash-nav-btn .ui-ico { width: 15px; height: 15px; flex-shrink: 0; opacity: 0.9; }
   .dash-side-sep { height: 1px; background: var(--border-1); margin: 8px 4px; }
+  .dash-tags-sec { display: flex; flex-direction: column; gap: 2px; }
+  .dash-tags-head {
+    display: flex; align-items: center; gap: 8px; padding: 4px 10px 3px;
+    font-size: 12.5px; font-weight: 600; color: var(--text-2);
+  }
+  .dash-tags-head .ui-ico { width: 14px; height: 14px; flex-shrink: 0; opacity: 0.85; }
+  .dash-tag-add-btn {
+    margin-left: auto; width: 22px; height: 22px; padding: 0; border-radius: 5px;
+    border: 1px solid transparent; background: transparent; color: var(--text-2);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    transition: background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
+  }
+  .dash-tag-add-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); border-color: var(--border-1); }
+  .dash-tag-add-btn svg { width: 13px; height: 13px; }
+  .dash-tags-list { display: flex; flex-direction: column; gap: 2px; }
+  .dash-tag-row {
+    display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 10px 0 22px;
+    border-radius: var(--rad-md); border: 1px solid transparent; background: transparent;
+    color: var(--text-2); font-family: var(--font-ui); font-size: 12.5px; font-weight: 500;
+    cursor: pointer; text-align: left; position: relative;
+    transition: background var(--tr-fast), color var(--tr-fast);
+  }
+  .dash-tag-row:hover { background: var(--bg-surface-hover); color: var(--text-1); }
+  .dash-tag-row.active {
+    background: var(--ol-green-soft); color: var(--ol-green-text); font-weight: 600;
+  }
+  .dash-tag-row.active::before {
+    content: ""; position: absolute; left: 0; top: 5px; bottom: 5px; width: 3px;
+    border-radius: 0 3px 3px 0; background: var(--accent);
+  }
+  .dash-tag-ico { width: 13px; height: 13px; flex-shrink: 0; }
+  .dash-tag-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dash-tag-cnt { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .dash-tag-row.active .dash-tag-cnt { color: var(--ol-green-text); }
+  .dash-tag-more {
+    display: none; width: 20px; height: 20px; padding: 0; border-radius: 4px; border: none;
+    background: transparent; color: var(--text-2); cursor: pointer; flex-shrink: 0;
+    align-items: center; justify-content: center; font-size: 13px;
+  }
+  .dash-tag-row:hover .dash-tag-more { display: inline-flex; }
+  .dash-tag-more:hover { background: var(--bg-surface); color: var(--text-1); }
+  .proj-tag-pill {
+    display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 6px;
+    border-radius: 9999px; font-size: 10.5px; font-weight: 500; flex-shrink: 0;
+    border: 1px solid var(--border-1); background: var(--bg-2); color: var(--text-2);
+    max-width: 120px; cursor: pointer;
+    transition: border-color var(--tr-fast), background var(--tr-fast);
+  }
+  .proj-tag-pill:hover { border-color: var(--border-2); background: var(--bg-surface-hover); color: var(--text-1); }
+  .proj-tag-dot { width: 7px; height: 7px; border-radius: 2px; flex-shrink: 0; }
+  .proj-tag-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .proj-tag-x {
+    display: none; border: none; background: transparent; color: inherit; padding: 0; margin-left: 1px;
+    font-size: 11px; line-height: 1; cursor: pointer; opacity: 0.7;
+  }
+  .proj-tag-pill:hover .proj-tag-x { display: inline; }
+  .proj-tag-x:hover { opacity: 1; color: var(--danger); }
+  .tag-pop {
+    display: none; position: fixed; z-index: var(--z-popover); width: 230px; padding: 6px;
+    background: var(--bg-surface); border: 1px solid var(--border-2); border-radius: var(--rad-lg);
+    box-shadow: var(--shadow-lg); flex-direction: column; gap: 4px;
+  }
+  .tag-pop.open { display: flex; animation: emilPopIn var(--tr-fast) both; }
+  .tag-pop-head {
+    font-size: 11px; font-weight: 700; color: var(--text-2); padding: 4px 6px 5px;
+    border-bottom: 1px solid var(--border-1);
+  }
+  .tag-pop-list { display: flex; flex-direction: column; gap: 2px; max-height: 185px; overflow-y: auto; }
+  .tag-pop-opt {
+    display: flex; align-items: center; gap: 7px; padding: 5px 6px; border-radius: var(--rad-md);
+    cursor: pointer; font-size: 12px; color: var(--text-1); user-select: none;
+    transition: background var(--tr-fast);
+  }
+  .tag-pop-opt:hover { background: var(--bg-surface-hover); }
+  .tag-pop-create {
+    display: flex; gap: 5px; align-items: center; padding-top: 5px; border-top: 1px solid var(--border-1);
+  }
+  .tag-pop-create input { flex: 1; min-width: 0; height: 26px; font-size: 12px; padding: 0 7px; }
+  .tag-swatches { display: flex; align-items: center; gap: 8px; }
+  .tag-swatch {
+    width: 22px; height: 22px; border-radius: 6px; border: 2px solid transparent; cursor: pointer;
+    transition: transform var(--tr-fast), border-color var(--tr-fast);
+  }
+  .tag-swatch:hover { transform: scale(1.08); }
+  .tag-swatch.active { border-color: var(--text-1); box-shadow: 0 0 0 2px var(--bg-surface) inset; }
+  .proj-tr.is-selected { background: var(--ol-green-soft); }
+  .proj-tr.is-selected:hover { background: var(--ol-green-soft); }
+  @media (max-width: 780px) {
+    .dash-tags-sec { display: none; }
+  }
   .dash-side-footer {
     margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border-1);
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -2382,16 +2472,32 @@
       <svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
       <span data-i18n="dashShared">Partagés avec vous</span>
     </button>
-    <div class="dash-side-sep"></div>
-    <button class="dash-nav-btn" type="button" data-dash-view="requests" id="dash-go-requests">
-      <svg class="ui-ico" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-      <span data-i18n="dashInvites">Invitations</span>
-      <span class="dash-badge" id="dash-req-badge" style="display:none;">0</span>
+    <button class="dash-nav-btn" type="button" data-dash-view="projects" data-dash-filter="archive" id="dash-go-archive">
+      <svg class="ui-ico" viewBox="0 0 24 24"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+      <span data-i18n="dashArchive">Archives</span>
+      <span class="dash-badge" id="dash-archive-badge" style="display:none;">0</span>
     </button>
     <button class="dash-nav-btn" type="button" data-dash-view="projects" data-dash-filter="trash" id="dash-go-trash">
       <svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
       <span data-i18n="dashTrash">Corbeille</span>
       <span class="dash-badge" id="dash-trash-badge" style="display:none;">0</span>
+    </button>
+    <div class="dash-side-sep"></div>
+    <div class="dash-tags-sec" id="dash-tags-sec">
+      <div class="dash-tags-head">
+        <svg class="ui-ico" viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+        <span data-i18n="dashTags">Étiquettes</span>
+        <button class="dash-tag-add-btn" id="btn-dash-new-tag" type="button" title="Nouvelle étiquette" aria-label="Nouvelle étiquette">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+      </div>
+      <div class="dash-tags-list" id="dash-tags-list"></div>
+    </div>
+    <div class="dash-side-sep"></div>
+    <button class="dash-nav-btn" type="button" data-dash-view="requests" id="dash-go-requests">
+      <svg class="ui-ico" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+      <span data-i18n="dashInvites">Invitations</span>
+      <span class="dash-badge" id="dash-req-badge" style="display:none;">0</span>
     </button>
     <button class="dash-nav-btn" type="button" data-dash-view="admin" id="dash-go-admin" style="display:none;">
       <svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
@@ -2437,8 +2543,11 @@
             <div id="proj-view-sub" style="font-size:12px;color:var(--text-2);margin-top:2px;">Vos projets privés personnels, vos projets partagés et vos collaborations.</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button class="btn" id="btn-proj-bulk-zip" style="display:none;" title="Télécharger les projets sélectionnés (.zip)"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg> <span id="proj-zip-lbl">Télécharger (.zip)</span> (<span id="proj-zip-count">0</span>)</button>
+            <button class="btn" id="btn-proj-bulk-tag" style="display:none;" title="Gérer les étiquettes des projets sélectionnés"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg> <span id="proj-tag-lbl">Étiquettes</span></button>
+            <button class="btn" id="btn-proj-bulk-archive" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg> <span id="proj-archive-lbl">Archiver</span> (<span id="proj-archive-count">0</span>)</button>
             <button class="btn" id="btn-proj-bulk-restore" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg> <span id="proj-restore-lbl">Restaurer</span> (<span id="proj-restore-count">0</span>)</button>
-            <button class="btn btn-danger" id="btn-proj-bulk-del" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg> <span id="proj-del-lbl">Supprimer</span> (<span id="proj-sel-count">0</span>)</button>
+            <button class="btn btn-danger" id="btn-proj-bulk-del" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg> <span id="proj-del-lbl">Corbeille</span> (<span id="proj-sel-count">0</span>)</button>
             <button class="btn btn-danger" id="btn-empty-trash" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg> <span>Vider la corbeille</span></button>
             <button class="btn btn-ol" id="btn-new-shared-proj">+ Nouveau projet</button>
             <button class="btn" id="btn-refresh-projects">↻ Actualiser</button>
@@ -3062,6 +3171,31 @@
 
 <div class="math-preview-tip notranslate" translate="no" id="math-preview-tip" role="tooltip" aria-live="polite"></div>
 <div class="ctx-menu" id="tree-ctx-menu" role="menu"></div>
+<div class="tag-pop" id="proj-tag-pop" role="dialog" aria-label="Étiquettes"></div>
+
+<!-- CREATE / EDIT TAG MODAL -->
+<div class="modal-bg" id="tag-modal">
+  <div class="modal" style="max-width:380px;">
+    <div class="modal-head">
+      <span id="tag-modal-title">Nouvelle étiquette</span>
+      <button class="btn btn-ghost" id="btn-tag-m-close" type="button" style="margin-left:auto;">✕</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        <label style="font-size:12px;font-weight:600;color:var(--text-2);" for="tag-modal-name" id="tag-modal-name-lbl">Nom de l’étiquette</label>
+        <input type="text" id="tag-modal-name" maxlength="32" autocomplete="off" placeholder="Ex: ULB, Mémoire, Cours…" />
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <span style="font-size:12px;font-weight:600;color:var(--text-2);" id="tag-modal-color-lbl">Couleur</span>
+        <div class="tag-swatches" id="tag-modal-swatches"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="btn-tag-m-cancel" type="button">Annuler</button>
+      <button class="btn btn-ol" id="btn-tag-m-save" type="button">Enregistrer</button>
+    </div>
+  </div>
+</div>
 
 <!-- AI PROVIDERS & PERSONAL KEYS MODAL -->
 <div class="modal-bg" id="ai-keys-modal">

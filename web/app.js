@@ -692,6 +692,7 @@
             canWrite: Boolean(r.permissions && r.permissions.push) || isOwner,
             topics,
             isTrashed: topics.includes('latexnc-trash'),
+            isArchived: topics.includes('latexnc-archive') && !topics.includes('latexnc-trash'),
             updatedAt: r.pushed_at || r.updated_at || '',
             collabCount: typeof cachedCounts[fullName] === 'number' ? cachedCounts[fullName] : 0,
             lastAuthor: cachedAuthors[fullName] || '',
@@ -899,21 +900,326 @@
     } catch (e) { toast(`Erreur PDF : ${e.message}`, 4000); }
   }
 
-  function showProjRowMenu(x, y, r) {
-    if (!r.isOwner) return;
+  // --- Overleaf-Style Personal Project Tags (per GitHub user, works on owned & shared projects) ---
+  const TAG_PALETTE = ['#3B82F6', '#0EA5E9', '#14B8A6', '#6366F1', '#D97706', '#E11D48', '#64748B'];
+  const TAG_ICO_FILLED = (col) => `<svg class="dash-tag-ico" viewBox="0 0 24 24" fill="${esc(col)}" stroke="none" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h9.086a2.5 2.5 0 0 1 1.768.732l4.914 4.914a2.5 2.5 0 0 1 0 3.536l-4.914 4.914a2.5 2.5 0 0 1-1.768.732H5.5A2.5 2.5 0 0 1 3 16.5v-10z"/></svg>`;
+  const getTagStoreKey = () => `latexnc_proj_tags_v1:${(state.user && state.user.login ? state.user.login : 'anon').toLowerCase()}`;
+  function loadTagStore() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(getTagStoreKey()) || 'null');
+      if (raw && Array.isArray(raw.tags) && raw.map && typeof raw.map === 'object') return raw;
+    } catch (_) {}
+    return { tags: [], map: {} };
+  }
+  function saveTagStore(store) {
+    try { localStorage.setItem(getTagStoreKey(), JSON.stringify(store)); } catch (_) {}
+  }
+  function getProjectTagIds(fullName) {
+    const store = loadTagStore();
+    const validIds = new Set(store.tags.map((t) => t.id));
+    const arr = Array.isArray(store.map[fullName]) ? store.map[fullName] : [];
+    return arr.filter((id) => validIds.has(id));
+  }
+  function getProjectTags(fullName) {
+    const store = loadTagStore();
+    const byId = new Map(store.tags.map((t) => [t.id, t]));
+    return getProjectTagIds(fullName).map((id) => byId.get(id)).filter(Boolean);
+  }
+  function createProjectTag(name, color = TAG_PALETTE[0]) {
+    const clean = String(name || '').trim().slice(0, 32);
+    if (!clean) return null;
+    const store = loadTagStore();
+    const existing = store.tags.find((t) => t.name.toLowerCase() === clean.toLowerCase());
+    if (existing) return existing;
+    const tag = { id: `tg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`, name: clean, color: safeHexColor(color) || TAG_PALETTE[0] };
+    store.tags.push(tag);
+    saveTagStore(store);
+    return tag;
+  }
+  function updateProjectTag(tagId, name, color) {
+    const clean = String(name || '').trim().slice(0, 32);
+    if (!clean) return false;
+    const store = loadTagStore();
+    const t = store.tags.find((x) => x.id === tagId);
+    if (!t) return false;
+    t.name = clean;
+    if (color) t.color = safeHexColor(color) || t.color;
+    saveTagStore(store);
+    return true;
+  }
+  function deleteProjectTag(tagId) {
+    const store = loadTagStore();
+    store.tags = store.tags.filter((t) => t.id !== tagId);
+    for (const k of Object.keys(store.map)) {
+      store.map[k] = (store.map[k] || []).filter((id) => id !== tagId);
+      if (!store.map[k].length) delete store.map[k];
+    }
+    saveTagStore(store);
+    if (projFilterMode === `tag:${tagId}`) activateDashFilter('all');
+    else renderProjectsList();
+  }
+  function setTagOnProjects(reposList, tagId, enable) {
+    const store = loadTagStore();
+    for (const r of reposList) {
+      if (!r || !r.fullName) continue;
+      const cur = new Set(Array.isArray(store.map[r.fullName]) ? store.map[r.fullName] : []);
+      if (enable) cur.add(tagId);
+      else cur.delete(tagId);
+      if (cur.size) store.map[r.fullName] = Array.from(cur);
+      else delete store.map[r.fullName];
+    }
+    saveTagStore(store);
+    renderProjectsList();
+  }
+
+  function closeTagPickerPopover() {
+    const pop = $('proj-tag-pop');
+    if (pop) pop.classList.remove('open');
+  }
+  function openTagPickerPopover(anchorEl, targetRepos) {
+    const pop = $('proj-tag-pop');
+    if (!pop || !targetRepos || !targetRepos.length) return;
+    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+    const renderPop = () => {
+      const store = loadTagStore();
+      pop.innerHTML = '';
+      const head = document.createElement('div');
+      head.className = 'tag-pop-head';
+      head.textContent = targetRepos.length === 1
+        ? (isEn ? 'Project tags' : 'Étiquettes du projet')
+        : (isEn ? `Tags (${targetRepos.length} projects)` : `Étiquettes (${targetRepos.length} projets)`);
+      pop.appendChild(head);
+
+      const listEl = document.createElement('div');
+      listEl.className = 'tag-pop-list';
+      if (!store.tags.length) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'padding:6px;font-size:11.5px;color:var(--text-3);';
+        empty.textContent = isEn ? 'No tags yet. Create one below.' : 'Aucune étiquette. Créez-en une ci-dessous.';
+        listEl.appendChild(empty);
+      } else {
+        for (const tag of store.tags) {
+          const allHave = targetRepos.every((r) => getProjectTagIds(r.fullName).includes(tag.id));
+          const someHave = targetRepos.some((r) => getProjectTagIds(r.fullName).includes(tag.id));
+          const row = document.createElement('label');
+          row.className = 'tag-pop-opt';
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = allHave;
+          chk.indeterminate = !allHave && someHave;
+          chk.onchange = () => {
+            setTagOnProjects(targetRepos, tag.id, chk.checked);
+            renderPop();
+          };
+          const icoWrap = document.createElement('span');
+          icoWrap.style.cssText = 'display:inline-flex;align-items:center;';
+          icoWrap.innerHTML = TAG_ICO_FILLED(tag.color);
+          const nm = document.createElement('span');
+          nm.className = 'notranslate';
+          nm.setAttribute('translate', 'no');
+          nm.style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+          nm.textContent = tag.name;
+          row.append(chk, icoWrap, nm);
+          listEl.appendChild(row);
+        }
+      }
+      pop.appendChild(listEl);
+
+      const form = document.createElement('div');
+      form.className = 'tag-pop-create';
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.maxLength = 32;
+      inp.placeholder = isEn ? 'New tag…' : 'Nouvelle étiquette…';
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'btn btn-ol';
+      addBtn.style.cssText = 'height:26px;padding:0 9px;font-size:11.5px;';
+      addBtn.textContent = '+';
+      const doCreate = () => {
+        const created = createProjectTag(inp.value);
+        if (!created) return;
+        setTagOnProjects(targetRepos, created.id, true);
+        inp.value = '';
+        renderPop();
+      };
+      addBtn.onclick = doCreate;
+      inp.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); doCreate(); } };
+      form.append(inp, addBtn);
+      pop.appendChild(form);
+    };
+
+    renderPop();
+    pop.classList.add('open');
+    const r = anchorEl.getBoundingClientRect();
+    const pw = pop.offsetWidth || 230;
+    const ph = pop.offsetHeight || 200;
+    const left = Math.max(8, Math.min(window.innerWidth - pw - 8, r.right - pw));
+    const top = (r.bottom + 6 + ph > window.innerHeight) ? Math.max(8, r.top - ph - 6) : (r.bottom + 6);
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+  document.addEventListener('click', (e) => {
+    const pop = $('proj-tag-pop');
+    if (pop && pop.classList.contains('open') && !pop.contains(e.target) && !e.target.closest('[data-pact="tag"]') && !e.target.closest('#btn-proj-bulk-tag')) {
+      closeTagPickerPopover();
+    }
+  });
+
+  // Create / Edit Tag Modal
+  let editingTagId = '';
+  let selectedTagColor = TAG_PALETTE[0];
+  function openTagModal(tagObj = null) {
+    const m = $('tag-modal');
+    if (!m) return;
+    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+    editingTagId = tagObj ? tagObj.id : '';
+    selectedTagColor = (tagObj && tagObj.color) || TAG_PALETTE[0];
+    if ($('tag-modal-title')) $('tag-modal-title').textContent = tagObj ? (isEn ? 'Edit tag' : 'Modifier l’étiquette') : (isEn ? 'New tag' : 'Nouvelle étiquette');
+    if ($('tag-modal-name-lbl')) $('tag-modal-name-lbl').textContent = isEn ? 'Tag name' : 'Nom de l’étiquette';
+    if ($('tag-modal-color-lbl')) $('tag-modal-color-lbl').textContent = isEn ? 'Color' : 'Couleur';
+    if ($('btn-tag-m-cancel')) $('btn-tag-m-cancel').textContent = isEn ? 'Cancel' : 'Annuler';
+    if ($('btn-tag-m-save')) $('btn-tag-m-save').textContent = isEn ? 'Save' : 'Enregistrer';
+    const inp = $('tag-modal-name');
+    if (inp) {
+      inp.value = tagObj ? tagObj.name : '';
+      inp.placeholder = isEn ? 'e.g. ULB, Thesis, Courses…' : 'Ex: ULB, Mémoire, Cours…';
+    }
+    const swBox = $('tag-modal-swatches');
+    if (swBox) {
+      swBox.innerHTML = '';
+      for (const hex of TAG_PALETTE) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'tag-swatch' + (hex === selectedTagColor ? ' active' : '');
+        b.style.background = hex;
+        b.title = hex;
+        b.onclick = () => {
+          selectedTagColor = hex;
+          swBox.querySelectorAll('.tag-swatch').forEach((x) => x.classList.toggle('active', x === b));
+        };
+        swBox.appendChild(b);
+      }
+    }
+    m.classList.add('open');
+    if (inp) setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  }
+  function closeTagModal() { if ($('tag-modal')) $('tag-modal').classList.remove('open'); editingTagId = ''; }
+  if ($('btn-dash-new-tag')) $('btn-dash-new-tag').onclick = (e) => { e.stopPropagation(); openTagModal(null); };
+  if ($('btn-tag-m-close')) $('btn-tag-m-close').onclick = closeTagModal;
+  if ($('btn-tag-m-cancel')) $('btn-tag-m-cancel').onclick = closeTagModal;
+  if ($('tag-modal')) $('tag-modal').addEventListener('click', (e) => { if (e.target === $('tag-modal')) closeTagModal(); });
+  if ($('btn-tag-m-save')) {
+    $('btn-tag-m-save').onclick = () => {
+      const nm = ($('tag-modal-name') ? $('tag-modal-name').value : '').trim();
+      if (!nm) return;
+      if (editingTagId) {
+        updateProjectTag(editingTagId, nm, selectedTagColor);
+        if (projFilterMode === `tag:${editingTagId}`) activateDashFilter(projFilterMode);
+        else renderProjectsList();
+      } else {
+        createProjectTag(nm, selectedTagColor);
+        renderDashTags();
+      }
+      closeTagModal();
+    };
+  }
+  if ($('tag-modal-name')) {
+    $('tag-modal-name').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); if ($('btn-tag-m-save')) $('btn-tag-m-save').click(); }
+    });
+  }
+
+  function renderDashTags() {
+    const box = $('dash-tags-list');
+    if (!box) return;
+    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+    const store = loadTagStore();
+    const activeNonArchived = (state.repos || []).filter((r) => !r.isTrashed && !r.isArchived);
+    box.innerHTML = '';
+
+    for (const tag of store.tags) {
+      const cnt = activeNonArchived.filter((r) => getProjectTagIds(r.fullName).includes(tag.id)).length;
+      const row = document.createElement('div');
+      row.className = 'dash-tag-row' + (projFilterMode === `tag:${tag.id}` ? ' active' : '');
+      row.setAttribute('role', 'button');
+      row.tabIndex = 0;
+      row.innerHTML = `
+        ${TAG_ICO_FILLED(tag.color)}
+        <span class="dash-tag-name notranslate" translate="no">${esc(tag.name)}</span>
+        <span class="dash-tag-cnt">${cnt}</span>
+        <button class="dash-tag-more" type="button" title="${isEn ? 'Tag options' : 'Options de l’étiquette'}">⋮</button>
+      `;
+      row.onclick = () => activateDashFilter(`tag:${tag.id}`);
+      row.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); activateDashFilter(`tag:${tag.id}`); } };
+      const moreBtn = row.querySelector('.dash-tag-more');
+      if (moreBtn) {
+        moreBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          const rect = moreBtn.getBoundingClientRect();
+          const menu = $('tree-ctx-menu');
+          menu.innerHTML = '';
+          const actions = [
+            { label: isEn ? 'Edit tag' : 'Modifier', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>', fn: () => openTagModal(tag) },
+            { label: isEn ? 'Delete tag' : 'Supprimer', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>', danger: true, fn: () => deleteProjectTag(tag.id) },
+          ];
+          for (const it of actions) {
+            const b = document.createElement('button');
+            b.className = 'ctx-item' + (it.danger ? ' danger' : '');
+            b.innerHTML = `${it.ico}<span>${esc(it.label)}</span>`;
+            b.onclick = () => { closeTreeCtxMenu(); it.fn(); };
+            menu.appendChild(b);
+          }
+          menu.classList.add('open');
+          const mw = menu.offsetWidth || 160, mh = menu.offsetHeight || 80;
+          menu.style.left = `${Math.max(6, Math.min(window.innerWidth - mw - 8, rect.right + 4))}px`;
+          menu.style.top = `${Math.max(6, Math.min(window.innerHeight - mh - 8, rect.top))}px`;
+        };
+      }
+      box.appendChild(row);
+    }
+
+    const uncatCnt = activeNonArchived.filter((r) => getProjectTagIds(r.fullName).length === 0).length;
+    const uncat = document.createElement('div');
+    uncat.className = 'dash-tag-row' + (projFilterMode === 'uncategorized' ? ' active' : '');
+    uncat.style.paddingLeft = '22px';
+    uncat.setAttribute('role', 'button');
+    uncat.tabIndex = 0;
+    uncat.innerHTML = `
+      <span class="dash-tag-name">${isEn ? 'Uncategorized' : 'Non classés'}</span>
+      <span class="dash-tag-cnt">${uncatCnt}</span>
+    `;
+    uncat.onclick = () => activateDashFilter('uncategorized');
+    uncat.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); activateDashFilter('uncategorized'); } };
+    box.appendChild(uncat);
+  }
+
+  function showProjRowMenu(x, y, r, anchorEl = null) {
     const menu = $('tree-ctx-menu');
-    const items = r.isTrashed
-      ? [
-          { label: 'Restaurer', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>', fn: () => restoreProjectsFromTrash([r]) },
+    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+    const items = [];
+    if (r.isTrashed) {
+      if (!r.isOwner) return;
+      items.push(
+        { label: isEn ? 'Restore' : 'Restaurer', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>', fn: () => restoreProjectsFromTrash([r]) },
+        { sep: true },
+        { label: isEn ? 'Delete permanently' : 'Supprimer définitivement', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>', danger: true, fn: () => openDeleteProjectsModal([r]) },
+      );
+    } else {
+      items.push({ label: isEn ? 'Tags' : 'Étiquettes', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>', fn: () => { if (anchorEl) openTagPickerPopover(anchorEl, [r]); } });
+      if (r.isOwner) {
+        items.push(
+          { label: isEn ? 'Collaborators' : 'Collaborateurs', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>', fn: () => openProjectCollabsModal(r) },
+          { label: isEn ? 'Rename' : 'Renommer', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>', fn: () => renameWebProject(r) },
           { sep: true },
-          { label: 'Supprimer définitivement', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>', danger: true, fn: () => openDeleteProjectsModal([r]) },
-        ]
-      : [
-          { label: 'Collaborateurs', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>', fn: () => openProjectCollabsModal(r) },
-          { label: 'Renommer', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>', fn: () => renameWebProject(r) },
-          { sep: true },
-          { label: 'Mettre à la corbeille', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>', danger: true, fn: () => moveProjectsToTrash([r]) },
-        ];
+          r.isArchived
+            ? { label: isEn ? 'Unarchive' : 'Désarchiver', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><polyline points="15 15 12 12 9 15"/><line x1="12" y1="12" x2="12" y2="18"/></svg>', fn: () => unarchiveProjects([r]) }
+            : { label: isEn ? 'Archive' : 'Archiver', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>', fn: () => archiveProjects([r]) },
+          { label: isEn ? 'Trash' : 'Corbeille', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>', danger: true, fn: () => moveProjectsToTrash([r]) },
+        );
+      }
+    }
+    if (!items.length) return;
     menu.innerHTML = '';
     for (const it of items) {
       if (it.sep) { const s = document.createElement('div'); s.className = 'ctx-sep'; menu.appendChild(s); continue; }
@@ -932,30 +1238,52 @@
   function updateProjBulkBar(filtered) {
     $('proj-bulk-bar').style.display = 'none';
     const isTrash = projFilterMode === 'trash';
+    const isArchive = projFilterMode === 'archive';
     const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
-    const cnt = state.selectedRepos ? state.selectedRepos.size : 0;
-    $('proj-sel-count').textContent = String(cnt);
-    if ($('proj-restore-count')) $('proj-restore-count').textContent = String(cnt);
+    const selectedList = (filtered || []).filter((r) => state.selectedRepos && state.selectedRepos.has(r.fullName));
+    const ownedSelected = selectedList.filter((r) => r.isOwner);
+    const totalCnt = selectedList.length;
+    const ownedCnt = ownedSelected.length;
+
+    if ($('proj-zip-count')) $('proj-zip-count').textContent = String(totalCnt);
+    if ($('proj-zip-lbl')) $('proj-zip-lbl').textContent = isEn ? 'Download (.zip)' : 'Télécharger (.zip)';
+    if ($('btn-proj-bulk-zip')) $('btn-proj-bulk-zip').style.display = (!isTrash && totalCnt > 0) ? 'inline-flex' : 'none';
+
+    if ($('proj-tag-lbl')) $('proj-tag-lbl').textContent = isEn ? 'Tags' : 'Étiquettes';
+    if ($('btn-proj-bulk-tag')) $('btn-proj-bulk-tag').style.display = (!isTrash && totalCnt > 0) ? 'inline-flex' : 'none';
+
+    if ($('proj-archive-count')) $('proj-archive-count').textContent = String(ownedCnt);
+    if ($('proj-archive-lbl')) {
+      $('proj-archive-lbl').textContent = isArchive
+        ? (isEn ? 'Unarchive' : 'Désarchiver')
+        : (isEn ? 'Archive' : 'Archiver');
+    }
+    if ($('btn-proj-bulk-archive')) $('btn-proj-bulk-archive').style.display = (!isTrash && ownedCnt > 0) ? 'inline-flex' : 'none';
+
+    $('proj-sel-count').textContent = String(ownedCnt);
+    if ($('proj-restore-count')) $('proj-restore-count').textContent = String(ownedCnt);
     if ($('proj-del-lbl')) {
       $('proj-del-lbl').textContent = isTrash
         ? (isEn ? 'Delete permanently' : 'Supprimer définitivement')
-        : (isEn ? 'Move to trash' : 'Corbeille');
+        : (isEn ? 'Trash' : 'Corbeille');
     }
     if ($('proj-restore-lbl')) $('proj-restore-lbl').textContent = isEn ? 'Restore' : 'Restaurer';
-    $('btn-proj-bulk-del').style.display = cnt > 0 ? 'inline-flex' : 'none';
-    if ($('btn-proj-bulk-restore')) $('btn-proj-bulk-restore').style.display = (isTrash && cnt > 0) ? 'inline-flex' : 'none';
+    $('btn-proj-bulk-del').style.display = ownedCnt > 0 ? 'inline-flex' : 'none';
+    if ($('btn-proj-bulk-restore')) $('btn-proj-bulk-restore').style.display = (isTrash && ownedCnt > 0) ? 'inline-flex' : 'none';
+
     const thChk = $('proj-th-check-all');
     if (thChk) {
-      const owned = filtered.filter((r) => r.isOwner);
-      thChk.checked = owned.length > 0 && owned.every((r) => state.selectedRepos.has(r.fullName));
+      const selectable = isTrash ? filtered.filter((r) => r.isOwner) : filtered;
+      thChk.checked = selectable.length > 0 && selectable.every((r) => state.selectedRepos && state.selectedRepos.has(r.fullName));
+      thChk.indeterminate = !thChk.checked && selectable.some((r) => state.selectedRepos && state.selectedRepos.has(r.fullName));
     }
   }
 
   function buildProjectRow(r, filtered) {
     const row = document.createElement('div');
-    row.className = 'proj-tr';
+    const checked = Boolean(state.selectedRepos && state.selectedRepos.has(r.fullName));
+    row.className = 'proj-tr' + (checked ? ' is-selected' : '');
     const label = r.displayName || r.repo;
-    const checked = state.selectedRepos && state.selectedRepos.has(r.fullName);
     const myL = state.user ? state.user.login.toLowerCase() : '';
     const isEn = document.documentElement.lang === 'en';
     const youWord = isEn ? 'You' : 'Vous';
@@ -967,22 +1295,30 @@
     const relTime = formatRelativeTime(r.updatedAt);
     const exactDt = r.updatedAt ? new Date(r.updatedAt).toLocaleString() : '';
 
-    const isEnBadge = typeof uiLang !== 'undefined' && uiLang === 'en';
-    const privLbl = isEnBadge ? 'Private' : 'Privé';
-    const sharedLbl = isEnBadge ? 'Shared' : 'Partagé';
-    const trashLbl = isEnBadge ? 'In trash' : 'Corbeille';
-    const restoreLbl = isEnBadge ? 'Restore' : 'Restaurer';
-    const permDelLbl = isEnBadge ? 'Delete permanently' : 'Supprimer définitivement';
+    const privLbl = isEn ? 'Private' : 'Privé';
+    const sharedLbl = isEn ? 'Shared' : 'Partagé';
+    const trashLbl = isEn ? 'Trash' : 'Corbeille';
+    const archLbl = isEn ? 'Archived' : 'Archivé';
+    const unarchLbl = isEn ? 'Unarchive' : 'Désarchiver';
+    const restoreLbl = isEn ? 'Restore' : 'Restaurer';
+    const permDelLbl = isEn ? 'Delete permanently' : 'Supprimer définitivement';
     const sharedRoleLbl = r.canWrite
-      ? (isEnBadge ? 'Shared · Edit' : 'Partagé · Édition')
-      : (isEnBadge ? 'Shared · Read' : 'Partagé · Lecture');
+      ? (isEn ? 'Shared · Edit' : 'Partagé · Édition')
+      : (isEn ? 'Shared · Read' : 'Partagé · Lecture');
+
+    const projTags = r.isTrashed ? [] : getProjectTags(r.fullName);
+    const tagPillsHtml = projTags.map((t) =>
+      `<span class="proj-tag-pill" data-tag-jump="${esc(t.id)}" title="${esc(t.name)}"><span class="proj-tag-dot" style="background:${esc(t.color)};"></span><span class="proj-tag-txt notranslate" translate="no">${esc(t.name)}</span><button type="button" class="proj-tag-x" data-tag-rm="${esc(t.id)}" title="${isEn ? 'Remove tag' : 'Retirer'}">×</button></span>`,
+    ).join('');
 
     const badgeHtml = r.isTrashed
       ? `<span class="pill" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;background:var(--danger-bg);color:var(--danger);border-color:var(--danger-border);">${trashLbl}</span>`
       : `
+        ${r.isArchived ? `<span class="pill pill-priv" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;">${archLbl}</span>` : ''}
         ${r.isOwner && r.collabCount === 0 ? `<span class="pill pill-priv" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>${privLbl}</span>` : ''}
         ${r.isOwner && r.collabCount > 0 ? `<span class="pill pill-write" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>${sharedLbl}</span>` : ''}
         ${!r.isOwner ? `<span class="pill ${r.canWrite ? 'pill-write' : 'pill-read'}" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>${sharedRoleLbl}</span>` : ''}
+        ${tagPillsHtml}
       `;
 
     const actsHtml = r.isTrashed
@@ -996,17 +1332,22 @@
         </button>
       `
       : `
-        <button class="proj-ico-btn" data-pact="zip" title="Télécharger le fichier .zip">
+        ${r.isArchived && r.isOwner ? `<button class="btn" data-pact="unarchive" title="${unarchLbl}" style="height:24px;padding:0 8px;font-size:11.5px;">${unarchLbl}</button>` : ''}
+        <button class="proj-ico-btn" data-pact="tag" title="${isEn ? 'Tags' : 'Étiquettes'}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+        </button>
+        <button class="proj-ico-btn" data-pact="zip" title="${isEn ? 'Download .zip' : 'Télécharger le fichier .zip'}">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg>
         </button>
-        <button class="proj-ico-btn" data-pact="pdf" title="Télécharger le PDF">
+        <button class="proj-ico-btn" data-pact="pdf" title="${isEn ? 'Download PDF' : 'Télécharger le PDF'}">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
         </button>
-        ${r.isOwner ? '<button class="proj-ico-btn fmore" data-pact="more" title="Plus d’options">⋮</button>' : ''}
+        ${r.isOwner ? `<button class="proj-ico-btn fmore" data-pact="more" title="${isEn ? 'More options' : 'Plus d’options'}">⋮</button>` : ''}
       `;
 
+    const canSelect = r.isTrashed ? r.isOwner : true;
     row.innerHTML = `
-      <div>${r.isOwner ? `<input type="checkbox" class="proj-chk" ${checked ? 'checked' : ''} title="Sélectionner" />` : ''}</div>
+      <div>${canSelect ? `<input type="checkbox" class="proj-chk" ${checked ? 'checked' : ''} title="${isEn ? 'Select' : 'Sélectionner'}" />` : ''}</div>
       <div class="proj-title-link" title="${esc(label)}">
         <span class="notranslate" translate="no" style="overflow:hidden;text-overflow:ellipsis;">${esc(label)}</span>
         ${badgeHtml}
@@ -1022,9 +1363,22 @@
         if (!state.selectedRepos) state.selectedRepos = new Set();
         if (chk.checked) state.selectedRepos.add(r.fullName);
         else state.selectedRepos.delete(r.fullName);
+        row.classList.toggle('is-selected', chk.checked);
         updateProjBulkBar(filtered);
       };
     }
+    row.querySelectorAll('[data-tag-jump]').forEach((pill) => {
+      pill.onclick = (e) => {
+        e.stopPropagation();
+        activateDashFilter(`tag:${pill.dataset.tagJump}`);
+      };
+    });
+    row.querySelectorAll('[data-tag-rm]').forEach((xBtn) => {
+      xBtn.onclick = (e) => {
+        e.stopPropagation();
+        setTagOnProjects([r], xBtn.dataset.tagRm, false);
+      };
+    });
     if (r.isTrashed) {
       row.querySelector('.proj-title-link').onclick = () => toast('Restaurez ce projet pour l’ouvrir.', 3200);
       const rBtn = row.querySelector('[data-pact="restore"]');
@@ -1033,6 +1387,10 @@
       if (dBtn) dBtn.onclick = (e) => { e.stopPropagation(); openDeleteProjectsModal([r]); };
     } else {
       row.querySelector('.proj-title-link').onclick = () => openProject(r);
+      const uBtn = row.querySelector('[data-pact="unarchive"]');
+      if (uBtn) uBtn.onclick = (e) => { e.stopPropagation(); unarchiveProjects([r]); };
+      const tBtn = row.querySelector('[data-pact="tag"]');
+      if (tBtn) tBtn.onclick = (e) => { e.stopPropagation(); openTagPickerPopover(e.currentTarget, [r]); };
       const zBtn = row.querySelector('[data-pact="zip"]');
       if (zBtn) zBtn.onclick = (e) => { e.stopPropagation(); downloadProjectZip(r); };
       const pBtn = row.querySelector('[data-pact="pdf"]');
@@ -1041,20 +1399,26 @@
       if (mBtn) mBtn.onclick = (e) => {
         e.stopPropagation();
         const rect = e.currentTarget.getBoundingClientRect();
-        showProjRowMenu(rect.right, rect.bottom + 4, r);
+        showProjRowMenu(rect.right, rect.bottom + 4, r, e.currentTarget);
       };
     }
     return row;
   }
 
-  let projFilterMode = 'all'; // 'all' | 'yours' | 'shared_with_you' | 'trash'
+  let projFilterMode = 'all'; // 'all' | 'yours' | 'shared_with_you' | 'archive' | 'trash' | 'uncategorized' | 'tag:<id>'
 
   function updateTrashBadge() {
     const trashedCount = (state.repos || []).filter((r) => r.isTrashed && r.isOwner).length;
+    const archivedCount = (state.repos || []).filter((r) => r.isArchived && !r.isTrashed).length;
     const badge = $('dash-trash-badge');
     if (badge) {
       badge.style.display = trashedCount ? 'inline-flex' : 'none';
       badge.textContent = String(trashedCount);
+    }
+    const archBadge = $('dash-archive-badge');
+    if (archBadge) {
+      archBadge.style.display = archivedCount ? 'inline-flex' : 'none';
+      archBadge.textContent = String(archivedCount);
     }
     const emptyBtn = $('btn-empty-trash');
     if (emptyBtn) {
@@ -1062,48 +1426,65 @@
     }
     const newBtn = $('btn-new-shared-proj');
     if (newBtn) {
-      newBtn.style.display = projFilterMode === 'trash' ? 'none' : 'inline-flex';
+      newBtn.style.display = (projFilterMode === 'trash' || projFilterMode === 'archive') ? 'none' : 'inline-flex';
     }
     const invCard = $('pending-invitations-card');
     if (invCard) {
-      if (projFilterMode === 'trash') invCard.style.display = 'none';
+      if (projFilterMode === 'trash' || projFilterMode === 'archive') invCard.style.display = 'none';
       else if ((state.pendingInvitations || []).length) invCard.style.display = 'flex';
     }
     return trashedCount;
   }
 
-  function renderProjectsList() {
-    const box = $('projects-list');
+  function getFilteredDashboardRepos() {
     const q = ($('proj-search') ? $('proj-search').value : '').trim().toLowerCase();
     const isTrash = projFilterMode === 'trash';
-    updateTrashBadge();
-
-    const baseList = (state.repos || [])
+    const isArchive = projFilterMode === 'archive';
+    const isTag = projFilterMode.startsWith('tag:');
+    const wantTagId = isTag ? projFilterMode.slice(4) : '';
+    return (state.repos || [])
       .filter((r) => !q || (r.displayName || r.repo).toLowerCase().includes(q) || r.repo.toLowerCase().includes(q) || r.owner.toLowerCase().includes(q))
+      .filter((r) => {
+        if (isTrash) return r.isTrashed && r.isOwner;
+        if (r.isTrashed) return false;
+        if (isArchive) return r.isArchived; // Visible to BOTH owner and collaborators!
+        if (r.isArchived) return false;
+        if (projFilterMode === 'yours') return r.isOwner;
+        if (projFilterMode === 'shared_with_you') return !r.isOwner;
+        if (projFilterMode === 'uncategorized') return getProjectTagIds(r.fullName).length === 0;
+        if (isTag) return getProjectTagIds(r.fullName).includes(wantTagId);
+        return true;
+      })
       .sort((a, b) => projSortDir * String(a.updatedAt || '').localeCompare(String(b.updatedAt || '')));
+  }
+
+  function renderProjectsList() {
+    const box = $('projects-list');
+    const isTrash = projFilterMode === 'trash';
+    const isArchive = projFilterMode === 'archive';
+    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+    updateTrashBadge();
+    renderDashTags();
+
     box.innerHTML = '';
 
-    const activeRepos = (state.repos || []).filter((r) => !r.isTrashed);
-    if (!isTrash && !activeRepos.length) {
+    const activeRepos = (state.repos || []).filter((r) => !r.isTrashed && !r.isArchived);
+    if (!isTrash && !isArchive && !activeRepos.length && !(state.repos || []).some((r) => r.isArchived)) {
       updateProjBulkBar([]);
       box.innerHTML = '<div class="card" style="color:var(--text-2);">Aucun projet pour l’instant. Cliquez sur <strong>+ Nouveau projet</strong> pour créer votre premier projet LaTeX privé (ou importez un <code>.zip</code> Overleaf).</div>';
       return;
     }
 
-    const filtered = baseList.filter((r) => {
-      if (isTrash) return r.isTrashed && r.isOwner;
-      if (r.isTrashed) return false;
-      if (projFilterMode === 'yours') return r.isOwner;
-      if (projFilterMode === 'shared_with_you') return !r.isOwner;
-      return true;
-    });
+    const filtered = getFilteredDashboardRepos();
 
     if (!filtered.length) {
       updateProjBulkBar([]);
       const empty = document.createElement('div');
       empty.className = 'card';
       empty.style.color = 'var(--text-3)';
-      empty.textContent = isTrash ? 'La corbeille est vide.' : 'Aucun projet dans cette catégorie.';
+      empty.textContent = isTrash
+        ? (isEn ? 'Trash is empty.' : 'La corbeille est vide.')
+        : (isArchive ? (isEn ? 'No archived projects.' : 'Aucun projet archivé.') : (isEn ? 'No projects in this category.' : 'Aucun projet dans cette catégorie.'));
       box.appendChild(empty);
       return;
     }
@@ -1113,10 +1494,10 @@
     const th = document.createElement('div');
     th.className = 'proj-th';
     th.innerHTML = `
-      <div><input type="checkbox" id="proj-th-check-all" title="Tout sélectionner (mes projets)" /></div>
-      <div>Titre</div>
-      <div class="proj-th-owner">Propriétaire</div>
-      <div class="proj-th-mod proj-th-sort" id="btn-proj-sort-mod">Dernière modification <span>${projSortDir === -1 ? '↓' : '↑'}</span></div>
+      <div><input type="checkbox" id="proj-th-check-all" title="${isEn ? 'Select all' : 'Tout sélectionner'}" /></div>
+      <div>${isEn ? 'Title' : 'Titre'}</div>
+      <div class="proj-th-owner">${isEn ? 'Owner' : 'Propriétaire'}</div>
+      <div class="proj-th-mod proj-th-sort" id="btn-proj-sort-mod">${isEn ? 'Last modified' : 'Dernière modification'} <span>${projSortDir === -1 ? '↓' : '↑'}</span></div>
       <div></div>
     `;
     table.appendChild(th);
@@ -1129,9 +1510,9 @@
     if (thChk) {
       thChk.onchange = () => {
         if (!state.selectedRepos) state.selectedRepos = new Set();
-        const owned = filtered.filter((r) => r.isOwner);
-        if (thChk.checked) owned.forEach((r) => state.selectedRepos.add(r.fullName));
-        else owned.forEach((r) => state.selectedRepos.delete(r.fullName));
+        const selectable = isTrash ? filtered.filter((r) => r.isOwner) : filtered;
+        if (thChk.checked) selectable.forEach((r) => state.selectedRepos.add(r.fullName));
+        else selectable.forEach((r) => state.selectedRepos.delete(r.fullName));
         renderProjectsList();
       };
     }
@@ -1143,19 +1524,40 @@
   if ($('proj-search')) $('proj-search').oninput = renderProjectsList;
   if ($('proj-check-all')) {
     $('proj-check-all').onchange = () => {
-      const q = ($('proj-search') ? $('proj-search').value : '').trim().toLowerCase();
       const isTrash = projFilterMode === 'trash';
-      const filtered = (state.repos || []).filter((r) => r.isOwner && Boolean(r.isTrashed) === isTrash && (!q || (r.displayName || r.repo).toLowerCase().includes(q)));
+      const filtered = getFilteredDashboardRepos();
+      const selectable = isTrash ? filtered.filter((r) => r.isOwner) : filtered;
       if (!state.selectedRepos) state.selectedRepos = new Set();
-      if ($('proj-check-all').checked) filtered.forEach((r) => state.selectedRepos.add(r.fullName));
-      else filtered.forEach((r) => state.selectedRepos.delete(r.fullName));
+      if ($('proj-check-all').checked) selectable.forEach((r) => state.selectedRepos.add(r.fullName));
+      else selectable.forEach((r) => state.selectedRepos.delete(r.fullName));
       renderProjectsList();
+    };
+  }
+  if ($('btn-proj-bulk-zip')) {
+    $('btn-proj-bulk-zip').onclick = () => {
+      const list = getFilteredDashboardRepos().filter((r) => state.selectedRepos && state.selectedRepos.has(r.fullName));
+      if (list.length) downloadSelectedProjectsZip(list);
+    };
+  }
+  if ($('btn-proj-bulk-tag')) {
+    $('btn-proj-bulk-tag').onclick = (e) => {
+      e.stopPropagation();
+      const list = getFilteredDashboardRepos().filter((r) => state.selectedRepos && state.selectedRepos.has(r.fullName));
+      if (list.length) openTagPickerPopover(e.currentTarget, list);
+    };
+  }
+  if ($('btn-proj-bulk-archive')) {
+    $('btn-proj-bulk-archive').onclick = () => {
+      const list = getFilteredDashboardRepos().filter((r) => r.isOwner && state.selectedRepos && state.selectedRepos.has(r.fullName));
+      if (!list.length) return;
+      if (projFilterMode === 'archive') unarchiveProjects(list);
+      else archiveProjects(list);
     };
   }
   if ($('btn-proj-bulk-del')) {
     $('btn-proj-bulk-del').onclick = () => {
       const isTrash = projFilterMode === 'trash';
-      const list = (state.repos || []).filter((r) => r.isOwner && Boolean(r.isTrashed) === isTrash && state.selectedRepos && state.selectedRepos.has(r.fullName));
+      const list = getFilteredDashboardRepos().filter((r) => r.isOwner && state.selectedRepos && state.selectedRepos.has(r.fullName));
       if (!list.length) return;
       if (isTrash) openDeleteProjectsModal(list);
       else moveProjectsToTrash(list);
@@ -1214,16 +1616,62 @@
     } catch (e) { toast(`Erreur renommage : ${e.message}`, 4500); }
   }
 
-  // Soft-delete: move project(s) into Trash via repo topic (NO GitHub delete_repo authorization needed!)
+  // Owner-only Archive / Unarchive (visible to BOTH owner and collaborators in the Archive tab!)
+  async function archiveProjects(list) {
+    const ownedOnly = (list || []).filter((r) => r && r.isOwner && !r.isArchived && !r.isTrashed);
+    if (!ownedOnly.length) { toast('Seul le propriétaire peut archiver ce projet.', 3500); return; }
+    let moved = 0;
+    for (const r of ownedOnly) {
+      try {
+        const nextTopics = Array.from(new Set([...(r.topics || ['latexnc']).filter((t) => t !== 'latexnc-trash'), 'latexnc', 'latexnc-archive']));
+        await ghWithRetry(`${repoApi(r)}/topics`, { method: 'PUT', body: { names: nextTopics } });
+        r.topics = nextTopics;
+        r.isArchived = true;
+        if (state.selectedRepos) state.selectedRepos.delete(r.fullName);
+        moved++;
+      } catch (e) {
+        toast(`Erreur archivage ${r.displayName || r.repo} : ${e.message}`, 4500);
+      }
+    }
+    if (moved) {
+      renderProjectsList();
+      toast(moved === 1 ? '✓ Projet archivé' : `✓ ${moved} projets archivés`);
+    }
+  }
+
+  async function unarchiveProjects(list) {
+    const ownedOnly = (list || []).filter((r) => r && r.isOwner && r.isArchived);
+    if (!ownedOnly.length) { toast('Seul le propriétaire peut désarchiver ce projet.', 3500); return; }
+    let restored = 0;
+    for (const r of ownedOnly) {
+      try {
+        const nextTopics = Array.from(new Set([...(r.topics || []).filter((t) => t !== 'latexnc-archive'), 'latexnc']));
+        await ghWithRetry(`${repoApi(r)}/topics`, { method: 'PUT', body: { names: nextTopics } });
+        r.topics = nextTopics;
+        r.isArchived = false;
+        if (state.selectedRepos) state.selectedRepos.delete(r.fullName);
+        restored++;
+      } catch (e) {
+        toast(`Erreur désarchivage ${r.displayName || r.repo} : ${e.message}`, 4500);
+      }
+    }
+    if (restored) {
+      renderProjectsList();
+      toast(restored === 1 ? '✓ Projet désarchivé' : `✓ ${restored} projets désarchivés`);
+    }
+  }
+
+  // Soft-delete: move project(s) into Trash via repo topic (owner-only, NO GitHub delete_repo authorization needed!)
   async function moveProjectsToTrash(list) {
     const ownedOnly = (list || []).filter((r) => r && r.isOwner && !r.isTrashed);
     if (!ownedOnly.length) { toast('Seul le propriétaire peut supprimer ce projet.', 3500); return; }
     let moved = 0;
     for (const r of ownedOnly) {
       try {
-        const nextTopics = Array.from(new Set([...(r.topics || ['latexnc']), 'latexnc', 'latexnc-trash']));
+        const nextTopics = Array.from(new Set([...(r.topics || ['latexnc']).filter((t) => t !== 'latexnc-archive'), 'latexnc', 'latexnc-trash']));
         await ghWithRetry(`${repoApi(r)}/topics`, { method: 'PUT', body: { names: nextTopics } });
         r.topics = nextTopics;
+        r.isArchived = false;
         r.isTrashed = true;
         if (state.selectedRepos) state.selectedRepos.delete(r.fullName);
         if (state.activeRepo && state.activeRepo.fullName === r.fullName) {
@@ -1557,6 +2005,46 @@ jobs:
     });
     await Promise.all(workers);
     return entries.filter(Boolean);
+  }
+
+  async function downloadSelectedProjectsZip(list) {
+    const projects = (list || []).filter(Boolean);
+    if (!projects.length) return;
+    if (projects.length === 1) return downloadProjectZip(projects[0]);
+    toast(`Préparation de l’archive (${projects.length} projets)…`, 5000);
+    try {
+      const combined = [];
+      const usedFolders = new Set();
+      for (let i = 0; i < projects.length; i++) {
+        const r = projects[i];
+        const base = slugifyRepoName(r.displayName || r.repo);
+        let folder = base;
+        let suffix = 2;
+        while (usedFolders.has(folder)) { folder = `${base}-${suffix++}`; }
+        usedFolders.add(folder);
+        toast(`Préparation de l’archive (${i + 1}/${projects.length})…`, 3500);
+        try {
+          const refRes = await ghWithRetry(`${repoApi(r)}/git/ref/heads/main`);
+          const cRes = await ghWithRetry(`${repoApi(r)}/git/commits/${refRes.json.object.sha}`);
+          const tRes = await ghWithRetry(`${repoApi(r)}/git/trees/${cRes.json.tree.sha}?recursive=1`);
+          const blobs = (tRes.json.tree || []).filter((x) => x.type === 'blob' && !x.path.startsWith('.github/') && !x.path.endsWith('/.gitkeep') && x.path !== 'README.md' && x.path !== '.latexnc-rt-key.json');
+          if (!blobs.length) continue;
+          const entries = await fetchBlobsParallel(r, blobs);
+          for (const e of entries) {
+            combined.push({ path: `${folder}/${e.path}`, bytes: e.bytes });
+          }
+        } catch (_) {}
+      }
+      if (!combined.length) { toast('Aucun fichier à télécharger.', 3500); return; }
+      const zipBlob = buildWebZip(combined);
+      const url = URL.createObjectURL(zipBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'latexnc-projects.zip';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 6000);
+      toast(`✓ « latexnc-projects.zip » téléchargé (${projects.length} projets)`);
+    } catch (e) { toast(`Erreur export .zip : ${e.message}`, 4500); }
   }
 
   async function downloadProjectZip(r) {
@@ -8393,23 +8881,37 @@ jobs:
   applyWebTheme((() => { try { return localStorage.getItem('latexnc_web_theme') || 'light'; } catch (_) { return 'light'; } })());
   if ($('btn-theme-toggle')) $('btn-theme-toggle').onclick = toggleWebTheme;
 
-  // Overleaf-style Dashboard sidebar navigation (filters + Trash + Invitations + Moderation)
+  // Overleaf-style Dashboard sidebar navigation (filters + Archive + Trash + Tags + Invitations + Moderation)
   function activateDashFilter(filter) {
     projFilterMode = filter || 'all';
     state.selectedRepos = new Set();
+    closeTagPickerPopover();
     const titleEl = $('proj-view-title') || document.querySelector('#panel-projects h2');
     const subEl = $('proj-view-sub');
     const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+    const isTag = projFilterMode.startsWith('tag:');
+    const activeTag = isTag ? loadTagStore().tags.find((t) => t.id === projFilterMode.slice(4)) : null;
     if (titleEl) {
       if (projFilterMode === 'yours') titleEl.textContent = isEn ? 'Your projects' : 'Vos projets';
       else if (projFilterMode === 'shared_with_you') titleEl.textContent = isEn ? 'Shared with you' : 'Partagés avec vous';
+      else if (projFilterMode === 'archive') titleEl.textContent = isEn ? 'Archive' : 'Archives';
       else if (projFilterMode === 'trash') titleEl.textContent = isEn ? 'Trash' : 'Corbeille';
+      else if (projFilterMode === 'uncategorized') titleEl.textContent = isEn ? 'Uncategorized' : 'Non classés';
+      else if (activeTag) titleEl.textContent = activeTag.name;
       else titleEl.textContent = isEn ? 'All projects' : 'Tous les projets';
     }
     if (subEl) {
-      subEl.textContent = projFilterMode === 'trash'
-        ? (isEn ? 'Deleted projects stay here until you restore them or empty the trash.' : 'Les projets supprimés restent ici jusqu’à ce que vous les restauriez ou vidiez la corbeille.')
-        : (isEn ? 'Your personal private projects, shared projects and collaborations.' : 'Vos projets privés personnels, vos projets partagés et vos collaborations.');
+      if (projFilterMode === 'trash') {
+        subEl.textContent = isEn ? 'Deleted projects stay here until you restore them or empty the trash.' : 'Les projets supprimés restent ici jusqu’à ce que vous les restauriez ou vidiez la corbeille.';
+      } else if (projFilterMode === 'archive') {
+        subEl.textContent = isEn ? 'Archived projects remain accessible here for both owners and collaborators.' : 'Les projets archivés restent accessibles ici pour les propriétaires comme pour les collaborateurs.';
+      } else if (projFilterMode === 'uncategorized') {
+        subEl.textContent = isEn ? 'Active projects without any tag assigned.' : 'Projets actifs sans étiquette attribuée.';
+      } else if (activeTag) {
+        subEl.textContent = isEn ? `Projects tagged "${activeTag.name}".` : `Projets classés dans l’étiquette « ${activeTag.name} ».`;
+      } else {
+        subEl.textContent = isEn ? 'Your personal private projects, shared projects and collaborations.' : 'Vos projets privés personnels, vos projets partagés et vos collaborations.';
+      }
     }
     document.querySelectorAll('.dash-nav-btn[data-dash-view]').forEach((b) => {
       b.classList.toggle('active', b.dataset.dashView === 'projects' && (b.dataset.dashFilter || 'all') === projFilterMode);
@@ -8425,6 +8927,7 @@ jobs:
         activateDashFilter(btn.dataset.dashFilter || 'all');
       } else {
         document.querySelectorAll('.dash-nav-btn[data-dash-view]').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.dash-tag-row').forEach((x) => x.classList.remove('active'));
         btn.classList.add('active');
         switchTab(view);
       }
@@ -13913,8 +14416,8 @@ jobs:
 
   // --- UI language (FR / EN native) ---
   const I18N = {
-    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Révision', modeReviewingDesc: 'Commenter chaque ligne et proposer un remplacement', reviewPanel: 'Révision', trackChanges: 'Suivi des modifications', trackForYou: 'Pour moi', trackForAll: 'Pour tous', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashInvites: 'Invitations', dashTrash: 'Corbeille', dashModeration: 'Modération', visualMode: 'Visuel', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section' },
-    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', modeEditing: 'Editing', modeEditingDesc: 'Edit content directly', modeReviewing: 'Reviewing', modeReviewingDesc: 'Comment on any line and suggest a replacement', reviewPanel: 'Review', trackChanges: 'Track Changes', trackForYou: 'For you', trackForAll: 'For everyone', dashAll: 'All projects', dashMine: 'Your projects', dashShared: 'Shared with you', dashInvites: 'Invitations', dashTrash: 'Trash', dashModeration: 'Moderation', visualMode: 'Visual', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections' },
+    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Révision', modeReviewingDesc: 'Commenter chaque ligne et proposer un remplacement', reviewPanel: 'Révision', trackChanges: 'Suivi des modifications', trackForYou: 'Pour moi', trackForAll: 'Pour tous', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashArchive: 'Archives', dashTags: 'Étiquettes', dashInvites: 'Invitations', dashTrash: 'Corbeille', dashModeration: 'Modération', visualMode: 'Visuel', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section' },
+    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', modeEditing: 'Editing', modeEditingDesc: 'Edit content directly', modeReviewing: 'Reviewing', modeReviewingDesc: 'Comment on any line and suggest a replacement', reviewPanel: 'Review', trackChanges: 'Track Changes', trackForYou: 'For you', trackForAll: 'For everyone', dashAll: 'All projects', dashMine: 'Your projects', dashShared: 'Shared with you', dashArchive: 'Archive', dashTags: 'Project tags', dashInvites: 'Invitations', dashTrash: 'Trash', dashModeration: 'Moderation', visualMode: 'Visual', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections' },
   };
   let uiLang = 'fr';
   try { uiLang = localStorage.getItem('latexnc_ui_lang') || 'fr'; } catch (_) {}
@@ -13926,6 +14429,7 @@ jobs:
     if (typeof updateSidebarWorkspaceLabel === 'function') updateSidebarWorkspaceLabel();
     if (typeof renderWebOutline === 'function') renderWebOutline();
     if (typeof renderProjectsList === 'function' && state.repos && state.repos.length) renderProjectsList();
+    else if (typeof renderDashTags === 'function') renderDashTags();
     if (window.lncSetEn) window.lncSetEn(uiLang === 'en');
     if (typeof window.lncRefreshAiLang === 'function') window.lncRefreshAiLang();
   }
@@ -14250,7 +14754,11 @@ jobs:
     'Restaurer cette version antérieure ? Un nouveau commit de restauration sera créé (aucun historique perdu).':'Restore this earlier version? A new restore commit will be created (no history lost).',
     'Compilation en cours...':'Compiling...','Enregistrement...':'Saving...','Modifications non enregistrées':'Unsaved changes',
     'Compilation rapide (YtoTech)…':'Fast compile (YtoTech)…','Compilation serveur privé (Render)…':'Private server compile (Render)…',
-    'Corbeille':'Trash','Vider la corbeille':'Empty trash','Mettre à la corbeille':'Move to trash','Restaurer':'Restore','Supprimer définitivement':'Delete permanently',
+    'Corbeille':'Trash','Vider la corbeille':'Empty trash','Mettre à la corbeille':'Trash','Restaurer':'Restore','Supprimer définitivement':'Delete permanently',
+    'Archives':'Archive','Archiver':'Archive','Désarchiver':'Unarchive','Archivé':'Archived','Étiquettes':'Tags','Nouvelle étiquette':'New tag','Nom de l’étiquette':'Tag name','Couleur':'Color','Non classés':'Uncategorized','Ex: ULB, Mémoire, Cours…':'e.g. ULB, Thesis, Courses…',
+    'Télécharger les projets sélectionnés (.zip)':'Download selected projects (.zip)','Gérer les étiquettes des projets sélectionnés':'Manage tags for selected projects',
+    'Seul le propriétaire peut archiver ce projet.':'Only the owner can archive this project.','Seul le propriétaire peut désarchiver ce projet.':'Only the owner can unarchive this project.',
+    '✓ Projet archivé':'✓ Project archived','✓ Projet désarchivé':'✓ Project unarchived','Aucun fichier à télécharger.':'No files to download.','Aucun projet archivé.':'No archived projects.',
     'La corbeille est vide.':'Trash is empty.','Restaurez ce projet pour l’ouvrir.':'Restore this project to open it.',
     'Les projets supprimés restent ici jusqu’à ce que vous les restauriez ou vidiez la corbeille.':'Deleted projects stay here until you restore them or empty the trash.',
     '✓ Projet déplacé dans la corbeille':'✓ Project moved to trash','✓ Projet restauré':'✓ Project restored',
@@ -14355,6 +14863,11 @@ jobs:
     [/^Chargement des fichiers (\d+)\/(\d+)…$/, 'Loading files $1/$2…'],
     [/^✓ (\d+) projets déplacés dans la corbeille$/, '✓ $1 projects moved to trash'],
     [/^✓ (\d+) projets restaurés$/, '✓ $1 projects restored'],
+    [/^✓ (\d+) projets archivés$/, '✓ $1 projects archived'],
+    [/^✓ (\d+) projets désarchivés$/, '✓ $1 projects unarchived'],
+    [/^Préparation de l’archive \((\d+) projets\)…$/, 'Preparing archive ($1 projects)…'],
+    [/^Préparation de l’archive \((\d+)\/(\d+)\)…$/, 'Preparing archive ($1/$2)…'],
+    [/^✓ « latexnc-projects\.zip » téléchargé \((\d+) projets\)$/, '✓ "latexnc-projects.zip" downloaded ($1 projects)'],
     [/^Préparation de « (.+)\.zip » \((\d+)\/(\d+)\)…$/, 'Preparing "$1.zip" ($2/$3)…'],
     [/^Erreur ([^:]+) : (.+)$/, 'Error ($1): $2'],
   ];

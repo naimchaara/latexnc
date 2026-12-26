@@ -1511,6 +1511,19 @@ export async function handleRequest(request, env) {
       return jsonResp({ error: modCheck.error, message: 'Opération de modération réservée à l’administrateur.' }, modCheck.status, request, env);
     }
 
+    // Owner-only protection for repository topics (Trash / Archive / LaTeXNC visibility)
+    const topicsM = request.method === 'PUT'
+      ? norm.decoded.match(new RegExp(`^/repos/(${SEG})/(${SEG})/topics$`))
+      : null;
+    if (topicsM) {
+      const [, tOwner, tRepo] = topicsM;
+      const own = await verifyRepoOwner(tOwner, tRepo, auth);
+      if (!own.ok) {
+        auditLog({ event: 'topics_denied', caller: auth.user.login, userId: auth.user.id, repo: `${tOwner}/${tRepo}`, ip });
+        return jsonResp({ error: own.error || 'FORBIDDEN_NOT_OWNER', message: 'Seul le propriétaire peut archiver ou déplacer ce projet.' }, own.status || 403, request, env);
+      }
+    }
+
     // Phase 3.2: Owner-only protection for .github/**, deployment files (contents & git/trees), and force-push
     const contentsM = ['PUT', 'DELETE'].includes(request.method)
       ? norm.decoded.match(new RegExp(`^/repos/(${SEG})/(${SEG})/contents/(.+)$`))
