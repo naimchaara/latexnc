@@ -1832,6 +1832,156 @@ await test('v5.1-redteam-compiler-and-mathjax-hardening: biber/bibtex LFI+SSRF g
   assert.ok(webJs.includes('enableMenu: false'), 'MathJax menu should be disabled');
 });
 
+await test('v5.2-ai-gateway-security: /api/ai/* enforces auth, CSRF, ban, user-bound HttpOnly BYOK cookie, allowlisted upstreams, and isolated Copilot SDK v2', async () => {
+  installMockGitHub();
+  const prevFetch = globalThis.fetch;
+  let capturedCopilotUrl = '';
+  let capturedCopilotAuth = '';
+  let capturedCopilotUserTok = '';
+  let capturedGeminiKeyHdr = '';
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u === 'https://ai.example.test/ai/models') {
+      capturedCopilotAuth = (init && init.headers && init.headers.Authorization) || '';
+      capturedCopilotUserTok = (init && init.headers && init.headers['X-LaTeXNC-User-Token']) || '';
+      return new Response(JSON.stringify({ ok: true, models: [{ id: 'claude-sonnet-4.5', name: 'Claude Sonnet 4.5' }, { id: 'gpt-5', name: 'GPT-5' }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (u === 'https://ai.example.test/ai/chat') {
+      capturedCopilotUrl = u;
+      capturedCopilotAuth = (init && init.headers && init.headers.Authorization) || '';
+      capturedCopilotUserTok = (init && init.headers && init.headers['X-LaTeXNC-User-Token']) || '';
+      return new Response('data: {"delta":"Hello from Copilot"}\n\ndata: {"done":true}\n\n', {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    }
+    if (u.startsWith('https://generativelanguage.googleapis.com/v1beta/models/')) {
+      capturedGeminiKeyHdr = (init && init.headers && init.headers['x-goog-api-key']) || '';
+      assert.ok(!u.includes('key='), 'Gemini API key must NEVER be sent in URL query string');
+      return new Response('data: {"candidates":[{"content":{"parts":[{"text":"Hi Gemini"}]}}]}\n\n', {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    }
+    return prevFetch(url, init);
+  };
+  try {
+    const testIp = '198.51.100.95';
+    // 1) Unauthenticated -> 401
+    const rUnauth = await handleRequest(new Request(`${WORKER_ORIGIN}/api/ai/status`, {
+      method: 'GET',
+      headers: { 'CF-Connecting-IP': testIp },
+    }), MOCK_ENV);
+    assert.equal(rUnauth.status, 401);
+
+    // Sign in Alice (userId 1001) and Bob (userId 2002)
+    const loginA = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/pat`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'tok_owner' }),
+    }), MOCK_ENV);
+    const aliceSet = loginA.headers.getSetCookie ? loginA.headers.getSetCookie() : [loginA.headers.get('set-cookie') || ''];
+    const aliceCookie = aliceSet.map((c) => c.split(';')[0]).join('; ');
+    const aliceCsrf = (await loginA.json()).csrfToken;
+
+    const loginB = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/pat`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'tok_collab' }),
+    }), MOCK_ENV);
+    const bobSet = loginB.headers.getSetCookie ? loginB.headers.getSetCookie() : [loginB.headers.get('set-cookie') || ''];
+    const bobCookie = bobSet.map((c) => c.split(';')[0]).join('; ');
+    const bobCsrf = (await loginB.json()).csrfToken;
+
+    // 2) POST /api/ai/keys without CSRF -> 403
+    const rNoCsrf = await handleRequest(new Request(`${WORKER_ORIGIN}/api/ai/keys`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Cookie: aliceCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'gemini', apiKey: 'AIzaTestSecretKey12345' }),
+    }), MOCK_ENV);
+    assert.equal(rNoCsrf.status, 403);
+
+    // 3) POST /api/ai/keys with CSRF seals key in HttpOnly SameSite=Strict __Host-lnc_ai cookie and never echoes key
+    const rSaveKey = await handleRequest(new Request(`${WORKER_ORIGIN}/api/ai/keys`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Cookie: aliceCookie, 'X-LaTeXNC-CSRF': aliceCsrf, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'gemini', apiKey: 'AIzaTestSecretKey12345' }),
+    }), MOCK_ENV);
+    assert.equal(rSaveKey.status, 200);
+    const saveTxt = await rSaveKey.text();
+    assert.ok(!saveTxt.includes('AIzaTestSecretKey12345'), 'BYOK key must NEVER be echoed in response JSON');
+    const aiCookieHdr = (rSaveKey.headers.getSetCookie ? rSaveKey.headers.getSetCookie() : [rSaveKey.headers.get('set-cookie') || ''])[0] || '';
+    assert.ok(aiCookieHdr.includes('__Host-lnc_ai=') && aiCookieHdr.includes('HttpOnly') && aiCookieHdr.includes('SameSite=Strict'), 'AI keys cookie must be __Host- HttpOnly SameSite=Strict');
+    const aiCookiePair = aiCookieHdr.split(';')[0];
+
+    // 4) Cross-user cookie swap MUST fail: Bob sending Alice's __Host-lnc_ai cookie cannot use Alice's Gemini key!
+    const rSwap = await handleRequest(new Request(`${WORKER_ORIGIN}/api/ai/chat`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Cookie: `${bobCookie}; ${aiCookiePair}`, 'X-LaTeXNC-CSRF': bobCsrf, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'gemini', model: 'gemini-2.5-flash', messages: [{ role: 'user', content: 'hi' }] }),
+    }), MOCK_ENV);
+    assert.equal(rSwap.status, 400);
+    assert.equal((await rSwap.json()).error, 'MISSING_BYOK_KEY');
+
+    // 5) Alice calling Gemini BYOK succeeds and streams normalized SSE (key in header, not URL)
+    const rGem = await handleRequest(new Request(`${WORKER_ORIGIN}/api/ai/chat`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Cookie: `${aliceCookie}; ${aiCookiePair}`, 'X-LaTeXNC-CSRF': aliceCsrf, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'gemini', model: 'gemini-2.5-flash', messages: [{ role: 'user', content: 'Fix my tex' }] }),
+    }), MOCK_ENV);
+    assert.equal(rGem.status, 200);
+    assert.equal(capturedGeminiKeyHdr, 'AIzaTestSecretKey12345');
+    const gemBody = await rGem.text();
+    assert.ok(gemBody.includes('Hi Gemini'), 'Normalized SSE must stream Gemini delta');
+
+    // 6) Unknown provider rejected (400)
+    const rBadProv = await handleRequest(new Request(`${WORKER_ORIGIN}/api/ai/chat`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Cookie: aliceCookie, 'X-LaTeXNC-CSRF': aliceCsrf, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'http://evil.local', model: 'x', messages: [{ role: 'user', content: 'hi' }] }),
+    }), MOCK_ENV);
+    assert.equal(rBadProv.status, 400);
+
+    // 7) Copilot via configured AI_AGENT_URL forwards AI_AGENT_API_KEY + Alice's GitHub OAuth token and streams SSE
+    const envWithAi = {
+      ...MOCK_ENV,
+      AI_AGENT_URL: 'https://ai.example.test',
+      AI_AGENT_API_KEY: 'super_secret_ai_agent_key_123456',
+    };
+    const rModels = await handleRequest(new Request(`${WORKER_ORIGIN}/api/ai/models`, {
+      method: 'GET',
+      headers: { 'CF-Connecting-IP': testIp, Cookie: aliceCookie },
+    }), envWithAi);
+    assert.equal(rModels.status, 200);
+    const mJson = await rModels.json();
+    assert.equal(mJson.providers.copilot.available, true);
+    assert.equal(mJson.providers.copilot.models.length, 2);
+
+    const rCopilot = await handleRequest(new Request(`${WORKER_ORIGIN}/api/ai/chat`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Cookie: aliceCookie, 'X-LaTeXNC-CSRF': aliceCsrf, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'copilot', model: 'claude-sonnet-4.5', messages: [{ role: 'user', content: 'Help' }] }),
+    }), envWithAi);
+    assert.equal(rCopilot.status, 200);
+    assert.equal(capturedCopilotUrl, 'https://ai.example.test/ai/chat');
+    assert.equal(capturedCopilotAuth, 'Bearer super_secret_ai_agent_key_123456');
+    assert.equal(capturedCopilotUserTok, 'tok_owner');
+    assert.ok((await rCopilot.text()).includes('Hello from Copilot'));
+
+    // 8) Static invariants on isolated ai-agent/server.mjs & frontend AI security guard
+    const agentSrc = fs.readFileSync(path.join(ROOT, 'ai-agent', 'server.mjs'), 'utf8');
+    assert.ok(agentSrc.includes("mode: 'empty'"), 'ai-agent must initialize CopilotClient in empty mode');
+    assert.ok(agentSrc.includes('useLoggedInUser: false'), 'ai-agent must disable local CLI credential fallback');
+    assert.ok(agentSrc.includes("kind: 'denied-by-rules'"), 'ai-agent must deny all built-in tool permission requests');
+    assert.ok(webJs.includes('isProtectedAiPath'), 'frontend AI must block edits on protected paths');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 await test('Non-regression: all core UI elements remain intact in web/index.html', () => {
   for (const id of [
     'panel-projects', 'panel-editor', 'panel-requests', 'panel-admin',

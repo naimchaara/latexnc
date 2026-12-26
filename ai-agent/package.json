@@ -1,0 +1,13 @@
+{
+  "name": "latexnc-ai-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Isolated multi-tenant Microsoft Copilot SDK 2.0 server for LaTeXNC",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@microsoft/copilot-sdk": "^2.0.0"
+  }
+}

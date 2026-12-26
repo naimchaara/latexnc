@@ -12,6 +12,7 @@ An Overleaf-style collaborative LaTeX editor running on **Cloudflare Workers Sta
   - **Code Mode**: Overleaf-grade LaTeX/BibTeX syntax highlighting (independent Light & Dark code themes), lossless code folding, smooth optical GPU zoom, hover MathJax SVG equation preview, and smart `\cite{}` / `\ref{}` / `\` autocompletion.
   - **Visual Mode**: Rich WYSIWYG rendering of sections, custom LaTeX environments (`tcolorbox`, theorems, Beamer slides, equations), MathJax SVG formulas, and inline PNG/JPG/SVG/PDF figures with lossless round-trip editing.
   - **Review Mode**: Line-by-line comments and replacement suggestions visible inline with one-click Accept / Reject.
+  - **Prism-Style AI Co-Author (`✨ IA` / `Ctrl+Shift+A`)**: Docked contextual AI chat with multi-file project awareness, live selection & compile-error auto-fix, streaming responses, and 1-click surgical diff cards. Powered per user by **GitHub Copilot** (Claude, GPT, Gemini on each user's Copilot Free/Student/Pro plan via isolated **Microsoft Copilot SDK 2.0**) and/or optional personal encrypted BYOK API keys (Google Gemini, OpenAI, Anthropic, GitHub Models).
 - **Interactive PDF Preview**:
   - Self-hosted **PDF.js 6.2.108** with continuous optical GPU zoom, cross-page text selection, `Ctrl+F` in-PDF search, page jump, fullscreen mode, and bidirectional SyncTeX jump (double-click any word in the PDF to jump to its `.tex` line).
   - Multi-tier fast compilation pipeline: `latex.ytotech.com` → dedicated private TeX Live Docker compiler (`compiler/server.mjs`, direct `pdflatex` with warm per-user cache) → GitHub Actions TeX Live fallback for massive projects.
@@ -32,7 +33,7 @@ An Overleaf-style collaborative LaTeX editor running on **Cloudflare Workers Sta
   - `/api/doi` enforces strict DOI syntax and validates every HTTPS redirect hop against private/loopback/metadata IP ranges.
   - `compiler/server.mjs` runs `pdflatex -no-shell-escape -no-parse-first-line` with `openin_any=p`/`openout_any=p`, rejects client-uploaded `.bcf`/`.aux` build artifacts, and strictly validates every `biber`/`bibtex` datasource path to prevent local file disclosure and SSRF.
 - **Distributed Revocation & Moderation**: Mandatory Cloudflare KV (`REVOKED_SESSIONS`, fail-closed `503`), numeric GitHub ID admin lock & bans, constant-time CSRF verification, and per-user rate limits.
-- **Automated Security Test Suite**: `node tests/security.test.mjs` (**49 automated tests**).
+- **Automated Security Test Suite**: `node tests/security.test.mjs` (**50 automated tests**).
 
 See [SECURITY.md](SECURITY.md), [ARCHITECTURE_SECURITY.md](ARCHITECTURE_SECURITY.md), and [DEPLOY.md](DEPLOY.md) for full details.
 
@@ -45,6 +46,7 @@ web/                  Frontend source (index.html, app.js)
 ui/                   Design tokens (tokens.css) and self-hosted MathJax bundle
 worker/               Cloudflare Worker API/Auth gateway + synced static assets (worker/public/)
 compiler/             Optional self-hosted fast TeX Live Docker server (Render / HF Spaces / VPS)
+ai-agent/             Optional isolated Microsoft Copilot SDK 2.0 multi-tenant Docker server (Render / VPS)
 server/               Local Antigravity MCP plugin server (optional desktop companion)
 tests/                Automated security & non-regression test suite (security.test.mjs)
 ```
@@ -71,6 +73,9 @@ npx wrangler secret put ADMIN_GITHUB_ID       # numeric GitHub user ID
 # Optional private TeX Live compiler (see compiler/README.md):
 # npx wrangler secret put COMPILER_URL
 # npx wrangler secret put COMPILER_API_KEY
+# Optional isolated Copilot SDK 2.0 server (see ai-agent/README.md):
+# npx wrangler secret put AI_AGENT_URL
+# npx wrangler secret put AI_AGENT_API_KEY
 
 npx wrangler deploy
 ```

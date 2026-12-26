@@ -208,6 +208,7 @@
     if (!segs.length || segs.some((s) => s === '.' || s === '..' || s.includes('\0'))) return '';
     return segs.join('/');
   }
+  const encodePath = (p) => String(p || '').split('/').map(encodeURIComponent).join('/');
 
   // Single atomic Git commit for 1..600+ files:
   // - Deduplicates paths & resolves file/folder collisions
@@ -2424,6 +2425,7 @@ jobs:
     state.fileCache.clear();
     state.activeFile = null;
     if (typeof window.lncOnReviewProjectOpen === 'function') window.lncOnReviewProjectOpen(repoObj);
+    if (typeof window.lncOnAiProjectOpen === 'function') window.lncOnAiProjectOpen(repoObj);
     state.openTabs = [];
     state.dirty = false;
     renderOpenTabs();
@@ -4077,9 +4079,14 @@ jobs:
     const bar = $('mob-ed-bar');
     if (!studio || !bar) return;
     const setMobPane = (pane) => {
-      const p = pane === 'files' || pane === 'pdf' ? pane : 'code';
+      const p = pane === 'files' || pane === 'pdf' || pane === 'ai' ? pane : 'code';
       studio.dataset.mobPane = p;
       bar.querySelectorAll('.mob-ed-tab').forEach((b) => b.classList.toggle('active', b.dataset.mobTab === p));
+      if (p === 'ai') {
+        studio.classList.add('ai-open');
+        if ($('btn-ai-toggle')) $('btn-ai-toggle').classList.add('active');
+        if (typeof window.lncEnsureAiReady === 'function') window.lncEnsureAiReady();
+      }
       if (p === 'pdf' && state.pdfCards && state.pdfCards.length) {
         requestAnimationFrame(() => renderVisiblePdfPages(false));
       }
@@ -5705,6 +5712,7 @@ jobs:
         renderWebEditor();
         if (typeof window.lncOnReviewFileSwitch === 'function') window.lncOnReviewFileSwitch();
         if (typeof window.lncOnVisualFileSwitch === 'function') window.lncOnVisualFileSwitch(filePath);
+        if (typeof window.lncOnAiFileSwitch === 'function') window.lncOnAiFileSwitch(filePath);
         scheduleRealtimeBroadcast(false);
         prefetchBibFilesForAutocomplete();
       }
@@ -6875,6 +6883,8 @@ jobs:
       const prev = state.compileErrors.get(key);
       state.compileErrors.set(key, prev ? `${prev}\n${err.message}` : err.message);
     }
+    state.lastCompileLog = rawLog || '';
+    if (typeof window.lncOnAiCompileLog === 'function') window.lncOnAiCompileLog(state.lastCompileLog);
     renderWebEditor();
 
     view.innerHTML = `
@@ -6884,6 +6894,7 @@ jobs:
           <div style="font-size:12px;opacity:0.9;">Cliquez sur une erreur ci-dessous pour sauter directement à la ligne concernée dans le code.</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn" id="btn-err-ai-fix">✨ Corriger avec l’IA</button>
           ${allowForce ? '<button class="btn" id="btn-err-force">Forcer la compilation</button>' : ''}
           <button class="btn btn-ol" id="btn-err-retry">↻ Recompiler</button>
         </div>
@@ -6915,6 +6926,12 @@ jobs:
       cardsBox.appendChild(card);
     }
 
+    const aiFixBtn = view.querySelector('#btn-err-ai-fix');
+    if (aiFixBtn) {
+      aiFixBtn.onclick = () => {
+        if (typeof window.lncAskAiToFixCompileError === 'function') window.lncAskAiToFixCompileError();
+      };
+    }
     const rBtn = view.querySelector('#btn-err-retry');
     if (rBtn) rBtn.onclick = () => runWebRecompile(false);
     const fBtn = view.querySelector('#btn-err-force');
@@ -7324,6 +7341,8 @@ jobs:
                 const usedPdfJs = await renderPdfWithPdfJs(bytes);
                 if (usedPdfJs) {
                   fetchedPdfOk = true;
+                  state.lastCompileLog = '';
+                  if (typeof window.lncOnAiCompileLog === 'function') window.lncOnAiCompileLog('');
                   const secs = ((performance.now() - t0) / 1000).toFixed(1);
                   $('pdf-status').textContent = (missingGfx.length || state.compileDraftMode)
                     ? `Aperçu brouillon (${secs}s)`
@@ -12459,6 +12478,949 @@ jobs:
     // typing "\begin{env}" closing brace → auto \end
   })();
 
+  // --- Prism-Style Integrated AI Co-Author (Microsoft Copilot SDK 2.0 + Encrypted Personal BYOK) ---
+  (() => {
+    const studio = $('studio-shell');
+    const aiCol = $('ed-ai-col');
+    const splitAi = $('split-pdf-ai');
+    const btnToggle = $('btn-ai-toggle');
+    const btnClose = $('btn-ai-close');
+    const btnClear = $('btn-ai-clear');
+    const btnKeys = $('btn-ai-keys');
+    const modelSel = $('ai-model-sel');
+    const ctxActive = $('ai-ctx-active');
+    const ctxSel = $('ai-ctx-sel');
+    const ctxErr = $('ai-ctx-err');
+    const ctxExtra = $('ai-ctx-extra');
+    const btnAddFiles = $('btn-ai-add-files');
+    const filesPop = $('ai-files-pop');
+    const msgBox = $('ai-messages');
+    const inp = $('ai-input');
+    const btnSend = $('btn-ai-send');
+    const hintEl = $('ai-provider-hint');
+    const ed = $('code-editor');
+    const keysModal = $('ai-keys-modal');
+    if (!studio || !aiCol || !btnToggle || !msgBox || !inp || !btnSend) return;
+
+    const isEn = () => (typeof window.uiT === 'function' && document.documentElement.lang === 'en');
+    const T = (fr, en) => (isEn() ? en : fr);
+    const canWrite = () => Boolean(state.activeRepo && state.activeRepo.canWrite);
+
+    // Hard client-side guard matching Worker protected paths (defense-in-depth against prompt injection)
+    const isProtectedAiPath = (rawPath) => {
+      const s = String(rawPath || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+      const p = s.toLowerCase();
+      if (!p || p.includes('\0') || p.split('/').some((seg) => !seg || seg === '.' || seg === '..')) return true;
+      if (p === '.github' || p.startsWith('.github/') || p === '.latexnc-rt-key.json') return true;
+      if (/(^|\/)(wrangler\.(toml|jsonc?)|_headers|_redirects|deploy\.sh|\.gitlab-ci\.yml)$/i.test(p)) return true;
+      if (/^worker\/(src\/index\.js|wrangler\.toml|public\/_headers|scripts\/sync-assets\.mjs)$/i.test(p)) return true;
+      return false;
+    };
+
+    const ai = {
+      open: false,
+      loadedModels: false,
+      streaming: false,
+      abortCtrl: null,
+      providers: null,
+      copilotConfigured: false,
+      copilotError: '',
+      messages: [], // [{ role, content }]
+      extraFiles: new Set(),
+      includeSelection: true,
+      includeCompileLog: true,
+      lastSelectionText: '',
+      lastSelectionLines: 0,
+      lastCompileLog: '',
+    };
+
+    // Resizable AI splitter (Pointer Events — desktop & tablet touch)
+    if (splitAi) {
+      let dragging = false;
+      let startX = 0;
+      let startW = 370;
+      splitAi.addEventListener('pointerdown', (e) => {
+        if (!studio.classList.contains('ai-open')) return;
+        dragging = true;
+        startX = e.clientX;
+        startW = aiCol.getBoundingClientRect().width || 370;
+        splitAi.classList.add('dragging');
+        try { splitAi.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+      splitAi.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dx = startX - e.clientX;
+        const nextW = Math.max(280, Math.min(620, startW + dx));
+        aiCol.style.width = `${Math.round(nextW)}px`;
+      });
+      const stopDrag = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        splitAi.classList.remove('dragging');
+        try { splitAi.releasePointerCapture(e.pointerId); } catch (_) {}
+      };
+      splitAi.addEventListener('pointerup', stopDrag);
+      splitAi.addEventListener('pointercancel', stopDrag);
+    }
+
+    function updateKeysModalBadges() {
+      const setBadge = (id, ok, text) => {
+        const el = $(id);
+        if (!el) return;
+        el.textContent = text;
+        el.className = 'pill ' + (ok ? 'pill-write' : 'pill-priv');
+      };
+      const cp = ai.providers && ai.providers.copilot;
+      if (cp && cp.available) {
+        setBadge('ai-st-copilot', true, T('✓ Connecté via GitHub', '✓ Connected via GitHub'));
+      } else if (ai.copilotConfigured) {
+        setBadge('ai-st-copilot', false, ai.copilotError === 'COPILOT_UNAVAILABLE_FOR_USER'
+          ? T('Copilot inactif sur ce compte', 'Copilot inactive on account')
+          : T('Service indisponible', 'Service unavailable'));
+      } else {
+        setBadge('ai-st-copilot', false, T('Serveur ai-agent non configuré', 'ai-agent server not configured'));
+      }
+      for (const p of ['gemini', 'openai', 'anthropic', 'github_models']) {
+        const avail = Boolean(ai.providers && ai.providers[p] && ai.providers[p].available);
+        setBadge(`ai-st-${p}`, avail, avail ? T('✓ Clé active', '✓ Key active') : T('Non configuré', 'Not configured'));
+      }
+    }
+
+    function populateModelDropdown() {
+      if (!modelSel) return;
+      const savedChoice = (() => { try { return localStorage.getItem('latexnc_ai_model') || ''; } catch (_) { return ''; } })();
+      modelSel.innerHTML = '';
+      const groups = [
+        { key: 'copilot', label: 'GitHub Copilot' },
+        { key: 'gemini', label: 'Google Gemini API' },
+        { key: 'openai', label: 'OpenAI API' },
+        { key: 'anthropic', label: 'Anthropic Claude API' },
+        { key: 'github_models', label: 'GitHub Models' },
+      ];
+      let firstVal = '';
+      let matchedSaved = false;
+      for (const g of groups) {
+        const info = ai.providers && ai.providers[g.key];
+        if (!info || !info.available || !Array.isArray(info.models) || !info.models.length) continue;
+        const og = document.createElement('optgroup');
+        og.label = g.label;
+        for (const m of info.models) {
+          const opt = document.createElement('option');
+          const val = `${g.key}::${m.id}`;
+          opt.value = val;
+          opt.textContent = m.name || m.id;
+          if (!firstVal) firstVal = val;
+          if (val === savedChoice) matchedSaved = true;
+          og.appendChild(opt);
+        }
+        modelSel.appendChild(og);
+      }
+      if (!firstVal) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = T('Configurer un fournisseur IA…', 'Configure an AI provider…');
+        modelSel.appendChild(opt);
+      } else {
+        modelSel.value = matchedSaved ? savedChoice : firstVal;
+      }
+      updateKeysModalBadges();
+    }
+
+    async function loadAiModels(force = false) {
+      if (ai.loadedModels && !force) return;
+      if (!state.useWorkerSession) return;
+      if (modelSel && !modelSel.options.length) {
+        modelSel.innerHTML = `<option value="">${esc(T('Chargement des modèles…', 'Loading models…'))}</option>`;
+      }
+      try {
+        const r = await workerApi('/api/ai/models');
+        if (r && r.json && r.json.ok) {
+          ai.loadedModels = true;
+          ai.copilotConfigured = Boolean(r.json.copilotConfigured);
+          ai.copilotError = String(r.json.copilotError || '');
+          ai.providers = r.json.providers || {};
+          populateModelDropdown();
+          renderMessages();
+        }
+      } catch (_) {
+        ai.providers = {};
+        populateModelDropdown();
+      }
+    }
+    window.lncEnsureAiReady = () => loadAiModels(false);
+
+    function getSelectedProviderModel() {
+      const raw = String((modelSel && modelSel.value) || '');
+      if (!raw || !raw.includes('::')) return null;
+      const idx = raw.indexOf('::');
+      return { provider: raw.slice(0, idx), model: raw.slice(idx + 2) };
+    }
+
+    if (modelSel) {
+      modelSel.onchange = () => {
+        if (!modelSel.value) { openKeysModal(); return; }
+        try { localStorage.setItem('latexnc_ai_model', modelSel.value); } catch (_) {}
+      };
+    }
+
+    function openKeysModal() {
+      if (!keysModal) return;
+      loadAiModels(false);
+      updateKeysModalBadges();
+      keysModal.classList.add('open');
+    }
+    function closeKeysModal() { if (keysModal) keysModal.classList.remove('open'); }
+    if (btnKeys) btnKeys.onclick = openKeysModal;
+    if ($('btn-aik-close')) $('btn-aik-close').onclick = closeKeysModal;
+    if ($('btn-aik-done')) $('btn-aik-done').onclick = closeKeysModal;
+    if (keysModal) keysModal.addEventListener('click', (e) => { if (e.target === keysModal) closeKeysModal(); });
+    if ($('btn-aik-refresh')) {
+      $('btn-aik-refresh').onclick = async () => {
+        toast(T('Actualisation des modèles IA…', 'Refreshing AI models…'), 2000);
+        await loadAiModels(true);
+        toast(T('✓ Modèles IA actualisés', '✓ AI models refreshed'), 2200);
+      };
+    }
+
+    for (const provider of ['gemini', 'openai', 'anthropic', 'github_models']) {
+      const saveBtn = $(`btn-aik-save-${provider}`);
+      const clrBtn = $(`btn-aik-clear-${provider}`);
+      const keyInp = $(`ai-key-${provider}`);
+      if (saveBtn && keyInp) {
+        saveBtn.onclick = async () => {
+          const val = keyInp.value.trim();
+          if (!val) { toast(T('Collez d’abord votre clé API.', 'Paste your API key first.'), 2500); return; }
+          saveBtn.disabled = true;
+          try {
+            await workerApi('/api/ai/keys', { method: 'POST', body: { provider, apiKey: val } });
+            keyInp.value = '';
+            await loadAiModels(true);
+            toast(T('✓ Clé chiffrée enregistrée dans votre session sécurisée', '✓ Encrypted key saved to your secure session'), 3200);
+          } catch (e) {
+            toast(`${T('Erreur :', 'Error:')} ${e.message}`, 4000);
+          } finally { saveBtn.disabled = false; }
+        };
+      }
+      if (clrBtn) {
+        clrBtn.onclick = async () => {
+          try {
+            await workerApi('/api/ai/keys', { method: 'POST', body: { provider, apiKey: '' } });
+            if (keyInp) keyInp.value = '';
+            await loadAiModels(true);
+            toast(T('Clé supprimée', 'Key removed'), 2200);
+          } catch (e) {
+            toast(`${T('Erreur :', 'Error:')} ${e.message}`, 3500);
+          }
+        };
+      }
+    }
+
+    function updateContextStrip() {
+      if (ctxActive) ctxActive.textContent = `📄 ${state.activeFile || 'main.tex'}`;
+      if (ctxSel) {
+        if (ai.lastSelectionText) {
+          ctxSel.style.display = 'inline-flex';
+          ctxSel.textContent = `✂ ${ai.lastSelectionLines} ${T(ai.lastSelectionLines > 1 ? 'lignes' : 'ligne', ai.lastSelectionLines > 1 ? 'lines' : 'line')}`;
+          ctxSel.classList.toggle('active', ai.includeSelection);
+        } else {
+          ctxSel.style.display = 'none';
+        }
+      }
+      if (ctxErr) {
+        if (ai.lastCompileLog) {
+          ctxErr.style.display = 'inline-flex';
+          ctxErr.classList.toggle('err', ai.includeCompileLog);
+        } else {
+          ctxErr.style.display = 'none';
+        }
+      }
+      if (ctxExtra) {
+        ctxExtra.innerHTML = '';
+        for (const p of ai.extraFiles) {
+          if (p === state.activeFile) continue;
+          const pill = document.createElement('span');
+          pill.className = 'ai-ctx-pill active notranslate';
+          pill.setAttribute('translate', 'no');
+          const lbl = document.createElement('span');
+          lbl.textContent = p.split('/').pop();
+          lbl.title = p;
+          const x = document.createElement('button');
+          x.type = 'button';
+          x.textContent = '×';
+          x.title = T('Retirer du contexte', 'Remove from context');
+          x.onclick = () => { ai.extraFiles.delete(p); updateContextStrip(); };
+          pill.append(lbl, x);
+          ctxExtra.appendChild(pill);
+        }
+      }
+    }
+
+    if (ctxSel) ctxSel.onclick = () => { ai.includeSelection = !ai.includeSelection; updateContextStrip(); };
+    if (ctxErr) ctxErr.onclick = () => { ai.includeCompileLog = !ai.includeCompileLog; updateContextStrip(); };
+
+    if (btnAddFiles && filesPop) {
+      btnAddFiles.onclick = (e) => {
+        e.stopPropagation();
+        if (filesPop.classList.contains('open')) { filesPop.classList.remove('open'); return; }
+        filesPop.innerHTML = '';
+        const textFiles = (state.files || []).filter((f) => f.isText && !f.isImage && f.path !== state.activeFile && !isProtectedAiPath(f.path));
+        if (!textFiles.length) {
+          const empty = document.createElement('div');
+          empty.style.cssText = 'padding:6px;font-size:11.5px;color:var(--text-3);';
+          empty.textContent = T('Aucun autre fichier texte dans le projet.', 'No other text files in this project.');
+          filesPop.appendChild(empty);
+        } else {
+          for (const f of textFiles) {
+            const lbl = document.createElement('label');
+            lbl.className = 'ai-file-opt notranslate';
+            lbl.setAttribute('translate', 'no');
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.checked = ai.extraFiles.has(f.path);
+            chk.onchange = () => {
+              if (chk.checked) {
+                if (ai.extraFiles.size >= 6) {
+                  chk.checked = false;
+                  toast(T('Maximum 6 fichiers supplémentaires dans le contexte.', 'Maximum 6 extra files in context.'), 2600);
+                  return;
+                }
+                ai.extraFiles.add(f.path);
+              } else ai.extraFiles.delete(f.path);
+              updateContextStrip();
+            };
+            const sp = document.createElement('span');
+            sp.textContent = f.path;
+            lbl.append(chk, sp);
+            filesPop.appendChild(lbl);
+          }
+        }
+        filesPop.classList.add('open');
+      };
+      document.addEventListener('click', (e) => {
+        if (!filesPop.contains(e.target) && e.target !== btnAddFiles) filesPop.classList.remove('open');
+      });
+    }
+
+    // Track current editor selection live
+    const trackSelection = () => {
+      if (!ed) return;
+      const s = ed.selectionStart || 0;
+      const e = ed.selectionEnd || 0;
+      if (e > s) {
+        const sel = ed.value.slice(s, e);
+        ai.lastSelectionText = sel;
+        ai.lastSelectionLines = sel.split('\n').length;
+      } else {
+        ai.lastSelectionText = '';
+        ai.lastSelectionLines = 0;
+      }
+      if (ai.open) updateContextStrip();
+    };
+    if (ed) {
+      ed.addEventListener('select', trackSelection);
+      ed.addEventListener('mouseup', trackSelection);
+      ed.addEventListener('keyup', trackSelection);
+    }
+
+    function setAiOpen(flag) {
+      ai.open = Boolean(flag);
+      studio.classList.toggle('ai-open', ai.open);
+      btnToggle.classList.toggle('active', ai.open);
+      if (ai.open) {
+        loadAiModels(false);
+        trackSelection();
+        updateContextStrip();
+        renderMessages();
+        if (window.innerWidth <= 768 && typeof window.lncSetMobPane === 'function') window.lncSetMobPane('ai');
+        setTimeout(() => { try { inp.focus(); } catch (_) {} }, 60);
+      } else if (window.innerWidth <= 768 && studio.dataset.mobPane === 'ai' && typeof window.lncSetMobPane === 'function') {
+        window.lncSetMobPane('code');
+      }
+    }
+
+    btnToggle.onclick = () => setAiOpen(!ai.open);
+    if (btnClose) btnClose.onclick = () => setAiOpen(false);
+    if (btnClear) {
+      btnClear.onclick = () => {
+        if (ai.streaming && ai.abortCtrl) ai.abortCtrl.abort();
+        ai.messages = [];
+        renderMessages();
+      };
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+        const inEditor = $('panel-editor') && $('panel-editor').classList.contains('active');
+        if (!inEditor) return;
+        e.preventDefault();
+        setAiOpen(!ai.open);
+      }
+    });
+
+    // Parse ```latexnc-edit file="..." [mode="replace"]``` blocks + regular fenced code blocks safely
+    function parseAiMarkdownSegments(rawText) {
+      const txt = String(rawText || '').replace(/\r\n/g, '\n');
+      const segs = [];
+      const fenceRe = /```([^\n]*)\n([\s\S]*?)```/g;
+      let lastIdx = 0;
+      let m;
+      while ((m = fenceRe.exec(txt)) !== null) {
+        if (m.index > lastIdx) {
+          segs.push({ kind: 'text', text: txt.slice(lastIdx, m.index) });
+        }
+        const header = (m[1] || '').trim();
+        const body = m[2] || '';
+        const editM = header.match(/^latexnc-edit\b([\s\S]*)$/i);
+        if (editM) {
+          const attrs = editM[1] || '';
+          const fileM = attrs.match(/file="([^"]+)"/) || attrs.match(/file=([^\s]+)/);
+          const modeM = attrs.match(/mode="([^"]+)"/) || attrs.match(/mode=([^\s]+)/);
+          const targetFile = (fileM ? fileM[1] : (state.activeFile || 'main.tex')).trim();
+          const mode = (modeM ? modeM[1] : '').toLowerCase();
+          const srRe = /<<<<<<<\s*SEARCH\n([\s\S]*?)\n=======\n([\s\S]*?)\n>>>>>>>\s*REPLACE/g;
+          const hunks = [];
+          let sm;
+          while ((sm = srRe.exec(body)) !== null) {
+            hunks.push({ search: sm[1], replace: sm[2] });
+          }
+          if (hunks.length) {
+            segs.push({ kind: 'edit', file: targetFile, mode: 'patch', hunks });
+          } else {
+            segs.push({ kind: 'edit', file: targetFile, mode: mode === 'replace' ? 'replace' : 'replace', fullContent: body.replace(/\n$/, '') });
+          }
+        } else {
+          segs.push({ kind: 'code', lang: header.split(/\s+/)[0] || 'latex', code: body.replace(/\n$/, '') });
+        }
+        lastIdx = m.index + m[0].length;
+      }
+      if (lastIdx < txt.length) {
+        segs.push({ kind: 'text', text: txt.slice(lastIdx) });
+      }
+      return segs;
+    }
+
+    function applyHunksToText(src, hunks) {
+      let cur = String(src || '').replace(/\r\n/g, '\n');
+      let appliedCount = 0;
+      let firstHitLine = 1;
+      for (const h of hunks) {
+        const idx = cur.indexOf(h.search);
+        if (idx >= 0) {
+          if (appliedCount === 0) firstHitLine = cur.slice(0, idx).split('\n').length;
+          cur = cur.slice(0, idx) + h.replace + cur.slice(idx + h.search.length);
+          appliedCount++;
+          continue;
+        }
+        // Whitespace-trimmed line sequence fallback for minor indentation drift
+        const srcLines = cur.split('\n');
+        const wantLines = h.search.split('\n').map((l) => l.trim());
+        let foundAt = -1;
+        for (let i = 0; i <= srcLines.length - wantLines.length; i++) {
+          let ok = true;
+          for (let j = 0; j < wantLines.length; j++) {
+            if (srcLines[i + j].trim() !== wantLines[j]) { ok = false; break; }
+          }
+          if (ok) { foundAt = i; break; }
+        }
+        if (foundAt >= 0) {
+          if (appliedCount === 0) firstHitLine = foundAt + 1;
+          srcLines.splice(foundAt, wantLines.length, ...h.replace.split('\n'));
+          cur = srcLines.join('\n');
+          appliedCount++;
+        }
+      }
+      return { ok: appliedCount === hunks.length && appliedCount > 0, text: cur, firstHitLine };
+    }
+
+    async function applyAiEditProposal(seg) {
+      if (!canWrite()) {
+        toast(T('Projet en lecture seule.', 'Project is read-only.'), 3000);
+        return false;
+      }
+      const targetPath = String(seg.file || '').trim().replace(/^\/+/, '');
+      if (isProtectedAiPath(targetPath)) {
+        toast(T('Modification bloquée : chemin protégé par la politique de sécurité.', 'Edit blocked: protected path under security policy.'), 4500);
+        return false;
+      }
+      // If editing another existing file in the project, open it cleanly first
+      const exists = (state.files || []).find((f) => f.path === targetPath);
+      if (exists && state.activeFile !== targetPath) {
+        await openFile(targetPath);
+      } else if (!exists) {
+        if (seg.mode !== 'replace' || typeof seg.fullContent !== 'string') {
+          toast(`${T('Fichier introuvable dans le projet :', 'File not found in project:')} ${targetPath}`, 4000);
+          return false;
+        }
+        // Create new file via GitHub Contents API (protected paths already blocked above!)
+        const res = await gh(`${repoApi(state.activeRepo)}/contents/${encodePath(targetPath)}`, {
+          method: 'PUT',
+          body: { message: `Création de ${targetPath} (Assistant IA LaTeXNC)`, content: utf8ToB64(seg.fullContent) },
+        });
+        const newSha = (res.json && res.json.content && res.json.content.sha) || '';
+        state.files.push({ path: targetPath, sha: newSha, isImage: false, isText: true });
+        state.files.sort((a, b) => a.path.localeCompare(b.path));
+        state.activeRepo.shas[targetPath] = newSha;
+        state.fileCache.set(targetPath, { sha: newSha, text: seg.fullContent });
+        renderFilesList();
+        await openFile(targetPath);
+        toast(`✓ ${targetPath} ${T('créé et ouvert', 'created & opened')}`, 3000);
+        return true;
+      }
+
+      // Unfold any folded regions before applying surgical edits so nothing is lost
+      const fullCurrent = getEditorFullText();
+      if (typeof state.foldedBlocks !== 'undefined' && state.foldedBlocks && state.foldedBlocks.size) {
+        ed.value = fullCurrent;
+        state.foldedBlocks.clear();
+      }
+      let nextText = fullCurrent;
+      let jumpLine = 1;
+      if (seg.mode === 'patch' && Array.isArray(seg.hunks)) {
+        const applied = applyHunksToText(fullCurrent, seg.hunks);
+        if (!applied.ok) {
+          toast(T('Le bloc SEARCH ne correspond plus au fichier actuel (déjà modifié ?).', 'SEARCH block no longer matches current file.'), 4500);
+          return false;
+        }
+        nextText = applied.text;
+        jumpLine = applied.firstHitLine;
+      } else {
+        nextText = String(seg.fullContent || '');
+      }
+
+      ed.value = nextText;
+      ed.dispatchEvent(new Event('input', { bubbles: true }));
+      if (typeof window.lncRefreshVisualIfOpen === 'function') window.lncRefreshVisualIfOpen(true);
+      if (jumpLine > 1) jumpWebToLine(jumpLine);
+      toast(`✓ ${T('Modification appliquée dans', 'Change applied to')} ${targetPath}`, 2800);
+      return true;
+    }
+
+    // Safe DOM-only inline markdown renderer (bold, inline code) — ZERO raw HTML injection!
+    function appendSafeInlineText(parent, text) {
+      const re = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g;
+      let last = 0;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+        const tok = m[0];
+        if (tok.startsWith('`')) {
+          const code = document.createElement('code');
+          code.className = 'notranslate';
+          code.setAttribute('translate', 'no');
+          code.style.cssText = 'padding:1px 4px;border-radius:4px;background:var(--bg-2);border:1px solid var(--border-1);font-family:var(--font-mono);font-size:11.5px;';
+          code.textContent = tok.slice(1, -1);
+          parent.appendChild(code);
+        } else {
+          const st = document.createElement('strong');
+          st.textContent = tok.slice(2, -2);
+          parent.appendChild(st);
+        }
+        last = m.index + tok.length;
+      }
+      if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+    }
+
+    function renderAssistantBubble(bubble, rawText, isStreamingNow = false) {
+      bubble.innerHTML = '';
+      if (!rawText && isStreamingNow) {
+        const sp = document.createElement('span');
+        sp.style.cssText = 'color:var(--text-3);font-size:12px;';
+        sp.textContent = T('Réflexion en cours…', 'Thinking…');
+        bubble.appendChild(sp);
+        return;
+      }
+      const segs = parseAiMarkdownSegments(rawText);
+      for (const seg of segs) {
+        if (seg.kind === 'text') {
+          const trimmed = seg.text.trim();
+          if (!trimmed) continue;
+          const p = document.createElement('div');
+          p.className = 'ai-md-p';
+          appendSafeInlineText(p, trimmed);
+          bubble.appendChild(p);
+        } else if (seg.kind === 'code') {
+          const box = document.createElement('div');
+          box.className = 'ai-md-code notranslate';
+          box.setAttribute('translate', 'no');
+          const head = document.createElement('div');
+          head.className = 'ai-md-code-head';
+          const langLbl = document.createElement('span');
+          langLbl.textContent = seg.lang || 'latex';
+          const acts = document.createElement('div');
+          acts.style.cssText = 'display:flex;gap:4px;';
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'rev-btn-sm';
+          copyBtn.textContent = T('Copier', 'Copy');
+          copyBtn.onclick = () => {
+            navigator.clipboard.writeText(seg.code).then(() => toast(T('✓ Copié', '✓ Copied'), 1800)).catch(() => {});
+          };
+          const insBtn = document.createElement('button');
+          insBtn.type = 'button';
+          insBtn.className = 'rev-btn-sm ok';
+          insBtn.textContent = T('Insérer', 'Insert');
+          insBtn.disabled = !canWrite();
+          insBtn.onclick = () => {
+            if (!canWrite() || !ed) return;
+            const s = ed.selectionStart || 0;
+            const e = ed.selectionEnd || 0;
+            ed.focus();
+            ed.setRangeText(seg.code, s, e, 'end');
+            ed.dispatchEvent(new Event('input', { bubbles: true }));
+            toast(T('✓ Inséré au curseur', '✓ Inserted at cursor'), 2000);
+          };
+          acts.append(copyBtn, insBtn);
+          head.append(langLbl, acts);
+          const pre = document.createElement('pre');
+          pre.textContent = seg.code;
+          box.append(head, pre);
+          bubble.appendChild(box);
+        } else if (seg.kind === 'edit') {
+          const card = document.createElement('div');
+          card.className = 'ai-edit-card notranslate';
+          card.setAttribute('translate', 'no');
+          const head = document.createElement('div');
+          head.className = 'ai-edit-head';
+          const fileLbl = document.createElement('span');
+          fileLbl.textContent = `📝 ${seg.file}`;
+          const badge = document.createElement('span');
+          badge.className = 'pill pill-priv';
+          badge.style.fontSize = '10px';
+          badge.textContent = seg.mode === 'patch' ? 'Diff' : T('Fichier complet', 'Full file');
+          head.append(fileLbl, badge);
+          card.appendChild(head);
+
+          const body = document.createElement('div');
+          body.className = 'ai-edit-body';
+          if (seg.mode === 'patch' && Array.isArray(seg.hunks)) {
+            for (const h of seg.hunks) {
+              for (const dl of h.search.split('\n').slice(0, 18)) {
+                const r = document.createElement('div');
+                r.className = 'rev-diff-row rev-diff-del';
+                r.textContent = `- ${dl}`;
+                body.appendChild(r);
+              }
+              for (const al of h.replace.split('\n').slice(0, 24)) {
+                const r = document.createElement('div');
+                r.className = 'rev-diff-row rev-diff-add';
+                r.textContent = `+ ${al}`;
+                body.appendChild(r);
+              }
+            }
+          } else {
+            for (const al of String(seg.fullContent || '').split('\n').slice(0, 28)) {
+              const r = document.createElement('div');
+              r.className = 'rev-diff-row rev-diff-add';
+              r.textContent = `+ ${al}`;
+              body.appendChild(r);
+            }
+          }
+          card.appendChild(body);
+
+          if (isProtectedAiPath(seg.file)) {
+            const blk = document.createElement('div');
+            blk.className = 'ai-edit-blocked';
+            blk.textContent = T('🛡 Bloqué : chemin protégé (.github/, déploiement ou clé temps réel)', '🛡 Blocked: protected path (.github/, deployment or realtime key)');
+            card.appendChild(blk);
+          } else {
+            const acts = document.createElement('div');
+            acts.className = 'ai-edit-acts';
+            const ignBtn = document.createElement('button');
+            ignBtn.type = 'button';
+            ignBtn.className = 'rev-btn-sm no';
+            ignBtn.textContent = T('✕ Ignorer', '✕ Dismiss');
+            const appBtn = document.createElement('button');
+            appBtn.type = 'button';
+            appBtn.className = 'rev-btn-sm ok';
+            appBtn.textContent = T('✓ Appliquer', '✓ Apply');
+            appBtn.disabled = !canWrite() || isStreamingNow;
+            if (!canWrite()) appBtn.title = T('Projet en lecture seule', 'Read-only project');
+            ignBtn.onclick = () => {
+              acts.innerHTML = `<span class="rev-status-tag rejected">${esc(T('Ignoré', 'Dismissed'))}</span>`;
+            };
+            appBtn.onclick = async () => {
+              appBtn.disabled = true;
+              const ok = await applyAiEditProposal(seg);
+              if (ok) {
+                acts.innerHTML = `<span class="rev-status-tag accepted">${esc(T('✓ Appliqué', '✓ Applied'))}</span>`;
+              } else {
+                appBtn.disabled = false;
+              }
+            };
+            acts.append(ignBtn, appBtn);
+            card.appendChild(acts);
+          }
+          bubble.appendChild(card);
+        }
+      }
+    }
+
+    function renderMessages() {
+      msgBox.innerHTML = '';
+      if (!ai.messages.length) {
+        const empty = document.createElement('div');
+        empty.className = 'ai-empty';
+        const title = document.createElement('div');
+        title.className = 'ai-empty-title';
+        title.textContent = T('Co-auteur LaTeX intégré', 'Integrated LaTeX Co-Author');
+        const sub = document.createElement('div');
+        sub.className = 'ai-empty-sub';
+        const hasAnyProvider = Boolean(getSelectedProviderModel());
+        sub.textContent = hasAnyProvider
+          ? T('Posez une question, corrigez des erreurs de compilation ou demandez une modification directe de vos fichiers LaTeX.', 'Ask a question, fix compile errors, or request direct edits across your LaTeX files.')
+          : T('Connectez GitHub Copilot (via ai-agent) ou ajoutez une clé API personnelle (Gemini gratuit, OpenAI, Claude) pour démarrer.', 'Connect GitHub Copilot (via ai-agent) or add a personal API key (free Gemini, OpenAI, Claude) to get started.');
+        empty.append(title, sub);
+        if (!hasAnyProvider) {
+          const setupBtn = document.createElement('button');
+          setupBtn.type = 'button';
+          setupBtn.className = 'btn btn-ol';
+          setupBtn.textContent = T('🔑 Configurer un fournisseur IA', '🔑 Configure an AI provider');
+          setupBtn.onclick = openKeysModal;
+          empty.appendChild(setupBtn);
+        }
+        const grid = document.createElement('div');
+        grid.className = 'ai-quick-grid';
+        const quickPrompts = [
+          {
+            label: T('🔧 Corriger les erreurs LaTeX', '🔧 Fix LaTeX errors'),
+            prompt: T('Analyse mon fichier et le log d’erreur LaTeX, explique le problème et propose un bloc latexnc-edit minimal pour le corriger.', 'Analyze my file and LaTeX error log, explain the issue, and propose a minimal latexnc-edit block to fix it.'),
+          },
+          {
+            label: T('✍ Améliorer la rédaction académique', '✍ Polish academic writing'),
+            prompt: T('Améliore la clarté et le style scientifique de ma sélection (ou de la section active) sans changer le sens ni les notations mathématiques, via un bloc latexnc-edit.', 'Improve the clarity and scientific style of my selection (or active section) without altering mathematical notation, using a latexnc-edit block.'),
+          },
+          {
+            label: T('∑ Écrire une équation ou un tableau booktabs', '∑ Write an equation or booktabs table'),
+            prompt: T('Aide-moi à rédiger un tableau booktabs propre ou un système d’équations alignées adapté à mon document.', 'Help me write a clean booktabs table or aligned equation system matching my document style.'),
+          },
+          {
+            label: T('🔍 Vérifier la cohérence du document', '🔍 Check document consistency'),
+            prompt: T('Vérifie la cohérence des notations, références croisées et citations dans les fichiers joints, et liste les améliorations prioritaires.', 'Check consistency of notations, cross-references, and citations across the attached files, and list priority improvements.'),
+          },
+        ];
+        for (const qp of quickPrompts) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'ai-quick-btn';
+          b.textContent = qp.label;
+          b.onclick = () => sendPrompt(qp.prompt);
+          grid.appendChild(b);
+        }
+        empty.appendChild(grid);
+        msgBox.appendChild(empty);
+        return;
+      }
+
+      ai.messages.forEach((m, idx) => {
+        const wrap = document.createElement('div');
+        wrap.className = `ai-msg ${m.role}`;
+        const role = document.createElement('div');
+        role.className = 'ai-msg-role';
+        role.textContent = m.role === 'user' ? (state.user ? `@${state.user.login}` : T('Vous', 'You')) : (m.modelLabel || 'Copilot IA');
+        const bubble = document.createElement('div');
+        bubble.className = 'ai-msg-bubble';
+        const isLastStreaming = ai.streaming && idx === ai.messages.length - 1 && m.role === 'assistant';
+        if (m.role === 'user') bubble.textContent = m.content;
+        else renderAssistantBubble(bubble, m.content, isLastStreaming);
+        wrap.append(role, bubble);
+        msgBox.appendChild(wrap);
+      });
+      msgBox.scrollTop = msgBox.scrollHeight;
+    }
+
+    async function gatherProjectContext() {
+      const files = [];
+      if (state.activeFile && ed && !isProtectedAiPath(state.activeFile)) {
+        files.push({ path: state.activeFile, content: getEditorFullText().slice(0, 45000) });
+      }
+      for (const p of ai.extraFiles) {
+        if (p === state.activeFile || isProtectedAiPath(p)) continue;
+        const f = (state.files || []).find((x) => x.path === p);
+        if (!f || !f.isText) continue;
+        let cached = state.fileCache.get(p);
+        if (!cached || cached.sha !== f.sha || typeof cached.text !== 'string') {
+          try {
+            const b = await gh(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
+            const txt = b64ToUtf8(String(b.json.content || '').replace(/\s+/g, ''));
+            cached = { sha: f.sha, text: txt };
+            state.fileCache.set(p, cached);
+          } catch (_) { continue; }
+        }
+        files.push({ path: p, content: cached.text.slice(0, 32000) });
+      }
+      return {
+        activeFile: state.activeFile || '',
+        selection: ai.includeSelection ? ai.lastSelectionText.slice(0, 12000) : '',
+        compileLog: ai.includeCompileLog ? ai.lastCompileLog.slice(-10000) : '',
+        files,
+      };
+    }
+
+    function updateSendButton() {
+      if (ai.streaming) {
+        btnSend.textContent = T('Arrêter', 'Stop');
+        btnSend.classList.add('stop');
+      } else {
+        btnSend.textContent = T('Envoyer', 'Send');
+        btnSend.classList.remove('stop');
+      }
+    }
+
+    async function sendPrompt(explicitPrompt = '') {
+      if (ai.streaming) {
+        if (ai.abortCtrl) ai.abortCtrl.abort();
+        return;
+      }
+      const text = (explicitPrompt || inp.value || '').trim();
+      if (!text) return;
+      const choice = getSelectedProviderModel();
+      if (!choice) {
+        openKeysModal();
+        toast(T('Configurez d’abord un fournisseur IA.', 'Configure an AI provider first.'), 3000);
+        return;
+      }
+      if (!explicitPrompt) {
+        inp.value = '';
+        inp.style.height = 'auto';
+      }
+      const selectedOptText = modelSel && modelSel.selectedOptions && modelSel.selectedOptions[0]
+        ? modelSel.selectedOptions[0].textContent
+        : choice.model;
+
+      ai.messages.push({ role: 'user', content: text });
+      const assistantMsg = { role: 'assistant', content: '', modelLabel: selectedOptText };
+      ai.messages.push(assistantMsg);
+      ai.streaming = true;
+      ai.abortCtrl = new AbortController();
+      updateSendButton();
+      renderMessages();
+
+      const liveBubble = msgBox.lastElementChild && msgBox.lastElementChild.querySelector('.ai-msg-bubble');
+      try {
+        const context = await gatherProjectContext();
+        const historyPayload = ai.messages
+          .slice(0, -1)
+          .slice(-12)
+          .map((m) => ({ role: m.role, content: m.content }));
+        const resp = await fetch('/api/ai/chat', {
+          method: 'POST',
+          credentials: 'same-origin',
+          signal: ai.abortCtrl.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(state.csrfToken ? { 'X-LaTeXNC-CSRF': state.csrfToken } : {}),
+          },
+          body: JSON.stringify({
+            provider: choice.provider,
+            model: choice.model,
+            lang: isEn() ? 'en' : 'fr',
+            messages: historyPayload,
+            context,
+          }),
+        });
+
+        const ct = (resp.headers.get('content-type') || '').toLowerCase();
+        if (!resp.ok || !ct.includes('text/event-stream') || !resp.body) {
+          const errJson = await resp.json().catch(() => null);
+          const msg = (errJson && (errJson.message || errJson.error)) || `HTTP ${resp.status}`;
+          throw new Error(msg);
+        }
+
+        const reader = resp.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '';
+        let paintScheduled = false;
+        const schedulePaint = () => {
+          if (paintScheduled) return;
+          paintScheduled = true;
+          requestAnimationFrame(() => {
+            paintScheduled = false;
+            if (liveBubble && liveBubble.isConnected) {
+              renderAssistantBubble(liveBubble, assistantMsg.content, true);
+              msgBox.scrollTop = msgBox.scrollHeight;
+            }
+          });
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const lines = buf.split('\n');
+          buf = lines.pop() || '';
+          for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line.startsWith('data:')) continue;
+            const rawData = line.slice(5).trim();
+            if (!rawData || rawData === '[DONE]') continue;
+            let ev = null;
+            try { ev = JSON.parse(rawData); } catch (_) { continue; }
+            if (ev.error) throw new Error(ev.message || ev.error);
+            if (typeof ev.delta === 'string' && ev.delta) {
+              assistantMsg.content += ev.delta;
+              schedulePaint();
+            }
+          }
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          if (!assistantMsg.content) assistantMsg.content = T('_Génération interrompue._', '_Generation stopped._');
+        } else {
+          assistantMsg.content += (assistantMsg.content ? '\n\n' : '') + `⚠ ${T('Erreur IA :', 'AI error:')} ${err && err.message ? err.message : String(err)}`;
+        }
+      } finally {
+        ai.streaming = false;
+        ai.abortCtrl = null;
+        updateSendButton();
+        renderMessages();
+      }
+    }
+
+    btnSend.onclick = () => sendPrompt();
+    inp.addEventListener('input', () => {
+      inp.style.height = 'auto';
+      inp.style.height = `${Math.min(140, inp.scrollHeight)}px`;
+    });
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        sendPrompt();
+      }
+    });
+
+    window.lncOnAiProjectOpen = () => {
+      ai.messages = [];
+      ai.extraFiles.clear();
+      ai.lastCompileLog = '';
+      ai.lastSelectionText = '';
+      ai.lastSelectionLines = 0;
+      if (ai.open) { updateContextStrip(); renderMessages(); }
+    };
+    window.lncOnAiFileSwitch = () => {
+      ai.lastSelectionText = '';
+      ai.lastSelectionLines = 0;
+      if (ai.open) updateContextStrip();
+    };
+    window.lncOnAiCompileLog = (logTxt) => {
+      ai.lastCompileLog = String(logTxt || '');
+      ai.includeCompileLog = Boolean(ai.lastCompileLog);
+      if (ai.open) updateContextStrip();
+    };
+    window.lncAskAiToFixCompileError = () => {
+      ai.includeCompileLog = true;
+      setAiOpen(true);
+      setTimeout(() => {
+        if (getSelectedProviderModel()) {
+          sendPrompt(T(
+            'Le document ne compile pas. Analyse le log d’erreur LaTeX ci-joint, explique brièvement la cause exacte et propose un bloc latexnc-edit prêt à appliquer.',
+            'The document failed to compile. Analyze the attached LaTeX error log, briefly explain the root cause, and provide a ready-to-apply latexnc-edit block.',
+          ));
+        }
+      }, 220);
+    };
+    if (hintEl) hintEl.textContent = T('Aucune modification n’est appliquée sans votre clic.', 'No edit is applied without your click.');
+  })();
+
   // --- UI language (FR / EN native) ---
   const I18N = {
     fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Révision', modeReviewingDesc: 'Commenter chaque ligne et proposer un remplacement', reviewPanel: 'Révision', trackChanges: 'Suivi des modifications', trackForYou: 'Pour moi', trackForAll: 'Pour tous', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashInvites: 'Invitations', dashTrash: 'Corbeille', dashModeration: 'Modération', visualMode: 'Visuel', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section' },
@@ -12786,7 +13748,11 @@ jobs:
     'Glissez vos fichiers, dossiers ou .zip ici':'Drag files, folders or .zip archives here',
     'ou choisissez depuis votre appareil':'or choose from your device',
     'Fichiers / .zip':'Files / .zip','Dossier':'Folder','Dossier vide.':'Empty folder.','Finalisation du commit…':'Finalizing commit…',
-    'Ajouter un commentaire / Révision':'Add comment / Review','Éditeur visuel':'Visual Editor','Équation LaTeX':'LaTeX Equation','Appliquer':'Apply','Mode d\'affichage':'Editor view mode'
+    'Ajouter un commentaire / Révision':'Add comment / Review','Éditeur visuel':'Visual Editor','Équation LaTeX':'LaTeX Equation','Appliquer':'Apply','Mode d\'affichage':'Editor view mode',
+    'IA':'AI','Assistant IA Copilot (Ctrl+Shift+A)':'AI Copilot Assistant (Ctrl+Shift+A)','Fournisseurs IA & clés API personnelles':'AI providers & personal API keys','Nouvelle conversation':'New conversation','Fermer l’assistant IA':'Close AI assistant',
+    '+ Fichiers':'+ Files','⚠ Log erreur':'⚠ Error log','Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…':'Ask AI to write, fix, or edit your LaTeX…','Envoyer':'Send','Arrêter':'Stop',
+    'Aucune modification n’est appliquée sans votre clic.':'No edit is applied without your click.','✨ Corriger avec l’IA':'✨ Fix with AI','✨ Fournisseurs IA & clés personnelles':'✨ AI Providers & Personal Keys',
+    'Enregistrer':'Save','↻ Actualiser les modèles':'↻ Refresh models','Non configuré':'Not configured','Vérification…':'Checking…'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],
