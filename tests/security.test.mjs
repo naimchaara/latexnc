@@ -93,6 +93,9 @@ let simulateBanApiError = false;
 let simulateMultiPageBans = false;
 let simulateRevokedPeer = false;
 let simulateRtKeyExists = false;
+let mockHeadTree = [];
+let mockHeadTreeSha = '1'.repeat(40);
+let mockCommits = new Map();
 
 function installMockGitHub() {
   deleteCalls = [];
@@ -102,6 +105,13 @@ function installMockGitHub() {
   simulateMultiPageBans = false;
   simulateRevokedPeer = false;
   simulateRtKeyExists = false;
+  mockHeadTree = [
+    { path: 'main.tex', mode: '100644', type: 'blob', sha: '9'.repeat(40) },
+  ];
+  mockHeadTreeSha = '1'.repeat(40);
+  mockCommits = new Map([
+    ['a'.repeat(40), { sha: 'a'.repeat(40), tree: { sha: mockHeadTreeSha }, treeEntries: null }],
+  ]);
   banCache.ids = new Set();
   banCache.legacyLogins = new Set();
   banCache.ambiguousLegacy = [];
@@ -264,6 +274,25 @@ function installMockGitHub() {
         return new Response(JSON.stringify({ sha: 'existing-rt-sha', content: 'e30=' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
       return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+    }
+    const gitTreeGetM = u.match(/^https:\/\/api\.github\.com\/repos\/alice-owner\/thesis-tex\/git\/trees\/([^?]+)/);
+    if (gitTreeGetM && method === 'GET') {
+      const refOrSha = decodeURIComponent(gitTreeGetM[1]);
+      for (const c of mockCommits.values()) {
+        if (c && c.tree && c.tree.sha === refOrSha && Array.isArray(c.treeEntries)) {
+          return new Response(JSON.stringify({ sha: refOrSha, tree: c.treeEntries, truncated: false }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+      }
+      return new Response(JSON.stringify({ sha: mockHeadTreeSha, tree: mockHeadTree, truncated: false }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    const gitCommitGetM = u.match(/^https:\/\/api\.github\.com\/repos\/alice-owner\/thesis-tex\/git\/commits\/([0-9a-fA-F]{40})$/);
+    if (gitCommitGetM && method === 'GET') {
+      const sha = gitCommitGetM[1];
+      const hit = mockCommits.get(sha);
+      if (hit) {
+        return new Response(JSON.stringify({ sha: hit.sha, tree: hit.tree }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response(JSON.stringify({ sha, tree: { sha: mockHeadTreeSha } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (u === 'https://api.github.com/repos/alice-owner/thesis-tex' && method === 'DELETE') {
       deleteCalls.push({ caller: caller && caller.login, u });
@@ -1980,6 +2009,270 @@ await test('v5.2-ai-gateway-security: /api/ai/* enforces auth, CSRF, ban, user-b
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+await test('v5.3-redteam-git-tree-omission-and-rollback: blocks silent deletion/rollback/subtree/symlink of protected files via git/trees & git/refs', async () => {
+  installMockGitHub();
+  const WF_SHA = 'f'.repeat(40);
+  const RT_SHA = 'e'.repeat(40);
+  const TEX_SHA = '9'.repeat(40);
+  mockHeadTreeSha = '7'.repeat(40);
+  mockHeadTree = [
+    { path: '.github/workflows/compile.yml', mode: '100644', type: 'blob', sha: WF_SHA },
+    { path: '.latexnc-rt-key.json', mode: '100644', type: 'blob', sha: RT_SHA },
+    { path: 'main.tex', mode: '100644', type: 'blob', sha: TEX_SHA },
+    { path: 'chapters/old.tex', mode: '100644', type: 'blob', sha: '8'.repeat(40) },
+  ];
+  const treeUrl = `${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex/git/trees`;
+  const refUrl = `${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex/git/refs/heads/main`;
+  const collabHdrs = { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': '198.51.100.98', Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' };
+
+  // 1) Collaborator omitting .github/workflows/compile.yml in full tree replacement (no base_tree) -> 403!
+  const rOmitWf = await handleRequest(new Request(treeUrl, {
+    method: 'POST',
+    headers: collabHdrs,
+    body: JSON.stringify({
+      tree: [
+        { path: '.latexnc-rt-key.json', mode: '100644', type: 'blob', sha: RT_SHA },
+        { path: 'main.tex', mode: '100644', type: 'blob', sha: TEX_SHA },
+      ],
+    }),
+  }), MOCK_ENV);
+  assert.equal(rOmitWf.status, 403, 'Collaborator omitting .github workflow in full git/trees must be blocked');
+  assert.equal((await rOmitWf.json()).error, 'FORBIDDEN_PROTECTED_PATH');
+
+  // 2) Collaborator omitting .latexnc-rt-key.json in full tree replacement -> 403!
+  const rOmitRt = await handleRequest(new Request(treeUrl, {
+    method: 'POST',
+    headers: collabHdrs,
+    body: JSON.stringify({
+      tree: [
+        { path: '.github/workflows/compile.yml', mode: '100644', type: 'blob', sha: WF_SHA },
+        { path: 'main.tex', mode: '100644', type: 'blob', sha: TEX_SHA },
+      ],
+    }),
+  }), MOCK_ENV);
+  assert.equal(rOmitRt.status, 403, 'Collaborator omitting .latexnc-rt-key.json in full git/trees must be blocked');
+
+  // 3) Collaborator preserving ALL protected blobs by exact SHA while deleting chapters/old.tex -> 200!
+  const rLegitDel = await handleRequest(new Request(treeUrl, {
+    method: 'POST',
+    headers: collabHdrs,
+    body: JSON.stringify({
+      tree: [
+        { path: '.github/workflows/compile.yml', mode: '100644', type: 'blob', sha: WF_SHA },
+        { path: '.latexnc-rt-key.json', mode: '100644', type: 'blob', sha: RT_SHA },
+        { path: 'main.tex', mode: '100644', type: 'blob', sha: TEX_SHA },
+      ],
+    }),
+  }), MOCK_ENV);
+  assert.equal(rLegitDel.status, 200, 'Collaborator preserving protected SHAs identically while deleting a .tex file must succeed');
+
+  // 4) Collaborator injecting subtree (040000) or symlink (120000) -> 403!
+  for (const evilEntry of [
+    { path: 'worker', mode: '040000', type: 'tree', sha: '3'.repeat(40) },
+    { path: 'link.tex', mode: '120000', type: 'blob', sha: '4'.repeat(40) },
+  ]) {
+    const rSpec = await handleRequest(new Request(treeUrl, {
+      method: 'POST',
+      headers: collabHdrs,
+      body: JSON.stringify({ base_tree: mockHeadTreeSha, tree: [evilEntry] }),
+    }), MOCK_ENV);
+    assert.equal(rSpec.status, 403, `Collaborator special git entry mode=${evilEntry.mode} must be blocked`);
+  }
+
+  // 5) Collaborator passing ancient base_tree SHA (rollback attack) -> 403!
+  const rOldBase = await handleRequest(new Request(treeUrl, {
+    method: 'POST',
+    headers: collabHdrs,
+    body: JSON.stringify({ base_tree: '2'.repeat(40), tree: [{ path: 'main.tex', mode: '100644', type: 'blob', sha: TEX_SHA }] }),
+  }), MOCK_ENV);
+  assert.equal(rOldBase.status, 403, 'Collaborator passing stale base_tree SHA must be blocked');
+
+  // 6) Collaborator PATCH git/refs/heads/main (force:false) to a commit whose tree drops .github workflow -> 403!
+  const badCommitSha = 'b'.repeat(40);
+  const badTreeSha = 'c'.repeat(40);
+  mockCommits.set(badCommitSha, {
+    sha: badCommitSha,
+    tree: { sha: badTreeSha },
+    treeEntries: [
+      { path: '.latexnc-rt-key.json', mode: '100644', type: 'blob', sha: RT_SHA },
+      { path: 'main.tex', mode: '100644', type: 'blob', sha: TEX_SHA },
+    ],
+  });
+  const rRefRollback = await handleRequest(new Request(refUrl, {
+    method: 'PATCH',
+    headers: collabHdrs,
+    body: JSON.stringify({ sha: badCommitSha, force: false }),
+  }), MOCK_ENV);
+  assert.equal(rRefRollback.status, 403, 'Fast-forward ref update dropping .github workflow must be blocked');
+  assert.equal((await rRefRollback.json()).error, 'FORBIDDEN_PROTECTED_PATH');
+
+  // 7) Collaborator PATCH git/refs/heads/main (force:false) preserving all protected files identically -> 200!
+  const goodCommitSha = 'd'.repeat(40);
+  const goodTreeSha = '5'.repeat(40);
+  mockCommits.set(goodCommitSha, {
+    sha: goodCommitSha,
+    tree: { sha: goodTreeSha },
+    treeEntries: [
+      { path: '.github/workflows/compile.yml', mode: '100644', type: 'blob', sha: WF_SHA },
+      { path: '.latexnc-rt-key.json', mode: '100644', type: 'blob', sha: RT_SHA },
+      { path: 'main.tex', mode: '100644', type: 'blob', sha: '6'.repeat(40) },
+    ],
+  });
+  const rRefOk = await handleRequest(new Request(refUrl, {
+    method: 'PATCH',
+    headers: collabHdrs,
+    body: JSON.stringify({ sha: goodCommitSha, force: false }),
+  }), MOCK_ENV);
+  assert.equal(rRefOk.status, 200, 'Fast-forward ref update preserving protected files must succeed');
+  globalThis.fetch = origFetch;
+});
+
+await test('v5.3-redteam-proxy-xss-ssrf-and-topics: sanitizes upstream Content-Type + CSP sandbox, enforces isSafePublicHttpsUrl on COMPILER_URL, validates PUT topics', async () => {
+  installMockGitHub();
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u === 'https://texlive.net/cgi-bin/latexcgi') {
+      return new Response('<html><script>alert(1)</script></html>', {
+        status: 500,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      });
+    }
+    if (u === 'https://compiler.example.test/builds/sync') {
+      return new Response('<html>bad gateway</html>', {
+        status: 502,
+        headers: { 'Content-Type': 'text/html' },
+      });
+    }
+    return prevFetch(url, init);
+  };
+  try {
+    const testIp = '198.51.100.99';
+    // 1) POST /compile must NEVER reflect text/html onto same-origin; must downgrade to text/plain + sandbox CSP
+    const rTex = await handleRequest(new Request(`${WORKER_ORIGIN}/compile`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Authorization: 'Bearer tok_owner', 'Content-Type': 'multipart/form-data; boundary=abc' },
+      body: '--abc--',
+    }), MOCK_ENV);
+    assert.equal(rTex.status, 500);
+    assert.equal(rTex.headers.get('Content-Type'), 'text/plain; charset=utf-8');
+    assert.ok((rTex.headers.get('Content-Security-Policy') || '').includes("default-src 'none'"));
+
+    // 2) POST /api/compile rejects private/loopback COMPILER_URL (SSRF guard)
+    const rSsrf = await handleRequest(new Request(`${WORKER_ORIGIN}/api/compile`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Authorization: 'Bearer tok_owner', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resources: [] }),
+    }), { ...MOCK_ENV, COMPILER_URL: 'https://127.0.0.1:8787,https://localhost:8787', COMPILER_API_KEY: 'super_secret_compiler_key_123456' });
+    assert.equal(rSsrf.status, 503);
+    assert.equal((await rSsrf.json()).error, 'PRIVATE_COMPILER_NOT_CONFIGURED');
+
+    // 3) POST /api/compile sanitizes upstream text/html error page
+    const rCompHtml = await handleRequest(new Request(`${WORKER_ORIGIN}/api/compile`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Authorization: 'Bearer tok_owner', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resources: [] }),
+    }), { ...MOCK_ENV, COMPILER_URL: 'https://compiler.example.test', COMPILER_API_KEY: 'super_secret_compiler_key_123456' });
+    assert.equal(rCompHtml.headers.get('Content-Type'), 'text/plain; charset=utf-8');
+    assert.ok((rCompHtml.headers.get('Content-Security-Policy') || '').includes('sandbox'));
+
+    // 4) PUT /api/gh/repos/:o/:r/topics blocks non-owner (403) and rejects invalid topic names (400)
+    const rTopCollab = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex/topics`, {
+      method: 'PUT',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ names: ['latexnc-trashed'] }),
+    }), MOCK_ENV);
+    assert.equal(rTopCollab.status, 403);
+
+    const rTopBad = await handleRequest(new Request(`${WORKER_ORIGIN}/api/gh/repos/alice-owner/thesis-tex/topics`, {
+      method: 'PUT',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Authorization: 'Bearer tok_owner', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ names: ['INVALID TOPIC!!'] }),
+    }), MOCK_ENV);
+    assert.equal(rTopBad.status, 400);
+    assert.equal((await rTopBad.json()).error, 'INVALID_TOPICS');
+
+    // 5) POST /api/ai/chat rejects model containing '..'
+    const rBadModel = await handleRequest(new Request(`${WORKER_ORIGIN}/api/ai/chat`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Authorization: 'Bearer tok_owner', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'gemini', model: '../../v1/other', messages: [{ role: 'user', content: 'hi' }] }),
+    }), MOCK_ENV);
+    assert.equal(rBadModel.status, 400);
+    assert.equal((await rBadModel.json()).error, 'INVALID_AI_MODEL');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+await test('v5.3-redteam-rt-canonical-repo: POST /api/rt/ticket canonicalizes repo from GitHub full_name (prevents transferred-repo stale-owner bypass)', async () => {
+  installMockGitHub();
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u === 'https://api.github.com/repos/bob-editor/transferred-tex') {
+      return new Response(JSON.stringify({
+        name: 'transferred-tex',
+        full_name: 'alice-owner/transferred-tex',
+        owner: { login: 'alice-owner' },
+        permissions: { admin: false, push: false, pull: true },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return prevFetch(url, init);
+  };
+  try {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+    const pubJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+    const tRes = await handleRequest(new Request(`${WORKER_ORIGIN}/api/rt/ticket`, {
+      method: 'POST',
+      headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': '198.51.100.100', Authorization: 'Bearer tok_collab', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ owner: 'bob-editor', repo: 'transferred-tex', pubJwk }),
+    }), MOCK_ENV);
+    assert.equal(tRes.status, 200);
+    const tkt = await tRes.json();
+    const cert = JSON.parse(tkt.certStr);
+    assert.equal(cert.repo, 'alice-owner/transferred-tex', 'Cert repo must use canonical GitHub full_name, not stale client owner');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+await test('v5.3-redteam-backends-client-mcp: compiler biber --noconf/config blocks, ai-agent per-user cap & abort, client PDF.js/tags/agent-fs, MCP zero PowerShell interpolation', () => {
+  const compSrc = fs.readFileSync(path.join(ROOT, 'compiler', 'server.mjs'), 'utf8');
+  assert.ok(compSrc.includes('DISALLOWED_UPLOAD_BASENAME_RE'), 'compiler must block biber.conf / texmf.cnf / .latexmkrc');
+  assert.ok(compSrc.includes("'--noconf'"), 'compiler must invoke biber with --noconf');
+  assert.ok(!compSrc.includes('cachedProjects:'), 'compiler /health must not leak operational cache telemetry');
+  assert.ok(compSrc.includes('targetStemLower'), 'compiler must filter client-uploaded target stem PDFs');
+
+  const agentSrc = fs.readFileSync(path.join(ROOT, 'ai-agent', 'server.mjs'), 'utf8');
+  assert.ok(agentSrc.includes('MAX_PER_USER'), 'ai-agent must enforce per-user concurrency limit');
+  assert.ok(agentSrc.includes('abortActiveRun'), 'ai-agent must abort/disconnect active sessions on client close or timeout');
+  assert.ok(!agentSrc.includes('sdkExports:'), 'ai-agent /health must not leak SDK export names');
+  assert.ok(!agentSrc.includes('activeSessions,'), 'ai-agent /health must not leak activeSessions count');
+  assert.ok(agentSrc.includes('ALLOWED_IMG_MIMES'), 'ai-agent must strictly allowlist image attachment MIME types');
+
+  // Every single pdfjsLib.getDocument call in web/app.js must set enableScripting: false
+  const pdfCalls = webJs.match(/pdfjsLib\.getDocument\s*\(\{[\s\S]*?\}\)/g) || [];
+  assert.ok(pdfCalls.length >= 4, `Expected >= 4 pdfjsLib.getDocument calls, found ${pdfCalls.length}`);
+  for (const call of pdfCalls) {
+    assert.ok(call.includes('enableScripting: false'), `pdfjsLib.getDocument missing enableScripting: false -> ${call.slice(0, 80)}`);
+  }
+  assert.ok(!webJs.includes('fill="${esc(col)}"'), 'TAG_ICO_FILLED must use safeHexColor, not raw esc(col)');
+  assert.ok(!webJs.includes('background:${esc(t.color)}'), 'Project tag pills must use safeHexColor');
+  assert.ok(webJs.includes('folder contains a protected file'), 'Agent delete_folder must block folders containing protected files');
+  assert.ok(webJs.includes('MAX_REV_ITEMS'), 'lncOnReviewRemote must cap & sanitize incoming snapshot items');
+
+  const mcpSrc = fs.readFileSync(path.join(ROOT, 'server', 'mcp_server.cjs'), 'utf8');
+  assert.ok(!mcpSrc.includes("spawn('cmd.exe', ['/c', 'start'"), 'mcp_server must not use cmd.exe /c start');
+  assert.ok(!mcpSrc.includes(".replace(/'/g, \"''\")"), 'mcp_server must pass dynamic values via $env:LNC_PS_* instead of PowerShell string interpolation');
+  assert.ok(mcpSrc.includes('LNC_PS_DEST') && mcpSrc.includes('LNC_PS_TITLE'), 'mcp_server must use env vars for PowerShell dialogs/ZIP');
+
+  const locCompSrc = fs.readFileSync(path.join(ROOT, 'server', 'compiler.cjs'), 'utf8');
+  assert.ok(locCompSrc.includes("'-no-shell-escape'") && locCompSrc.includes("'-no-parse-first-line'"), 'local compiler must pass -no-shell-escape and -no-parse-first-line');
+  assert.ok(locCompSrc.includes("'--noconf'"), 'local compiler must invoke biber with --noconf');
+  assert.ok(locCompSrc.includes("env.openout_any = 'p'"), 'local compiler must restrict openout_any/openin_any');
 });
 
 await test('Non-regression: all core UI elements remain intact in web/index.html', () => {

@@ -188,16 +188,14 @@ const TOOLS = [
 
 function openOrRevealFile(filePath, reveal) {
   try {
+    const abs = path.resolve(String(filePath || ''));
     if (process.platform === 'win32') {
-      if (reveal) {
-        spawn('explorer.exe', [`/select,${filePath}`], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-      } else {
-        spawn('cmd.exe', ['/c', 'start', '', filePath], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-      }
+      // Use explorer.exe directly (never cmd.exe /c start, which interprets &, |, %VAR% shell metacharacters)
+      spawn('explorer.exe', reveal ? [`/select,${abs}`] : [abs], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     } else if (process.platform === 'darwin') {
-      spawn('open', reveal ? ['-R', filePath] : [filePath], { detached: true, stdio: 'ignore' }).unref();
+      spawn('open', reveal ? ['-R', abs] : [abs], { detached: true, stdio: 'ignore' }).unref();
     } else {
-      spawn('xdg-open', [reveal ? path.dirname(filePath) : filePath], { detached: true, stdio: 'ignore' }).unref();
+      spawn('xdg-open', [reveal ? path.dirname(abs) : abs], { detached: true, stdio: 'ignore' }).unref();
     }
   } catch (_) {}
 }
@@ -205,6 +203,7 @@ function openOrRevealFile(filePath, reveal) {
 /**
  * Opens a REAL native OS Save File dialog (Windows Explorer SaveFileDialog)
  * so the user chooses exactly which folder & filename to save to.
+ * All dynamic strings are passed strictly via environment variables (zero PowerShell code interpolation).
  */
 function promptNativeSaveDialog(defaultFileName, filterStr, title = 'Enregistrer sous...') {
   const downloadsDir = path.join(os.homedir(), 'Downloads');
@@ -215,7 +214,6 @@ function promptNativeSaveDialog(defaultFileName, filterStr, title = 'Enregistrer
   }
 
   return new Promise((resolve) => {
-    const esc = (s) => String(s || '').replace(/'/g, "''");
     const psScript = [
       'Add-Type -AssemblyName System.Windows.Forms',
       '[System.Windows.Forms.Application]::EnableVisualStyles()',
@@ -224,10 +222,10 @@ function promptNativeSaveDialog(defaultFileName, filterStr, title = 'Enregistrer
       '$owner.ShowInTaskbar = $false',
       '$owner.WindowState = [System.Windows.Forms.FormWindowState]::Minimized',
       '$dlg = New-Object System.Windows.Forms.SaveFileDialog',
-      `$dlg.Title = '${esc(title)}'`,
-      `$dlg.InitialDirectory = '${esc(downloadsDir)}'`,
-      `$dlg.FileName = '${esc(defaultFileName)}'`,
-      `$dlg.Filter = '${esc(filterStr)}'`,
+      '$dlg.Title = $env:LNC_PS_TITLE',
+      '$dlg.InitialDirectory = $env:LNC_PS_DIR',
+      '$dlg.FileName = $env:LNC_PS_FILE',
+      '$dlg.Filter = $env:LNC_PS_FILTER',
       '$dlg.OverwritePrompt = $true',
       '$dlg.RestoreDirectory = $true',
       '$res = $dlg.ShowDialog($owner)',
@@ -240,6 +238,13 @@ function promptNativeSaveDialog(defaultFileName, filterStr, title = 'Enregistrer
 
     const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-Command', psScript], {
       windowsHide: true,
+      env: {
+        ...process.env,
+        LNC_PS_TITLE: String(title || 'Enregistrer sous...'),
+        LNC_PS_DIR: String(downloadsDir),
+        LNC_PS_FILE: String(defaultFileName || 'document'),
+        LNC_PS_FILTER: String(filterStr || 'All files (*.*)|*.*'),
+      },
     });
     let out = '';
     child.stdout.on('data', (d) => { out += d.toString('utf8'); });
@@ -257,7 +262,6 @@ function promptNativeSaveDialog(defaultFileName, filterStr, title = 'Enregistrer
 function promptNativeFolderDialog(title = 'Choisir un dossier de projet LaTeX') {
   if (process.platform !== 'win32') return Promise.resolve({ folderPath: null, cancelled: true });
   return new Promise((resolve) => {
-    const esc = (s) => String(s || '').replace(/'/g, "''");
     const psScript = [
       'Add-Type -AssemblyName System.Windows.Forms',
       '[System.Windows.Forms.Application]::EnableVisualStyles()',
@@ -266,7 +270,7 @@ function promptNativeFolderDialog(title = 'Choisir un dossier de projet LaTeX') 
       '$owner.ShowInTaskbar = $false',
       '$owner.WindowState = [System.Windows.Forms.FormWindowState]::Minimized',
       '$dlg = New-Object System.Windows.Forms.FolderBrowserDialog',
-      `$dlg.Description = '${esc(title)}'`,
+      '$dlg.Description = $env:LNC_PS_TITLE',
       '$dlg.ShowNewFolderButton = $true',
       '$res = $dlg.ShowDialog($owner)',
       '$owner.Dispose()',
@@ -276,7 +280,10 @@ function promptNativeFolderDialog(title = 'Choisir un dossier de projet LaTeX') 
       '}',
     ].join('; ');
 
-    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-Command', psScript], { windowsHide: true });
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-Command', psScript], {
+      windowsHide: true,
+      env: { ...process.env, LNC_PS_TITLE: String(title || 'Choisir un dossier de projet LaTeX') },
+    });
     let out = '';
     child.stdout.on('data', (d) => { out += d.toString('utf8'); });
     child.on('error', () => resolve({ folderPath: null, cancelled: true }));
@@ -289,29 +296,37 @@ function promptNativeFolderDialog(title = 'Choisir un dossier de projet LaTeX') 
 
 function extractZipToDir(zipBase64, targetDir) {
   return new Promise((resolve, reject) => {
-    const tmpZip = path.join(os.tmpdir(), `latexnc_imp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.zip`);
-    fs.writeFileSync(tmpZip, Buffer.from(zipBase64, 'base64'));
+    const zipBuf = Buffer.from(String(zipBase64 || ''), 'base64');
+    if (zipBuf.length > 80 * 1024 * 1024) {
+      return reject(new Error('Archive ZIP trop volumineuse (> 80 Mo).'));
+    }
+    const tmpZip = path.join(os.tmpdir(), `latexnc_imp_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.zip`);
+    fs.writeFileSync(tmpZip, zipBuf);
     fs.mkdirSync(targetDir, { recursive: true });
     const cleanup = () => { try { fs.unlinkSync(tmpZip); } catch (_) {} };
 
     if (process.platform === 'win32') {
-      const esc = (s) => String(s || '').replace(/'/g, "''");
       const ps = [
         "$ProgressPreference = 'SilentlyContinue'",
         'Add-Type -AssemblyName System.IO.Compression',
         'Add-Type -AssemblyName System.IO.Compression.FileSystem',
-        `$destRoot = [System.IO.Path]::GetFullPath('${esc(targetDir)}')`,
+        '$destRoot = [System.IO.Path]::GetFullPath($env:LNC_PS_DEST)',
         'if (-not $destRoot.EndsWith([System.IO.Path]::DirectorySeparatorChar)) { $destRoot += [System.IO.Path]::DirectorySeparatorChar }',
-        `$zip = [System.IO.Compression.ZipFile]::Open('${esc(tmpZip)}', [System.IO.Compression.ZipArchiveMode]::Read, [System.Text.Encoding]::UTF8)`,
+        '$zip = [System.IO.Compression.ZipFile]::Open($env:LNC_PS_ZIP, [System.IO.Compression.ZipArchiveMode]::Read, [System.Text.Encoding]::UTF8)',
         'try {',
+        '  $count = 0; $totalBytes = [int64]0',
         '  foreach ($entry in $zip.Entries) {',
-        "    $rel = $entry.FullName -replace '\\\\', '/'",
-        "    $rel = $rel.TrimStart('/')",
+        '    $count++; if ($count -gt 600) { throw "Archive ZIP contient trop de fichiers (> 600)." }',
+        "    $rel = ($entry.FullName -replace '\\\\', '/').TrimStart('/')",
         '    if ([string]::IsNullOrWhiteSpace($rel)) { continue }',
         "    if ($rel.StartsWith('__MACOSX/') -or $rel -eq '__MACOSX') { continue }",
+        "    $relLow = $rel.ToLowerInvariant()",
+        "    if ($relLow -eq '.github' -or $relLow.StartsWith('.github/') -or $relLow -eq '.latexnc-rt-key.json') { continue }",
+        "    if ($rel.Split('/') -contains '..') { continue }",
         "    $base = [System.IO.Path]::GetFileName($rel)",
         "    if ($base -eq '.DS_Store' -or $base -eq 'Thumbs.db' -or $base.StartsWith('._')) { continue }",
         "    if ($rel.EndsWith('/')) { continue }",
+        '    $totalBytes += [int64]$entry.Length; if ($totalBytes -gt 157286400) { throw "Archive ZIP dépasse 150 Mo décompressés." }',
         "    $destPath = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($destRoot, ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar)))",
         '    if (-not $destPath.StartsWith($destRoot, [System.StringComparison]::OrdinalIgnoreCase)) { continue }',
         '    $parentDir = [System.IO.Path]::GetDirectoryName($destPath)',
@@ -322,7 +337,10 @@ function extractZipToDir(zipBase64, targetDir) {
         '  $zip.Dispose()',
         '}',
       ].join('; ');
-      const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true });
+      const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+        windowsHide: true,
+        env: { ...process.env, LNC_PS_DEST: path.resolve(targetDir), LNC_PS_ZIP: tmpZip },
+      });
       let errOut = '';
       child.stderr.on('data', (d) => { errOut += d.toString('utf8'); });
       child.on('close', (code) => {
@@ -331,15 +349,32 @@ function extractZipToDir(zipBase64, targetDir) {
         else reject(new Error(errOut.trim() || 'Impossible de décompresser l’archive ZIP.'));
       });
     } else {
-      const child = spawn('unzip', ['-oq', tmpZip, '-d', targetDir]);
+      // Inspect ZIP entries first on POSIX to block Zip-Slip (../, absolute paths, .github/) and Zip-bombs
+      const pyScript = [
+        'import os, sys, zipfile',
+        'dest = os.path.realpath(sys.argv[2])',
+        'with zipfile.ZipFile(sys.argv[1], "r") as zf:',
+        '  infos = zf.infolist()',
+        '  if len(infos) > 600: raise ValueError("Too many ZIP entries")',
+        '  total = 0',
+        '  for info in infos:',
+        '    if (info.external_attr >> 16) & 0o120000 == 0o120000: continue',
+        '    rel = info.filename.replace("\\\\", "/").lstrip("/")',
+        '    low = rel.lower()',
+        '    if not rel or rel.endswith("/") or rel.startswith("__MACOSX/") or low == ".github" or low.startswith(".github/") or low == ".latexnc-rt-key.json": continue',
+        '    if ".." in rel.split("/"): continue',
+        '    total += info.file_size',
+        '    if total > 157286400: raise ValueError("ZIP exceeds 150MB uncompressed limit")',
+        '    outp = os.path.realpath(os.path.join(dest, rel))',
+        '    if not outp.startswith(dest + os.sep): continue',
+        '    os.makedirs(os.path.dirname(outp), exist_ok=True)',
+        '    with zf.open(info, "r") as src, open(outp, "wb") as dst: dst.write(src.read())',
+      ].join('\n');
+      const child = spawn('python3', ['-c', pyScript, tmpZip, targetDir]);
       let errOut = '';
       child.stderr.on('data', (d) => { errOut += d.toString('utf8'); });
       child.on('close', (code) => {
         cleanup();
-        try {
-          const mac = path.join(targetDir, '__MACOSX');
-          if (fs.existsSync(mac)) fs.rmSync(mac, { recursive: true, force: true });
-        } catch (_) {}
         if (code === 0) resolve();
         else reject(new Error(errOut.trim() || 'Impossible de décompresser l’archive ZIP.'));
       });
@@ -401,9 +436,11 @@ function createProjectZip(projectRoot, filesList, destZipPath) {
     }
 
     if (process.platform === 'win32') {
-      const esc = (s) => String(s).replace(/'/g, "''");
-      const ps = `$ProgressPreference = 'SilentlyContinue'; Compress-Archive -Path '${esc(stageDir)}\\*' -DestinationPath '${esc(destZipPath)}' -Force`;
-      const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true });
+      const ps = "$ProgressPreference = 'SilentlyContinue'; Add-Type -AssemblyName System.IO.Compression.FileSystem; if (Test-Path -LiteralPath $env:LNC_PS_DEST) { Remove-Item -Force -LiteralPath $env:LNC_PS_DEST }; [System.IO.Compression.ZipFile]::CreateFromDirectory($env:LNC_PS_SRC, $env:LNC_PS_DEST)";
+      const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+        windowsHide: true,
+        env: { ...process.env, LNC_PS_SRC: stageDir, LNC_PS_DEST: destZipPath },
+      });
       let errOut = '';
       child.stderr.on('data', (d) => { errOut += d.toString('utf8'); });
       child.on('close', (code) => {
@@ -1065,9 +1102,11 @@ async function handleToolCall(name, args = {}) {
           fs.mkdirSync(path.dirname(dlg.chosenPath), { recursive: true });
           await new Promise((resolve, reject) => {
             if (process.platform === 'win32') {
-              const esc = (s) => String(s).replace(/'/g, "''");
-              const ps = `Add-Type -AssemblyName System.IO.Compression.FileSystem; if (Test-Path '${esc(dlg.chosenPath)}') { Remove-Item -Force '${esc(dlg.chosenPath)}' }; [System.IO.Compression.ZipFile]::CreateFromDirectory('${esc(stageDir)}', '${esc(dlg.chosenPath)}')`;
-              const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true });
+              const ps = 'Add-Type -AssemblyName System.IO.Compression.FileSystem; if (Test-Path -LiteralPath $env:LNC_PS_DEST) { Remove-Item -Force -LiteralPath $env:LNC_PS_DEST }; [System.IO.Compression.ZipFile]::CreateFromDirectory($env:LNC_PS_SRC, $env:LNC_PS_DEST)';
+              const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+                windowsHide: true,
+                env: { ...process.env, LNC_PS_SRC: stageDir, LNC_PS_DEST: dlg.chosenPath },
+              });
               let err = '';
               child.stderr.on('data', (d) => { err += d.toString('utf8'); });
               child.on('close', (c) => (c === 0 ? resolve() : reject(new Error(err || 'Erreur ZIP'))));

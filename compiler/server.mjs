@@ -121,7 +121,13 @@ async function readBody(req) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-const DISALLOWED_UPLOAD_EXT_RE = /\.(?:bcf|aux|blg|log|fls|fdb_latexmk|synctex(?:\.gz)?|toc|out|nav|snm|idx|ilg|ind|lof|lot)$/i;
+const DISALLOWED_UPLOAD_EXT_RE = /\.(?:bcf|aux|bbl|blg|log|fls|fdb_latexmk|synctex(?:\.gz)?|toc|out|nav|snm|idx|ilg|ind|lof|lot|ini|cnf)$/i;
+const DISALLOWED_UPLOAD_BASENAME_RE = /^(?:biber\.conf|texmf\.cnf|pdflatex\.ini|\.latexmkrc|latexmkrc)$/i;
+
+function isDisallowedUploadPath(relPath) {
+  const base = path.basename(String(relPath || '')).toLowerCase();
+  return DISALLOWED_UPLOAD_EXT_RE.test(relPath) || DISALLOWED_UPLOAD_BASENAME_RE.test(base);
+}
 
 function isSafeLocalRelRef(rawRef, cwd) {
   const s = String(rawRef || '').trim();
@@ -217,7 +223,7 @@ async function runFastPdflatex(cwd, mainRelPath, { hasBibFiles, bibChanged, isWa
       if (hasBcf) {
         const bcfTxt = await fs.readFile(bcfPath, 'utf8').catch(() => '');
         if (validateBcfDatasources(bcfTxt, cwd)) {
-          await execSafe('biber', ['--output-safechars', safeStem], cwd, 45_000);
+          await execSafe('biber', ['--noconf', '--output-safechars', safeStem], cwd, 45_000);
           ranBib = true;
         }
       } else {
@@ -255,10 +261,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ok: true,
       service: 'latexnc-compiler',
-      engine: 'direct-pdflatex',
       authConfigured: API_KEY.length >= 16,
-      cachedProjects: projectCache.size,
-      queueLen: compileWaiters.length,
     });
   }
 
@@ -299,7 +302,7 @@ const server = http.createServer(async (req, res) => {
     const cleanResources = [];
     for (const r of resources) {
       const rel = sanitizeRelPath(r && r.path);
-      if (!rel || DISALLOWED_UPLOAD_EXT_RE.test(rel)) continue;
+      if (!rel || isDisallowedUploadPath(rel)) continue;
       cleanResources.push({ rel, content: r.content, file: r.file, main: Boolean(r.main) });
       if (r.main) mainRel = rel;
     }
@@ -307,6 +310,13 @@ const server = http.createServer(async (req, res) => {
       const firstTex = cleanResources.map((r) => r.rel).find((p) => /^[A-Za-z0-9_][A-Za-z0-9._/-]*\.tex$/i.test(p));
       mainRel = firstTex || 'main.tex';
     }
+    // Reject any client-uploaded PDF matching the target output stem (prevents cache/output poisoning)
+    const targetStemLower = mainRel.replace(/\.tex$/i, '').toLowerCase();
+    const targetBaseStemLower = path.basename(targetStemLower);
+    const filteredResources = cleanResources.filter((r) => {
+      const rl = r.rel.toLowerCase();
+      return rl !== `${targetStemLower}.pdf` && rl !== `${targetBaseStemLower}.pdf`;
+    });
 
     const useCache = userIdHdr.length > 0;
     let workDir = '';
@@ -316,7 +326,7 @@ const server = http.createServer(async (req, res) => {
 
     try {
       if (useCache) {
-        const keyMaterial = `${userIdHdr}|${mainRel}|${cleanResources.map((r) => r.rel).sort().join(',')}`;
+        const keyMaterial = `${userIdHdr}|${mainRel}|${filteredResources.map((r) => r.rel).sort().join(',')}`;
         cacheId = crypto.createHmac('sha256', API_KEY).update(keyMaterial).digest('hex').slice(0, 24);
         cacheEntry = projectCache.get(cacheId);
         if (cacheEntry) {
@@ -340,7 +350,7 @@ const server = http.createServer(async (req, res) => {
       let changedCount = 0;
       let bibChanged = false;
       let hasBibFiles = false;
-      for (const r of cleanResources) {
+      for (const r of filteredResources) {
         if (/\.bib$/i.test(r.rel)) hasBibFiles = true;
         const abs = path.resolve(workDir, r.rel);
         if (!abs.startsWith(workDir + path.sep)) continue;
@@ -404,6 +414,13 @@ const server = http.createServer(async (req, res) => {
               return;
             }
           } catch (_) {}
+        }
+      }
+
+      // Remove any stale target output PDF before running pdflatex so an attacker-uploaded PDF or stale build can never be served
+      for (const p of pdfCandidates) {
+        if (p.startsWith(workDir + path.sep)) {
+          await fs.rm(p, { force: true }).catch(() => {});
         }
       }
 

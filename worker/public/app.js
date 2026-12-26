@@ -902,12 +902,18 @@
 
   // --- Overleaf-Style Personal Project Tags (per GitHub user, works on owned & shared projects) ---
   const TAG_PALETTE = ['#3B82F6', '#0EA5E9', '#14B8A6', '#6366F1', '#D97706', '#E11D48', '#64748B'];
-  const TAG_ICO_FILLED = (col) => `<svg class="dash-tag-ico" viewBox="0 0 24 24" fill="${esc(col)}" stroke="none" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h9.086a2.5 2.5 0 0 1 1.768.732l4.914 4.914a2.5 2.5 0 0 1 0 3.536l-4.914 4.914a2.5 2.5 0 0 1-1.768.732H5.5A2.5 2.5 0 0 1 3 16.5v-10z"/></svg>`;
+  const TAG_ICO_FILLED = (col) => `<svg class="dash-tag-ico" viewBox="0 0 24 24" fill="${safeHexColor(col) || TAG_PALETTE[0]}" stroke="none" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h9.086a2.5 2.5 0 0 1 1.768.732l4.914 4.914a2.5 2.5 0 0 1 0 3.536l-4.914 4.914a2.5 2.5 0 0 1-1.768.732H5.5A2.5 2.5 0 0 1 3 16.5v-10z"/></svg>`;
   const getTagStoreKey = () => `latexnc_proj_tags_v1:${(state.user && state.user.login ? state.user.login : 'anon').toLowerCase()}`;
   function loadTagStore() {
     try {
       const raw = JSON.parse(localStorage.getItem(getTagStoreKey()) || 'null');
-      if (raw && Array.isArray(raw.tags) && raw.map && typeof raw.map === 'object') return raw;
+      if (raw && Array.isArray(raw.tags) && raw.map && typeof raw.map === 'object') {
+        const tags = raw.tags
+          .filter((t) => t && typeof t.id === 'string' && typeof t.name === 'string')
+          .slice(0, 60)
+          .map((t) => ({ id: t.id.slice(0, 64), name: t.name.slice(0, 32), color: safeHexColor(t.color) || TAG_PALETTE[0] }));
+        return { tags, map: raw.map };
+      }
     } catch (_) {}
     return { tags: [], map: {} };
   }
@@ -1308,7 +1314,7 @@
 
     const projTags = r.isTrashed ? [] : getProjectTags(r.fullName);
     const tagPillsHtml = projTags.map((t) =>
-      `<span class="proj-tag-pill" data-tag-jump="${esc(t.id)}" title="${esc(t.name)}"><span class="proj-tag-dot" style="background:${esc(t.color)};"></span><span class="proj-tag-txt notranslate" translate="no">${esc(t.name)}</span><button type="button" class="proj-tag-x" data-tag-rm="${esc(t.id)}" title="${isEn ? 'Remove tag' : 'Retirer'}">×</button></span>`,
+      `<span class="proj-tag-pill" data-tag-jump="${esc(t.id)}" title="${esc(t.name)}"><span class="proj-tag-dot" style="background:${safeHexColor(t.color) || TAG_PALETTE[0]};"></span><span class="proj-tag-txt notranslate" translate="no">${esc(t.name)}</span><button type="button" class="proj-tag-x" data-tag-rm="${esc(t.id)}" title="${isEn ? 'Remove tag' : 'Retirer'}">×</button></span>`,
     ).join('');
 
     const badgeHtml = r.isTrashed
@@ -1807,7 +1813,7 @@
           </ol>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-          <a class="btn btn-ol" href="${oauthUrl}" ${oauthClientId ? '' : 'target="_blank" rel="noopener"'}><svg class="ui-ico" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> <span>Autoriser la suppression sur GitHub</span></a>
+          <a class="btn btn-ol" href="${esc(oauthUrl)}" ${oauthClientId ? '' : 'target="_blank" rel="noopener"'}><svg class="ui-ico" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> <span>Autoriser la suppression sur GitHub</span></a>
           <button class="btn btn-danger" id="btn-dp-archive"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg> <span>Retirer &amp; archiver maintenant</span></button>
         </div>
       `;
@@ -9607,10 +9613,30 @@ jobs:
     };
     window.lncOnReviewRemote = (msg, peerLogin) => {
       if (!msg || typeof msg !== 'object') return;
+      const MAX_REV_ITEMS = 200;
+      const sanitizeRemoteRevItem = (raw, forcedAuthor) => {
+        if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !raw.id.trim()) return null;
+        const authName = forcedAuthor || (typeof raw.author === 'string' && raw.author.trim() ? raw.author.trim().slice(0, 64) : `@${peerLogin}`);
+        return {
+          id: raw.id.trim().slice(0, 80),
+          file: String(raw.file || 'main.tex').slice(0, 200),
+          line: Math.max(1, Math.min(200000, Number(raw.line) || 1)),
+          oldLine: String(raw.oldLine || '').slice(0, 4000),
+          newLine: String(raw.newLine || '').slice(0, 4000),
+          hasReplacement: Boolean(raw.hasReplacement),
+          comment: String(raw.comment || '').slice(0, 4000),
+          author: authName,
+          color: forcedAuthor ? authorColor(forcedAuthor) : (safeHexColor(raw.color) || authorColor(authName)),
+          ts: Number.isFinite(Number(raw.ts)) ? Number(raw.ts) : Date.now(),
+          status: 'pending',
+        };
+      };
       if (msg.action === 'item_upsert' && msg.item && msg.item.id) {
-        const it = { ...msg.item, author: `@${peerLogin}`, color: authorColor(`@${peerLogin}`) };
+        const it = sanitizeRemoteRevItem(msg.item, `@${peerLogin}`);
+        if (!it) return;
         const idx = revStore.items.findIndex((x) => x.id === it.id);
-        if (idx >= 0) revStore.items[idx] = it; else revStore.items.push(it);
+        if (idx >= 0) revStore.items[idx] = it;
+        else if (revStore.items.length < MAX_REV_ITEMS) revStore.items.push(it);
         saveStore(); renderWebEditor(); renderReviewUi();
       } else if (msg.action === 'item_decide' && msg.id) {
         minimizedInlineIds.delete(msg.id);
@@ -9621,10 +9647,13 @@ jobs:
         revStore.items = revStore.items.filter((x) => x.id !== msg.id);
         saveStore(); renderWebEditor(); renderReviewUi();
       } else if (msg.action === 'request_snapshot') {
-        if (revStore.items.length) broadcastReview({ action: 'snapshot', items: revStore.items });
+        if (revStore.items.length) broadcastReview({ action: 'snapshot', items: revStore.items.slice(0, MAX_REV_ITEMS) });
       } else if (msg.action === 'snapshot' && Array.isArray(msg.items)) {
-        for (const it of msg.items) {
-          if (it && it.id && (!it.status || it.status === 'pending') && !revStore.items.some((x) => x.id === it.id)) revStore.items.push(it);
+        for (const rawIt of msg.items.slice(0, MAX_REV_ITEMS)) {
+          if (revStore.items.length >= MAX_REV_ITEMS) break;
+          if (!rawIt || (rawIt.status && rawIt.status !== 'pending')) continue;
+          const it = sanitizeRemoteRevItem(rawIt, '');
+          if (it && !revStore.items.some((x) => x.id === it.id)) revStore.items.push(it);
         }
         saveStore(); renderWebEditor(); renderReviewUi();
       }
@@ -13646,7 +13675,14 @@ jobs:
       window.pdfjsLib = pdfjsLib;
       pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs-6.2.108/build/pdf.worker.mjs';
       const ab = await file.arrayBuffer();
-      const doc = await pdfjsLib.getDocument({ data: new Uint8Array(ab) }).promise;
+      const doc = await pdfjsLib.getDocument({
+        data: new Uint8Array(ab),
+        enableScripting: false,
+        cMapUrl: '/vendor/pdfjs-6.2.108/cmaps/',
+        cMapPacked: true,
+        standardFontDataUrl: '/vendor/pdfjs-6.2.108/standard_fonts/',
+        wasmUrl: '/vendor/pdfjs-6.2.108/wasm/',
+      }).promise;
       const maxPages = Math.min(doc.numPages || 0, 25);
       const chunks = [];
       let totalChars = 0;
@@ -13835,7 +13871,17 @@ jobs:
         }
         if (seg.action === 'delete_folder') {
           const clean = normalizeAiFsPath(seg.path);
-          await commitTreeTransform((blobs) => blobs.filter((b) => b.path !== clean && !b.path.startsWith(`${clean}/`)), `Suppression du dossier ${clean}/ (Agent IA LaTeXNC)`);
+          const affected = (state.files || []).filter((f) => f.path === clean || f.path.startsWith(`${clean}/`));
+          if (affected.some((f) => isProtectedAiPath(f.path))) {
+            toast(T('Action bloquée : ce dossier contient un fichier protégé par la politique de sécurité.', 'Action blocked: folder contains a protected file under security policy.'), 4500);
+            return false;
+          }
+          await commitTreeTransform((blobs) => {
+            if (blobs.some((b) => (b.path === clean || b.path.startsWith(`${clean}/`)) && isProtectedAiPath(b.path))) {
+              throw new Error('Protected path cannot be deleted');
+            }
+            return blobs.filter((b) => b.path !== clean && !b.path.startsWith(`${clean}/`));
+          }, `Suppression du dossier ${clean}/ (Agent IA LaTeXNC)`);
           if (state.activeFile && (state.activeFile === clean || state.activeFile.startsWith(`${clean}/`))) state.activeFile = null;
           await refreshProjectFiles(true);
           toast(`✓ ${T('Dossier supprimé :', 'Folder deleted:')} ${clean}/`, 2800);
@@ -13849,9 +13895,28 @@ jobs:
             if (err) { toast(err, 4000); return false; }
           }
           const isDir = (state.files || []).some((f) => f.path.startsWith(`${from}/`)) && !(state.files || []).some((f) => f.path === from);
+          const affected = (state.files || []).filter((f) => (isDir ? f.path.startsWith(`${from}/`) : f.path === from));
+          if (affected.some((f) => {
+            const mapped = isDir ? `${to}${f.path.slice(from.length)}` : to;
+            return isProtectedAiPath(f.path) || isProtectedAiPath(mapped);
+          })) {
+            toast(T('Action bloquée : le renommage touche un chemin protégé.', 'Action blocked: rename touches a protected path.'), 4500);
+            return false;
+          }
+          if ((state.files || []).some((f) => f.path === to || f.path.startsWith(`${to}/`))) {
+            toast(T('Action bloquée : la destination existe déjà.', 'Action blocked: destination already exists.'), 4000);
+            return false;
+          }
           await commitTreeTransform((blobs) => blobs.map((b) => {
-            if (isDir && b.path.startsWith(`${from}/`)) return { ...b, path: `${to}${b.path.slice(from.length)}` };
-            if (!isDir && b.path === from) return { ...b, path: to };
+            if (isDir && b.path.startsWith(`${from}/`)) {
+              const mapped = `${to}${b.path.slice(from.length)}`;
+              if (isProtectedAiPath(b.path) || isProtectedAiPath(mapped)) throw new Error('Protected path cannot be renamed');
+              return { ...b, path: mapped };
+            }
+            if (!isDir && b.path === from) {
+              if (isProtectedAiPath(b.path) || isProtectedAiPath(to)) throw new Error('Protected path cannot be renamed');
+              return { ...b, path: to };
+            }
             return b;
           }), `Renommage ${from} -> ${to} (Agent IA LaTeXNC)`);
           if (state.activeFile === from) state.activeFile = to;

@@ -107,6 +107,8 @@ function buildToolEnv(projectRoot) {
   env.BIBINPUTS = `${projectRoot}${path.delimiter}${env.BIBINPUTS || ''}`;
   env.BSTINPUTS = `${projectRoot}${path.delimiter}${env.BSTINPUTS || ''}`;
   env.TEXINPUTS = `${projectRoot}${path.delimiter}${env.TEXINPUTS || ''}`;
+  env.openout_any = 'p';
+  env.openin_any = 'p';
   return env;
 }
 
@@ -470,6 +472,19 @@ class LatexCompiler {
     const startMs = Date.now();
     const projectRoot = path.resolve(project.path);
     const mainFile = toPosixRel(project.mainFile || 'main.tex');
+    if (
+      !mainFile
+      || mainFile.startsWith('-')
+      || /[{}\\\x00-\x1f\r\n]/.test(mainFile)
+      || mainFile.split('/').some((seg) => !seg || seg === '..' || seg.startsWith('-'))
+    ) {
+      return {
+        ok: false, hasPdf: false, engine: project.engine || 'pdflatex', mainFile,
+        durationMs: Date.now() - startMs,
+        errors: [{ file: mainFile, line: 1, message: 'Chemin de fichier principal invalide.' }],
+        warnings: [], info: [], pageCount: 0, pages: [], pdfPath: null, logTail: 'Invalid mainFile', timestamp: Date.now(),
+      };
+    }
     let engine = project.engine || 'pdflatex';
     const draftMode = Boolean(options.draftMode);
     const haltOnError = Boolean(options.haltOnError);
@@ -544,14 +559,14 @@ class LatexCompiler {
       combinedOut += `${r.stdout}\n${r.stderr}`;
       exitCode = r.code; timedOut = r.timedOut; aborted = r.aborted;
     } else if (engine === 'latexmk') {
-      const lmArgs = ['-pdf', '-interaction=nonstopmode', '-file-line-error', '-synctex=1', `-outdir=${BUILD_DIR_NAME}`];
+      const lmArgs = ['-pdf', '-no-shell-escape', '-interaction=nonstopmode', '-file-line-error', '-synctex=1', `-outdir=${BUILD_DIR_NAME}`];
       if (haltOnError) lmArgs.push('-halt-on-error');
       lmArgs.push(mainFile);
       const r = await this._runTrackedProcess(project.id, compilerExe, lmArgs, { cwd: projectRoot, env, timeoutMs: 150000 });
       combinedOut += `${r.stdout}\n${r.stderr}`;
       exitCode = r.code; timedOut = r.timedOut; aborted = r.aborted;
     } else {
-      const args = ['-interaction=nonstopmode', '-file-line-error', '-synctex=1', `-output-directory=${BUILD_DIR_NAME}`];
+      const args = ['-no-shell-escape', '-no-parse-first-line', '-interaction=nonstopmode', '-file-line-error', '-synctex=1', `-output-directory=${BUILD_DIR_NAME}`];
       if (haltOnError) args.push('-halt-on-error');
       if (draftMode) {
         args.push(`\\PassOptionsToPackage{draft}{graphicx}\\input{${mainFile}}`);
@@ -578,7 +593,7 @@ class LatexCompiler {
           const bRes = await this._runTrackedProcess(
             project.id,
             biberExe,
-            [`--input-directory=${BUILD_DIR_NAME}`, `--output-directory=${BUILD_DIR_NAME}`, stem],
+            ['--noconf', `--input-directory=${BUILD_DIR_NAME}`, `--output-directory=${BUILD_DIR_NAME}`, stem],
             { cwd: projectRoot, env, timeoutMs: 45000 }
           );
           combinedOut += `\n--- biber ---\n${bRes.stdout}\n${bRes.stderr}`;
@@ -705,6 +720,19 @@ class LatexCompiler {
 
     const projectRoot = path.resolve(project.path);
     const mainFile = toPosixRel(project.mainFile || 'main.tex');
+    if (
+      !mainFile
+      || mainFile.startsWith('-')
+      || /[{}\\\x00-\x1f\r\n]/.test(mainFile)
+      || mainFile.split('/').some((seg) => !seg || seg === '..' || seg.startsWith('-'))
+    ) {
+      return {
+        ok: false, hasPdf: false, engine: project.engine || 'pdflatex', mainFile,
+        durationMs: Date.now() - startMs,
+        errors: [{ file: mainFile, line: 1, message: 'Chemin de fichier principal invalide.' }],
+        warnings: [], info: [], pageCount: 0, pages: [], pdfPath: null, logTail: 'Invalid mainFile', timestamp: Date.now(),
+      };
+    }
     const buildDir = this.getBuildDir(projectRoot);
     const buildPdf = this.getBuildPdfPath(projectRoot, mainFile);
     if (!fs.existsSync(buildPdf) || !this.hasSynctexFile(projectRoot, mainFile)) {
@@ -803,6 +831,19 @@ class LatexCompiler {
     }
     const projectRoot = path.resolve(project.path);
     const mainFile = toPosixRel(project.mainFile || 'main.tex');
+    if (
+      !mainFile
+      || mainFile.startsWith('-')
+      || /[{}\\\x00-\x1f\r\n]/.test(mainFile)
+      || mainFile.split('/').some((seg) => !seg || seg === '..' || seg.startsWith('-'))
+    ) {
+      return {
+        ok: false, hasPdf: false, engine: project.engine || 'pdflatex', mainFile,
+        durationMs: Date.now() - startMs,
+        errors: [{ file: mainFile, line: 1, message: 'Chemin de fichier principal invalide.' }],
+        warnings: [], info: [], pageCount: 0, pages: [], pdfPath: null, logTail: 'Invalid mainFile', timestamp: Date.now(),
+      };
+    }
     const buildDir = this.getBuildDir(projectRoot);
     const buildPdf = this.getBuildPdfPath(projectRoot, mainFile);
     if (!fs.existsSync(buildPdf) || !this.hasSynctexFile(projectRoot, mainFile)) {

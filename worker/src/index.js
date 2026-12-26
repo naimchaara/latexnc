@@ -52,6 +52,7 @@ const AI_CURATED_MODELS = {
   ],
 };
 export const SESSION_TTL_SEC = 60 * 60 * 24; // 24 hours sliding TTL
+export const MAX_SESSION_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30-day absolute session cap
 export const RT_CERT_TTL_MS = 7 * 60 * 1000; // 7 minutes (5-10 min range)
 export const BAN_CACHE_TTL_MS = 60_000; // 60s normal refresh
 export const BAN_ERROR_COOLDOWN_MS = 15_000; // 15s cooldown on GitHub outage
@@ -355,6 +356,9 @@ async function unsealSession(cookieVal, env) {
     if (!data || !data.token || !data.exp || Date.now() > data.exp) {
       return { ok: false, status: 401, error: 'SESSION_EXPIRED' };
     }
+    if (data.iat && (Date.now() - Number(data.iat) > MAX_SESSION_AGE_MS)) {
+      return { ok: false, status: 401, error: 'SESSION_EXPIRED' };
+    }
     const rev = await checkSessionRevocation(data.sid || '', data.id, data.iat || 0, env);
     if (!rev.ok) return rev;
     return { ok: true, data };
@@ -390,8 +394,12 @@ async function unsealAiKeysCookie(request, expectedUserId, env) {
     if (bytes.length < 28) return {};
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, key, bytes.slice(12));
     const parsed = JSON.parse(new TextDecoder().decode(pt));
-    // Strict binding to authenticated numeric GitHub user ID (prevents cross-user cookie reuse)
+    // Strict binding to authenticated numeric GitHub user ID + server-side TTL enforcement
     if (!parsed || String(parsed.uid) !== String(expectedUserId) || !parsed.keys || typeof parsed.keys !== 'object') {
+      return {};
+    }
+    const iatMs = Number(parsed.iat || 0);
+    if (!Number.isFinite(iatMs) || iatMs <= 0 || Date.now() - iatMs > AI_KEYS_TTL_SEC * 1000) {
       return {};
     }
     const clean = {};
@@ -402,6 +410,76 @@ async function unsealAiKeysCookie(request, expectedUserId, env) {
   } catch (_) {
     return {};
   }
+}
+
+function sanitizeProxyContentType(rawCt, allowedMimes, fallback = 'text/plain; charset=utf-8') {
+  const mime = String(rawCt || '').split(';')[0].trim().toLowerCase();
+  if (allowedMimes.includes(mime)) {
+    return mime === 'application/pdf' ? 'application/pdf' : `${mime}; charset=utf-8`;
+  }
+  return fallback;
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 90_000) {
+  const ac = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ac ? setTimeout(() => ac.abort(), timeoutMs) : null;
+  try {
+    return await fetch(url, { ...options, ...(ac ? { signal: ac.signal } : {}) });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function collectProtectedMapFromTree(treeArr) {
+  const map = new Map();
+  for (const item of treeArr) {
+    if (!item || typeof item.path !== 'string') continue;
+    if (item.type && item.type !== 'blob') continue;
+    const p = item.path.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+    if (isProtectedRepoPath(p)) {
+      map.set(p.toLowerCase(), {
+        path: p,
+        sha: String(item.sha || ''),
+        mode: String(item.mode || '100644'),
+      });
+    }
+  }
+  return map;
+}
+
+// Verify that candidate tree entries preserve all existing protected paths identically and never add new strict-protected paths
+function verifyProtectedMapTransition(currentProtMap, nextProtMap, { allowRtKeyCreate = false } = {}) {
+  for (const [k, cur] of currentProtMap.entries()) {
+    const nxt = nextProtMap.get(k);
+    if (!nxt || !nxt.sha || nxt.sha !== cur.sha || nxt.hasContentOverride || (nxt.mode && nxt.mode !== cur.mode)) {
+      return false;
+    }
+  }
+  for (const [k, nxt] of nextProtMap.entries()) {
+    if (currentProtMap.has(k)) continue;
+    if (isRealtimeKeyPath(nxt.path) && allowRtKeyCreate && nxt.sha !== null && (nxt.sha || nxt.hasContentOverride)) {
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+async function fetchHeadTreeState(owner, repo, branch, token) {
+  const b = encodeURIComponent(branch || 'main');
+  const tRes = await githubFetch(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${b}?recursive=1`, token);
+  if (tRes.status === 404 || tRes.status === 409) {
+    return { ok: true, empty: true, treeSha: '', protMap: new Map() };
+  }
+  if (!tRes.ok || !tRes.json || !Array.isArray(tRes.json.tree) || tRes.json.truncated) {
+    return { ok: false, status: tRes.status || 503 };
+  }
+  return {
+    ok: true,
+    empty: false,
+    treeSha: String(tRes.json.sha || ''),
+    protMap: collectProtectedMapFromTree(tRes.json.tree),
+  };
 }
 
 function getAiAgentUrls(env) {
@@ -1542,7 +1620,7 @@ export async function handleRequest(request, env) {
       return jsonResp({ error: modCheck.error, message: 'Opération de modération réservée à l’administrateur.' }, modCheck.status, request, env);
     }
 
-    // Owner-only protection for repository topics (Trash / Archive / LaTeXNC visibility)
+    // Owner-only protection for repository topics (Trash / Archive / LaTeXNC visibility) + payload validation
     const topicsM = request.method === 'PUT'
       ? norm.decoded.match(new RegExp(`^/repos/(${SEG})/(${SEG})/topics$`))
       : null;
@@ -1552,6 +1630,18 @@ export async function handleRequest(request, env) {
       if (!own.ok) {
         auditLog({ event: 'topics_denied', caller: auth.user.login, userId: auth.user.id, repo: `${tOwner}/${tRepo}`, ip });
         return jsonResp({ error: own.error || 'FORBIDDEN_NOT_OWNER', message: 'Seul le propriétaire peut archiver ou déplacer ce projet.' }, own.status || 403, request, env);
+      }
+      let topicsBody = null;
+      try { topicsBody = JSON.parse(reqBody || ''); } catch (_) {
+        return jsonResp({ error: 'INVALID_JSON' }, 400, request, env);
+      }
+      if (
+        !topicsBody
+        || !Array.isArray(topicsBody.names)
+        || topicsBody.names.length > 20
+        || topicsBody.names.some((n) => typeof n !== 'string' || !/^[a-z0-9][a-z0-9-]{0,49}$/.test(n))
+      ) {
+        return jsonResp({ error: 'INVALID_TOPICS' }, 400, request, env);
       }
     }
 
@@ -1599,7 +1689,9 @@ export async function handleRequest(request, env) {
         return jsonResp({ error: 'INVALID_TREE_PAYLOAD' }, 400, request, env);
       }
       let touchesStrictProtected = false;
+      let hasNonBlobOrSpecialMode = false;
       const rtKeyEntries = [];
+      const incomingProtMap = new Map();
       for (const entry of treeBody.tree) {
         if (!entry || typeof entry.path !== 'string' || !entry.path.trim()) {
           return jsonResp({ error: 'INVALID_TREE_PATH' }, 400, request, env);
@@ -1608,55 +1700,128 @@ export async function handleRequest(request, env) {
         if (ep.startsWith('/') || ep.includes('\\') || ep.split('/').some((seg) => seg === '.' || seg === '..')) {
           return jsonResp({ error: 'INVALID_TREE_PATH' }, 400, request, env);
         }
+        const eType = entry.type ? String(entry.type) : 'blob';
+        const eMode = entry.mode ? String(entry.mode) : '100644';
+        if (eType !== 'blob' || !['100644', '100755'].includes(eMode)) {
+          hasNonBlobOrSpecialMode = true;
+        }
         if (isProtectedRepoPath(ep)) {
+          const normKey = ep.replace(/^\/+/, '').replace(/^\.\//, '').toLowerCase();
+          incomingProtMap.set(normKey, {
+            path: ep,
+            sha: entry.sha === null ? null : String(entry.sha || ''),
+            mode: eMode,
+            hasContentOverride: typeof entry.content === 'string',
+          });
           if (isRealtimeKeyPath(ep)) rtKeyEntries.push(entry);
           else touchesStrictProtected = true;
         }
       }
-      if (touchesStrictProtected) {
-        const own = await verifyRepoOwner(tOwner, tRepo, auth);
-        if (!own.ok) {
-          auditLog({ event: 'git_tree_protected_denied', caller: auth.user.login, userId: auth.user.id, repo: `${tOwner}/${tRepo}`, ip });
-          return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'Seul le propriétaire du projet peut modifier .github/ ou les fichiers de déploiement via git/trees.' }, 403, request, env);
+      const own = await verifyRepoOwner(tOwner, tRepo, auth);
+      if (!own.ok) {
+        // Non-owners cannot inject subtrees (040000), symlinks (120000), or submodules (160000)
+        if (hasNonBlobOrSpecialMode) {
+          auditLog({ event: 'git_tree_special_mode_denied', caller: auth.user.login, userId: auth.user.id, repo: `${tOwner}/${tRepo}`, ip });
+          return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'Les entrées de type arbre, lien symbolique ou sous-module sont réservées au propriétaire.' }, 403, request, env);
         }
-      } else if (rtKeyEntries.length > 0) {
-        const own = await verifyRepoOwner(tOwner, tRepo, auth);
-        if (!own.ok) {
-          const allCreates = rtKeyEntries.every((e) => (
-            e.sha !== null
-            && ((typeof e.sha === 'string' && e.sha.trim().length > 0) || typeof e.content === 'string')
-          ));
-          let allowed = false;
-          if (own.canWrite && allCreates) {
+        const defaultBranch = (own.repo && own.repo.default_branch) || 'main';
+        const headState = await fetchHeadTreeState(tOwner, tRepo, defaultBranch, auth.token);
+        if (!headState.ok) {
+          return jsonResp({ error: 'PROTECTED_TREE_CHECK_UNAVAILABLE' }, 503, request, env);
+        }
+        if (!treeBody.base_tree) {
+          // Full tree replacement (no base_tree): MUST preserve EVERY existing protected blob verbatim by exact SHA
+          // and must NOT introduce any new strict-protected path (only .latexnc-rt-key.json creation when absent & canWrite)
+          const okTransition = verifyProtectedMapTransition(headState.protMap, incomingProtMap, {
+            allowRtKeyCreate: Boolean(own.canWrite && !headState.protMap.has('.latexnc-rt-key.json')),
+          });
+          if (!okTransition) {
+            auditLog({ event: 'git_tree_protected_denied', caller: auth.user.login, userId: auth.user.id, repo: `${tOwner}/${tRepo}`, ip });
+            return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'Seul le propriétaire du projet peut ajouter, modifier ou supprimer .github/, .latexnc-rt-key.json ou les fichiers de déploiement via git/trees.' }, 403, request, env);
+          }
+          // Extra guard for .latexnc-rt-key.json creation when HEAD tree was empty or race occurred
+          if (rtKeyEntries.length > 0 && !headState.protMap.has('.latexnc-rt-key.json')) {
             const existsRes = await githubFetch(
               `/repos/${encodeURIComponent(tOwner)}/${encodeURIComponent(tRepo)}/contents/.latexnc-rt-key.json`,
               auth.token,
             );
-            // Creation-only: allow only when GitHub confirms the file does not yet exist (404)
-            if (existsRes.status === 404) allowed = true;
+            if (existsRes.status !== 404) {
+              auditLog({ event: 'git_tree_protected_denied', caller: auth.user.login, userId: auth.user.id, repo: `${tOwner}/${tRepo}`, ip });
+              return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'Seul le propriétaire du projet peut modifier ou supprimer .latexnc-rt-key.json via git/trees.' }, 403, request, env);
+            }
           }
-          if (!allowed) {
+        } else {
+          // Incremental tree (base_tree provided): base_tree MUST match current HEAD tree SHA (blocks rollback of .github/**)
+          if (!headState.empty && headState.treeSha && String(treeBody.base_tree) !== headState.treeSha) {
+            auditLog({ event: 'git_tree_base_mismatch_denied', caller: auth.user.login, userId: auth.user.id, repo: `${tOwner}/${tRepo}`, ip });
+            return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'base_tree doit correspondre à l’arbre courant du dépôt.' }, 403, request, env);
+          }
+          if (touchesStrictProtected) {
             auditLog({ event: 'git_tree_protected_denied', caller: auth.user.login, userId: auth.user.id, repo: `${tOwner}/${tRepo}`, ip });
-            return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'Seul le propriétaire du projet peut modifier ou supprimer .latexnc-rt-key.json via git/trees.' }, 403, request, env);
+            return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'Seul le propriétaire du projet peut modifier .github/ ou les fichiers de déploiement via git/trees.' }, 403, request, env);
+          }
+          if (rtKeyEntries.length > 0) {
+            const allCreates = rtKeyEntries.every((e) => (
+              e.sha !== null
+              && ((typeof e.sha === 'string' && e.sha.trim().length > 0) || typeof e.content === 'string')
+            ));
+            let allowed = false;
+            if (own.canWrite && allCreates && !headState.protMap.has('.latexnc-rt-key.json')) {
+              const existsRes = await githubFetch(
+                `/repos/${encodeURIComponent(tOwner)}/${encodeURIComponent(tRepo)}/contents/.latexnc-rt-key.json`,
+                auth.token,
+              );
+              if (existsRes.status === 404) allowed = true;
+            }
+            if (!allowed) {
+              auditLog({ event: 'git_tree_protected_denied', caller: auth.user.login, userId: auth.user.id, repo: `${tOwner}/${tRepo}`, ip });
+              return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'Seul le propriétaire du projet peut modifier ou supprimer .latexnc-rt-key.json via git/trees.' }, 403, request, env);
+            }
           }
         }
       }
     }
 
     const gitRefPatchM = request.method === 'PATCH'
-      ? norm.decoded.match(new RegExp(`^/repos/(${SEG})/(${SEG})/git/refs/heads/${SEG}$`))
+      ? norm.decoded.match(new RegExp(`^/repos/(${SEG})/(${SEG})/git/refs/heads/(${SEG})$`))
       : null;
     if (gitRefPatchM) {
-      const [, rOwner, rRepo] = gitRefPatchM;
+      const [, rOwner, rRepo, rBranch] = gitRefPatchM;
       let refBody = null;
       try { refBody = JSON.parse(reqBody || ''); } catch (_) {
         return jsonResp({ error: 'INVALID_JSON' }, 400, request, env);
       }
-      if (refBody && refBody.force) {
-        const own = await verifyRepoOwner(rOwner, rRepo, auth);
-        if (!own.ok) {
+      if (!refBody || typeof refBody.sha !== 'string' || !/^[0-9a-fA-F]{40}$/.test(refBody.sha)) {
+        return jsonResp({ error: 'INVALID_COMMIT_SHA' }, 400, request, env);
+      }
+      const own = await verifyRepoOwner(rOwner, rRepo, auth);
+      if (!own.ok) {
+        if (refBody.force) {
           auditLog({ event: 'force_push_denied', caller: auth.user.login, userId: auth.user.id, repo: `${rOwner}/${rRepo}`, path: norm.decoded, ip });
           return jsonResp({ error: 'FORBIDDEN_FORCE_PUSH', message: 'Le force-push sur une branche est réservé au propriétaire du dépôt.' }, 403, request, env);
+        }
+        // Cryptographic branch-update invariant: target commit's tree MUST preserve every protected file from current branch HEAD
+        // (closes rollback via POST /git/commits pointing to an older tree SHA without .github/** or .latexnc-rt-key.json)
+        const curState = await fetchHeadTreeState(rOwner, rRepo, rBranch, auth.token);
+        if (!curState.ok) {
+          return jsonResp({ error: 'PROTECTED_TREE_CHECK_UNAVAILABLE' }, 503, request, env);
+        }
+        const newCommitRes = await githubFetch(`/repos/${encodeURIComponent(rOwner)}/${encodeURIComponent(rRepo)}/git/commits/${encodeURIComponent(refBody.sha)}`, auth.token);
+        const newTreeSha = newCommitRes.ok && newCommitRes.json && newCommitRes.json.tree && newCommitRes.json.tree.sha;
+        if (!newTreeSha || !/^[0-9a-fA-F]{40}$/.test(String(newTreeSha))) {
+          return jsonResp({ error: 'PROTECTED_TREE_CHECK_UNAVAILABLE' }, 503, request, env);
+        }
+        const nextTreeRes = await githubFetch(`/repos/${encodeURIComponent(rOwner)}/${encodeURIComponent(rRepo)}/git/trees/${encodeURIComponent(newTreeSha)}?recursive=1`, auth.token);
+        if (!nextTreeRes.ok || !nextTreeRes.json || !Array.isArray(nextTreeRes.json.tree) || nextTreeRes.json.truncated) {
+          return jsonResp({ error: 'PROTECTED_TREE_CHECK_UNAVAILABLE' }, 503, request, env);
+        }
+        const nextProtMap = collectProtectedMapFromTree(nextTreeRes.json.tree);
+        const okBranchTransition = verifyProtectedMapTransition(curState.protMap, nextProtMap, {
+          allowRtKeyCreate: Boolean(own.canWrite && !curState.protMap.has('.latexnc-rt-key.json')),
+        });
+        if (!okBranchTransition) {
+          auditLog({ event: 'git_ref_protected_denied', caller: auth.user.login, userId: auth.user.id, repo: `${rOwner}/${rRepo}`, branch: rBranch, ip });
+          return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'Ce commit modifie ou supprime un fichier protégé (.github/, .latexnc-rt-key.json ou déploiement).' }, 403, request, env);
         }
       }
     }
@@ -1674,7 +1839,9 @@ export async function handleRequest(request, env) {
     });
     const outBody = await ghRes.arrayBuffer();
     const respHeaders = new Headers(getSecurityHeaders(request, env));
-    respHeaders.set('Content-Type', ghRes.headers.get('Content-Type') || 'application/json');
+    respHeaders.set('Content-Type', sanitizeProxyContentType(ghRes.headers.get('Content-Type'), ['application/json'], 'application/json; charset=utf-8'));
+    respHeaders.set('Cache-Control', 'no-store');
+    respHeaders.set('Content-Security-Policy', "default-src 'none'; sandbox");
     if (ghRes.headers.get('Link')) respHeaders.set('Link', ghRes.headers.get('Link'));
     if (ghRes.headers.get('Retry-After')) respHeaders.set('Retry-After', ghRes.headers.get('Retry-After'));
     if (ghRes.headers.get('X-RateLimit-Reset')) respHeaders.set('X-RateLimit-Reset', ghRes.headers.get('X-RateLimit-Reset'));
@@ -1693,13 +1860,32 @@ export async function handleRequest(request, env) {
     if (!checkRateLimit(`compile:${auth.user.id}`, 30, 60_000)) {
       return jsonResp({ error: 'RATE_LIMITED' }, 429, request, env);
     }
-    const up = await fetch('https://texlive.net/cgi-bin/latexcgi', {
-      method: 'POST',
-      headers: { 'Content-Type': request.headers.get('Content-Type') || 'multipart/form-data' },
-      body: request.body,
-    });
+    const clHdr = Number(request.headers.get('Content-Length') || '0');
+    if (Number.isFinite(clHdr) && clHdr > 30 * 1024 * 1024) {
+      return jsonResp({ error: 'PAYLOAD_TOO_LARGE' }, 413, request, env);
+    }
+    const rawCompileBody = await request.arrayBuffer();
+    if (rawCompileBody.byteLength > 30 * 1024 * 1024) {
+      return jsonResp({ error: 'PAYLOAD_TOO_LARGE' }, 413, request, env);
+    }
+    const inCt = String(request.headers.get('Content-Type') || 'multipart/form-data');
+    if (!/^multipart\/form-data\b/i.test(inCt) && !/^application\/x-www-form-urlencoded\b/i.test(inCt)) {
+      return jsonResp({ error: 'UNSUPPORTED_CONTENT_TYPE' }, 415, request, env);
+    }
+    let up;
+    try {
+      up = await fetchWithTimeout('https://texlive.net/cgi-bin/latexcgi', {
+        method: 'POST',
+        headers: { 'Content-Type': inCt },
+        body: rawCompileBody,
+      }, 90_000);
+    } catch (_) {
+      return jsonResp({ error: 'COMPILE_UPSTREAM_TIMEOUT' }, 504, request, env);
+    }
     const hdrs = new Headers(getSecurityHeaders(request, env));
-    hdrs.set('Content-Type', up.headers.get('Content-Type') || 'application/pdf');
+    hdrs.set('Content-Type', sanitizeProxyContentType(up.headers.get('Content-Type'), ['application/pdf', 'text/plain', 'application/json'], 'text/plain; charset=utf-8'));
+    hdrs.set('Cache-Control', 'no-store');
+    hdrs.set('Content-Security-Policy', "default-src 'none'; sandbox");
     return new Response(up.body, { status: up.status, headers: hdrs });
   }
 
@@ -1718,7 +1904,7 @@ export async function handleRequest(request, env) {
     const urls = String((env && env.COMPILER_URL) || '')
       .split(',')
       .map((u) => u.trim().replace(/\/+$/, ''))
-      .filter((u) => /^https:\/\//i.test(u));
+      .filter((u) => isSafePublicHttpsUrl(u));
     const apiKey = String((env && env.COMPILER_API_KEY) || '').trim();
     if (!urls.length || apiKey.length < 16) {
       return jsonResp({ error: 'PRIVATE_COMPILER_NOT_CONFIGURED' }, 503, request, env);
@@ -1733,7 +1919,7 @@ export async function handleRequest(request, env) {
     }
     for (const base of urls) {
       try {
-        const up = await fetch(`${base}/builds/sync`, {
+        const up = await fetchWithTimeout(`${base}/builds/sync`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1741,10 +1927,12 @@ export async function handleRequest(request, env) {
             'X-LaTeXNC-User-Id': String(auth.user.id),
           },
           body: rawBody,
-        });
+        }, 125_000);
         if (up.status >= 500 && urls.length > 1) continue; // Failover to next compiler server
         const hdrs = new Headers(getSecurityHeaders(request, env));
-        hdrs.set('Content-Type', up.headers.get('Content-Type') || 'application/json');
+        hdrs.set('Content-Type', sanitizeProxyContentType(up.headers.get('Content-Type'), ['application/pdf', 'application/json'], 'text/plain; charset=utf-8'));
+        hdrs.set('Cache-Control', 'no-store');
+        hdrs.set('Content-Security-Policy', "default-src 'none'; sandbox");
         return new Response(up.body, { status: up.status, headers: hdrs });
       } catch (_) {
         // Try next configured compiler server
@@ -1883,12 +2071,20 @@ export async function handleRequest(request, env) {
     const reqOwner = String(body.owner || '').trim();
     const reqRepo = String(body.repo || '').trim();
     const pubJwk = body.pubJwk;
-    if (!reqOwner || !reqRepo || !pubJwk || pubJwk.kty !== 'EC' || pubJwk.crv !== 'P-256' || !pubJwk.x || !pubJwk.y) {
+    if (
+      !/^[A-Za-z0-9_.-]{1,100}$/.test(reqOwner)
+      || !/^[A-Za-z0-9_.-]{1,100}$/.test(reqRepo)
+      || !pubJwk || pubJwk.kty !== 'EC' || pubJwk.crv !== 'P-256' || !pubJwk.x || !pubJwk.y
+    ) {
       return jsonResp({ error: 'INVALID_RT_TICKET_REQUEST' }, 400, request, env);
     }
     const repoRes = await githubFetch(`/repos/${encodeURIComponent(reqOwner)}/${encodeURIComponent(reqRepo)}`, auth.token);
     if (!repoRes.ok || !repoRes.json) return jsonResp({ error: 'REPO_FORBIDDEN' }, 403, request, env);
 
+    // Canonicalize owner/repo from GitHub response (blocks stale-owner bypass after repository transfer/rename)
+    const canonicalFull = (typeof repoRes.json.full_name === 'string' && repoRes.json.full_name.includes('/'))
+      ? repoRes.json.full_name.toLowerCase()
+      : `${reqOwner.toLowerCase()}/${reqRepo.toLowerCase()}`;
     const perms = repoRes.json.permissions || {};
     const canWrite = Boolean(perms.push || perms.admin);
     const now = Date.now();
@@ -1896,7 +2092,7 @@ export async function handleRequest(request, env) {
       login: auth.user.login,
       userId: auth.user.id,
       role: canWrite ? 'write' : 'read',
-      repo: `${reqOwner.toLowerCase()}/${reqRepo.toLowerCase()}`,
+      repo: canonicalFull,
       pubJwk: { kty: 'EC', crv: 'P-256', x: String(pubJwk.x), y: String(pubJwk.y) },
       iat: now,
       exp: now + RT_CERT_TTL_MS, // Short 7-minute lifetime
@@ -2126,7 +2322,7 @@ export async function handleRequest(request, env) {
         return jsonResp({ error: 'INVALID_AI_PROVIDER' }, 400, request, env);
       }
       const model = String((body && body.model) || '').trim() || (provider === 'copilot' ? 'auto' : '');
-      if (model && !/^[A-Za-z0-9._:/-]{1,80}$/.test(model)) {
+      if (model && (!/^[A-Za-z0-9._:/-]{1,80}$/.test(model) || model.includes('..'))) {
         return jsonResp({ error: 'INVALID_AI_MODEL' }, 400, request, env);
       }
       const agentMode = String((body && body.mode) || 'agent').trim().toLowerCase() === 'ask' ? 'ask' : 'agent';
@@ -2154,7 +2350,7 @@ export async function handleRequest(request, env) {
         const transcriptPrompt = enrichedMsgs.map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}:\n${m.content}`).join('\n\n');
         for (const base of agentUrls) {
           try {
-            const up = await fetch(`${base}/ai/chat`, {
+            const up = await fetchWithTimeout(`${base}/ai/chat`, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -2163,7 +2359,7 @@ export async function handleRequest(request, env) {
                 'X-LaTeXNC-User-Token': copilotToken,
               },
               body: JSON.stringify({ model, systemPrompt, prompt: transcriptPrompt, attachments: imageAttachments }),
-            });
+            }, 95_000);
             if (up.status >= 500 && agentUrls.length > 1) continue;
             if (!up.ok) {
               const errTxt = await up.text().catch(() => '');
@@ -2202,7 +2398,7 @@ export async function handleRequest(request, env) {
             }
             return { role: m.role === 'assistant' ? 'model' : 'user', parts };
           });
-          upResp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(gemModel)}:streamGenerateContent?alt=sse`, {
+          upResp = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(gemModel)}:streamGenerateContent?alt=sse`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -2213,7 +2409,7 @@ export async function handleRequest(request, env) {
               contents: gemContents,
               generationConfig: { temperature: 0.25 },
             }),
-          });
+          }, 90_000);
         } else if (provider === 'openai' || provider === 'github_models') {
           const endpoint = provider === 'github_models'
             ? 'https://models.github.ai/inference/chat/completions'
@@ -2231,7 +2427,7 @@ export async function handleRequest(request, env) {
             }
             return m;
           });
-          upResp = await fetch(endpoint, {
+          upResp = await fetchWithTimeout(endpoint, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -2242,7 +2438,7 @@ export async function handleRequest(request, env) {
               stream: true,
               messages: [{ role: 'system', content: systemPrompt }, ...oaiMsgs],
             }),
-          });
+          }, 90_000);
         } else if (provider === 'anthropic') {
           const antMsgs = enrichedMsgs.map((m, idx) => {
             if (idx === enrichedMsgs.length - 1 && m.role === 'user' && imageAttachments.length) {
@@ -2256,7 +2452,7 @@ export async function handleRequest(request, env) {
             }
             return m;
           });
-          upResp = await fetch('https://api.anthropic.com/v1/messages', {
+          upResp = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -2270,7 +2466,7 @@ export async function handleRequest(request, env) {
               system: systemPrompt,
               messages: antMsgs,
             }),
-          });
+          }, 90_000);
         }
 
         if (!upResp || !upResp.ok || !upResp.body) {

@@ -18,11 +18,36 @@ const PORT = parseInt(process.env.PORT || '8788', 10);
 const API_KEY = String(process.env.AI_AGENT_API_KEY || '').trim();
 const MAX_BODY_BYTES = 8 * 1024 * 1024; // 8 MB max JSON prompt + project context + image attachments
 const MAX_CONCURRENT = 8;
+const MAX_PER_USER = 2;
+const MAX_IMG_BYTES = 2 * 1024 * 1024;
+const MAX_TOTAL_IMG_BYTES = 4 * 1024 * 1024;
+const ALLOWED_IMG_MIMES = new Map([
+  ['image/png', '.png'],
+  ['image/jpeg', '.jpg'],
+  ['image/webp', '.webp'],
+  ['image/gif', '.gif'],
+]);
 const MODEL_CACHE_TTL_MS = 120_000;
 const REQUEST_TIMEOUT_MS = 110_000;
 
 let activeSessions = 0;
-const modelListCache = new Map(); // hmac(userId) -> { models, expiresAt }
+const activeByUser = new Map(); // userId -> count
+const modelListCache = new Map(); // hmac(userId + tokenFp) -> { models, expiresAt }
+
+function acquireUserSlot(userId) {
+  const cur = activeByUser.get(userId) || 0;
+  if (activeSessions >= MAX_CONCURRENT || cur >= MAX_PER_USER) return false;
+  activeSessions++;
+  activeByUser.set(userId, cur + 1);
+  return true;
+}
+
+function releaseUserSlot(userId) {
+  activeSessions = Math.max(0, activeSessions - 1);
+  const next = (activeByUser.get(userId) || 1) - 1;
+  if (next <= 0) activeByUser.delete(userId);
+  else activeByUser.set(userId, next);
+}
 
 function timingSafeStrEq(a, b) {
   const ba = Buffer.from(String(a || ''), 'utf8');
@@ -157,10 +182,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ok: true,
       service: 'latexnc-ai-agent',
-      sdk: '@microsoft/copilot-sdk',
-      sdkExports: Object.keys(CopilotSdk).slice(0, 20),
       authConfigured: API_KEY.length >= 16,
-      activeSessions,
     });
   }
 
@@ -177,16 +199,16 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    const cacheKey = crypto.createHmac('sha256', API_KEY).update(`models:${auth.userId}`).digest('hex').slice(0, 24);
+    const tokFp = crypto.createHmac('sha256', API_KEY).update(auth.userToken).digest('hex').slice(0, 12);
+    const cacheKey = crypto.createHmac('sha256', API_KEY).update(`models:${auth.userId}:${tokFp}`).digest('hex').slice(0, 24);
     const hit = modelListCache.get(cacheKey);
     if (hit && Date.now() < hit.expiresAt) {
       return sendJson(res, 200, { ok: true, models: hit.models, cached: true });
     }
 
-    if (activeSessions >= MAX_CONCURRENT) {
+    if (!acquireUserSlot(auth.userId)) {
       return sendJson(res, 503, { error: 'AI_AGENT_BUSY' });
     }
-    activeSessions++;
     try {
       const models = await withIsolatedCopilotClient(auth.userToken, async (client, baseDirectory) => {
         try {
@@ -243,7 +265,7 @@ const server = http.createServer(async (req, res) => {
         message: msg,
       });
     } finally {
-      activeSessions = Math.max(0, activeSessions - 1);
+      releaseUserSlot(auth.userId);
     }
   }
 
@@ -251,6 +273,13 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/ai/chat') {
     const auth = verifyServiceAuth(req);
     if (!auth.ok) return sendJson(res, auth.status, { error: auth.error });
+
+    if (auth.userToken.slice(0, 4) === 'ghp_') {
+      return sendJson(res, 403, {
+        error: 'CLASSIC_PAT_UNSUPPORTED',
+        message: 'Classic GitHub PAT (ghp_) is not supported by Copilot SDK 2.0. Sign in with GitHub OAuth instead.',
+      });
+    }
 
     let body;
     try {
@@ -266,13 +295,31 @@ const server = http.createServer(async (req, res) => {
     const rawAttachments = Array.isArray(body && body.attachments) ? body.attachments.slice(0, 5) : [];
     if (!prompt) return sendJson(res, 400, { error: 'MISSING_PROMPT' });
 
-    if (activeSessions >= MAX_CONCURRENT) {
+    if (!acquireUserSlot(auth.userId)) {
       return sendJson(res, 503, { error: 'AI_AGENT_BUSY' });
     }
-    activeSessions++;
 
     let closed = false;
-    req.on('close', () => { closed = true; });
+    let activeSessionRef = null;
+    let activeClientRef = null;
+    let triggerAbort = () => {};
+    const abortPromise = new Promise((_, reject) => {
+      triggerAbort = (reason) => reject(new Error(reason || 'CLIENT_DISCONNECTED'));
+    });
+    const abortActiveRun = (reason) => {
+      closed = true;
+      triggerAbort(reason);
+      if (activeSessionRef) {
+        try { if (typeof activeSessionRef.abort === 'function') activeSessionRef.abort().catch?.(() => {}); } catch (_) {}
+        try { if (typeof activeSessionRef.disconnect === 'function') activeSessionRef.disconnect().catch?.(() => {}); } catch (_) {}
+      }
+      if (activeClientRef && typeof activeClientRef.stop === 'function') {
+        try { activeClientRef.stop().catch?.(() => {}); } catch (_) {}
+      }
+    };
+    req.on('close', () => {
+      if (!res.writableEnded) abortActiveRun('CLIENT_DISCONNECTED');
+    });
 
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -290,10 +337,13 @@ const server = http.createServer(async (req, res) => {
         emit({ error: 'COPILOT_TIMEOUT', message: 'La réponse Copilot a dépassé le délai limite.' });
         res.end();
       }
+      abortActiveRun('COPILOT_TIMEOUT');
     }, REQUEST_TIMEOUT_MS);
 
     try {
       await withIsolatedCopilotClient(auth.userToken, async (client, baseDirectory) => {
+        activeClientRef = client;
+        if (closed) throw new Error('CLIENT_DISCONNECTED');
         const denyPerm = async () => ({ kind: 'denied-by-rules' });
         const baseSession = {
           workingDirectory: baseDirectory,
@@ -301,7 +351,7 @@ const server = http.createServer(async (req, res) => {
           availableTools: [],
           onPermissionRequest: denyPerm,
         };
-        if (requestedModel && requestedModel !== 'auto' && /^[A-Za-z0-9._:/-]{1,80}$/.test(requestedModel)) {
+        if (requestedModel && requestedModel !== 'auto' && /^[A-Za-z0-9._:/-]{1,80}$/.test(requestedModel) && !requestedModel.includes('..')) {
           baseSession.model = requestedModel;
         }
         if (systemPrompt) {
@@ -316,15 +366,17 @@ const server = http.createServer(async (req, res) => {
 
         let session;
         try {
-          session = await client.createSession(sessionOptsV2);
+          session = await Promise.race([client.createSession(sessionOptsV2), abortPromise]);
         } catch (err) {
+          if (closed) throw err;
           const m = String(err && err.message || '');
           if (/option|schema|unknown|invalid/i.test(m)) {
-            session = await client.createSession({ ...baseSession, github: { token: auth.userToken } });
+            session = await Promise.race([client.createSession({ ...baseSession, github: { token: auth.userToken } }), abortPromise]);
           } else {
             throw err;
           }
         }
+        activeSessionRef = session;
         let streamedAny = false;
         try {
           if (typeof session.on === 'function') {
@@ -338,16 +390,25 @@ const server = http.createServer(async (req, res) => {
           }
           const sdkAttachments = [];
           if (rawAttachments.length) {
-            const attDir = path.join(baseDirectory, 'att');
+            const attDir = path.resolve(baseDirectory, 'att');
             fs.mkdirSync(attDir, { recursive: true });
+            let totalImgBytes = 0;
             rawAttachments.forEach((a, idx) => {
               if (!a || typeof a.dataBase64 !== 'string') return;
-              const ext = String(a.mimeType || '').includes('jpeg') ? '.jpg' : (String(a.mimeType || '').includes('webp') ? '.webp' : (String(a.mimeType || '').includes('gif') ? '.gif' : '.png'));
-              const safeBase = String(a.name || `img_${idx}`).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60);
-              const fname = safeBase.endsWith(ext) ? `${idx}_${safeBase}` : `${idx}_${safeBase}${ext}`;
-              const dest = path.join(attDir, fname);
+              const mime = String(a.mimeType || '').trim().toLowerCase();
+              const ext = ALLOWED_IMG_MIMES.get(mime);
+              if (!ext) return;
+              const b64 = a.dataBase64.replace(/\s+/g, '');
+              if (!b64 || b64.length > 3 * 1024 * 1024 || !/^[A-Za-z0-9+/=]+$/.test(b64)) return;
+              const buf = Buffer.from(b64, 'base64');
+              if (!buf.length || buf.length > MAX_IMG_BYTES || totalImgBytes + buf.length > MAX_TOTAL_IMG_BYTES) return;
+              totalImgBytes += buf.length;
+              const safeBase = String(a.name || `img_${idx}`).replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '').slice(0, 50) || `img_${idx}`;
+              const fname = safeBase.toLowerCase().endsWith(ext) ? `${idx}_${safeBase}` : `${idx}_${safeBase}${ext}`;
+              const dest = path.resolve(attDir, fname);
+              if (!dest.startsWith(attDir + path.sep)) return;
               try {
-                fs.writeFileSync(dest, Buffer.from(a.dataBase64, 'base64'));
+                fs.writeFileSync(dest, buf);
                 sdkAttachments.push({ type: 'file', path: dest });
               } catch (_) {}
             });
@@ -355,12 +416,13 @@ const server = http.createServer(async (req, res) => {
           let finalRes;
           if (sdkAttachments.length) {
             try {
-              finalRes = await session.sendAndWait({ prompt, attachments: sdkAttachments });
-            } catch (_) {
-              finalRes = await session.sendAndWait({ prompt });
+              finalRes = await Promise.race([session.sendAndWait({ prompt, attachments: sdkAttachments }), abortPromise]);
+            } catch (attErr) {
+              if (closed) throw attErr;
+              finalRes = await Promise.race([session.sendAndWait({ prompt }), abortPromise]);
             }
           } else {
-            finalRes = await session.sendAndWait({ prompt });
+            finalRes = await Promise.race([session.sendAndWait({ prompt }), abortPromise]);
           }
           if (!streamedAny) {
             const fallbackTxt = String(
@@ -372,16 +434,21 @@ const server = http.createServer(async (req, res) => {
           }
           emit({ done: true });
         } finally {
+          activeSessionRef = null;
           try { if (typeof session.disconnect === 'function') await session.disconnect(); } catch (_) {}
         }
       });
     } catch (err) {
-      const msg = String(err && err.message || 'COPILOT_CHAT_FAILED').slice(0, 320);
-      console.error(`[ai-agent] /ai/chat failed (uid=${auth.userId}, tokPrefix=${auth.userToken.slice(0, 4)}):`, msg);
-      emit({ error: 'COPILOT_CHAT_FAILED', message: msg });
+      if (!closed) {
+        const msg = String(err && err.message || 'COPILOT_CHAT_FAILED').slice(0, 320);
+        console.error(`[ai-agent] /ai/chat failed (uid=${auth.userId}, tokPrefix=${auth.userToken.slice(0, 4)}):`, msg);
+        emit({ error: 'COPILOT_CHAT_FAILED', message: msg });
+      }
     } finally {
       clearTimeout(timer);
-      activeSessions = Math.max(0, activeSessions - 1);
+      activeSessionRef = null;
+      activeClientRef = null;
+      releaseUserSlot(auth.userId);
       if (!res.writableEnded && !res.destroyed) res.end();
     }
     return;
