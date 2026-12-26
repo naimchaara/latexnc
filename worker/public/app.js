@@ -530,7 +530,23 @@
     if ($('dash-go-admin')) $('dash-go-admin').style.display = state.isSiteAdmin ? 'flex' : 'none';
     $('btn-new-shared-proj').style.display = 'inline-flex';
     ensureSelfRegistered().catch(() => {});
-    loadRepos().then(() => loadRequests().catch(() => {}));
+    loadRepos().then(() => {
+      loadRequests().catch(() => {});
+      try {
+        const reopenFull = sessionStorage.getItem('latexnc_post_oauth_repo') || '';
+        const reopenAi = sessionStorage.getItem('latexnc_post_oauth_ai') === '1';
+        if (reopenFull) {
+          sessionStorage.removeItem('latexnc_post_oauth_repo');
+          sessionStorage.removeItem('latexnc_post_oauth_ai');
+          const found = (state.repos || []).find((r) => r.fullName === reopenFull);
+          if (found) {
+            openProject(found).then(() => {
+              if (reopenAi && typeof window.lncOpenAiFresh === 'function') window.lncOpenAiFresh();
+            }).catch(() => {});
+          }
+        }
+      } catch (_) {}
+    });
   }
 
   async function loginWithWorkerSession(userObj, isSiteAdmin, csrfToken, adminIds = []) {
@@ -4214,7 +4230,12 @@ jobs:
       const studioRect = $('studio-shell').getBoundingClientRect();
       const activeLeft = getActiveLeft();
       const sideW = (!activeLeft || activeLeft.classList.contains('collapsed') ? 0 : activeLeft.getBoundingClientRect().width) + sp1.getBoundingClientRect().width;
-      const avail = Math.max(260, studioRect.width - sideW - sp2.getBoundingClientRect().width);
+      const aiColEl = $('ed-ai-col');
+      const spAiEl = $('split-pdf-ai');
+      const aiW = (studio && studio.classList.contains('ai-open') && aiColEl)
+        ? (aiColEl.getBoundingClientRect().width + (spAiEl ? spAiEl.getBoundingClientRect().width : 0))
+        : 0;
+      const avail = Math.max(260, studioRect.width - sideW - aiW - sp2.getBoundingClientRect().width);
       const rel = cx - (studioRect.left + sideW);
       if (rel > avail - 65) {
         pdfCol.classList.add('collapsed');
@@ -12772,7 +12793,11 @@ jobs:
       splitAi.addEventListener('pointermove', (e) => {
         if (!dragging) return;
         const dx = startX - e.clientX;
-        const nextW = Math.max(280, Math.min(620, startW + dx));
+        const studioRect = studio.getBoundingClientRect();
+        const sideEl = studio.classList.contains('in-review') ? $('review-left-pane') : $('ed-sidebar');
+        const sideW = (!sideEl || sideEl.classList.contains('collapsed')) ? 0 : sideEl.getBoundingClientRect().width;
+        const maxAiW = Math.min(620, Math.max(280, studioRect.width - sideW - 340));
+        const nextW = Math.max(280, Math.min(maxAiW, startW + dx));
         aiCol.style.width = `${Math.round(nextW)}px`;
       });
       const stopDrag = (e) => {
@@ -12822,6 +12847,7 @@ jobs:
       }
       if ($('btn-aik-refresh')) $('btn-aik-refresh').textContent = en ? '↻ Refresh models' : '↻ Actualiser les modèles';
       if ($('btn-aik-done')) $('btn-aik-done').textContent = en ? 'Close' : 'Fermer';
+      if ($('btn-ai-oauth-reauth')) $('btn-ai-oauth-reauth').textContent = en ? 'Reconnect via GitHub OAuth →' : 'Reconnecter via GitHub OAuth →';
       paintExecMode();
       updateSendButton();
       updateKeysModalBadges();
@@ -12843,9 +12869,11 @@ jobs:
       };
       const cp = ai.providers && ai.providers.copilot;
       const errDetailEl = $('ai-copilot-err-detail');
+      const reauthRow = $('ai-copilot-reauth-row');
       if (cp && cp.available) {
         setBadge('ai-st-copilot', true, T('✓ Connecté via GitHub', '✓ Connected via GitHub'));
         if (errDetailEl) { errDetailEl.style.display = 'none'; errDetailEl.textContent = ''; }
+        if (reauthRow) reauthRow.style.display = 'none';
       } else if (ai.copilotConfigured) {
         let lbl = T('Erreur de connexion', 'Connection error');
         if (ai.copilotError === 'COPILOT_UNAVAILABLE_FOR_USER') lbl = T('Copilot inactif sur ce compte', 'Copilot inactive on account');
@@ -12863,9 +12891,14 @@ jobs:
             errDetailEl.style.display = 'none';
           }
         }
+        if (reauthRow) {
+          const canOAuth = Boolean(oauthClientId && (ai.copilotError === 'CLASSIC_PAT_UNSUPPORTED' || ai.copilotError === 'COPILOT_AUTH_FAILED'));
+          reauthRow.style.display = canOAuth ? 'flex' : 'none';
+        }
       } else {
         setBadge('ai-st-copilot', false, T('Serveur ai-agent non configuré', 'ai-agent server not configured'));
         if (errDetailEl) errDetailEl.style.display = 'none';
+        if (reauthRow) reauthRow.style.display = 'none';
       }
       for (const p of ['gemini', 'openai', 'anthropic', 'github_models']) {
         const avail = Boolean(ai.providers && ai.providers[p] && ai.providers[p].available);
@@ -12959,6 +12992,18 @@ jobs:
     if ($('btn-aik-close')) $('btn-aik-close').onclick = closeKeysModal;
     if ($('btn-aik-done')) $('btn-aik-done').onclick = closeKeysModal;
     if (keysModal) keysModal.addEventListener('click', (e) => { if (e.target === keysModal) closeKeysModal(); });
+    if ($('btn-ai-oauth-reauth')) {
+      $('btn-ai-oauth-reauth').onclick = () => {
+        if (typeof window.lncStartGithubOAuth !== 'function') return;
+        try {
+          if (state.activeRepo && state.activeRepo.fullName) {
+            sessionStorage.setItem('latexnc_post_oauth_repo', state.activeRepo.fullName);
+            sessionStorage.setItem('latexnc_post_oauth_ai', '1');
+          }
+        } catch (_) {}
+        window.lncStartGithubOAuth('repo read:org workflow');
+      };
+    }
     if ($('btn-aik-refresh')) {
       $('btn-aik-refresh').onclick = async () => {
         toast(T('Actualisation des modèles IA…', 'Refreshing AI models…'), 2000);
@@ -13728,6 +13773,10 @@ jobs:
     window.lncOnAiCompileLog = (logTxt) => {
       ai.lastCompileLog = String(logTxt || '');
     };
+    window.lncOpenAiFresh = () => {
+      setAiOpen(true);
+      loadAiModels(true);
+    };
     window.lncAskAiToFixCompileError = () => {
       setAiOpen(true);
       setTimeout(() => {
@@ -13799,10 +13848,13 @@ jobs:
       try { sessionStorage.setItem('latexnc_oauth_state', st); } catch (_) {}
       return `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent(scopes)}&state=${encodeURIComponent(st)}`;
     };
+    window.lncStartGithubOAuth = (scopes = 'repo read:org workflow') => {
+      location.href = startOAuthWithState(scopes);
+    };
     $('btn-oauth-login').href = '#';
     $('btn-oauth-login').onclick = (ev) => {
       ev.preventDefault();
-      location.href = startOAuthWithState('repo read:org workflow');
+      window.lncStartGithubOAuth('repo read:org workflow');
     };
     $('oauth-oneclick-box').style.display = 'flex';
     $('key-login-box').style.display = 'none';
@@ -14074,7 +14126,7 @@ jobs:
     'Ajouter un commentaire / Révision':'Add comment / Review','Éditeur visuel':'Visual Editor','Équation LaTeX':'LaTeX Equation','Appliquer':'Apply','Mode d\'affichage':'Editor view mode',
     'IA':'AI','Assistant IA Copilot (Ctrl+Shift+A)':'AI Copilot Assistant (Ctrl+Shift+A)','Assistant IA LaTeXNC':'LaTeXNC AI Assistant','Fournisseurs IA & clés API personnelles':'AI providers & personal API keys','Choisir le fournisseur et le modèle IA':'Select AI provider and model','Historique des discussions':'Saved conversations','Nouvelle discussion':'New chat','Fermer l’assistant IA':'Close AI assistant','Glisser horizontalement pour redimensionner Aperçu PDF / Assistant IA':'Drag horizontally to resize PDF Preview / AI Assistant',
     'Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…':'Ask AI to write, fix, or edit your LaTeX…','Envoyer':'Send','Arrêter':'Stop','Mode d’application IA':'AI apply mode',
-    'Corriger avec l’IA':'Fix with AI','Fournisseurs IA & clés personnelles':'AI Providers & Personal Keys','Accepter':'Accept','Refuser':'Reject','Garder':'Keep','Supprimer la clé':'Remove key',
+    'Corriger avec l’IA':'Fix with AI','Fournisseurs IA & clés personnelles':'AI Providers & Personal Keys','Accepter':'Accept','Refuser':'Reject','Garder':'Keep','Supprimer la clé':'Remove key','Reconnecter via GitHub OAuth →':'Reconnect via GitHub OAuth →',
     'Demander confirmation avant d’appliquer une modification':'Ask before applying edits','Appliquer automatiquement les modifications (annulable en 1 clic)':'Auto-apply edits (1-click undo)',
     'Enregistrer':'Save','↻ Actualiser les modèles':'↻ Refresh models','Non configuré':'Not configured','Vérification…':'Checking…','(AI Studio — niveau gratuit)':'(AI Studio — free tier)',
     'Navigation mobile':'Mobile navigation','Propositions de révision':'Review proposals','Fermeture auto des paires ({}, [], (), $$, \\begin)':'Auto-close pairs ({}, [], (), $$, \\begin)',

@@ -1999,6 +1999,9 @@ export async function handleRequest(request, env) {
         return jsonResp({ error: 'RATE_LIMITED' }, 429, request, env);
       }
       const userKeys = await unsealAiKeysCookie(request, auth.user.id, env);
+      const copilotToken = (String(auth.token || '').startsWith('ghp_') && String(userKeys.github_models || '').startsWith('github_pat_'))
+        ? userKeys.github_models
+        : auth.token;
       let copilotModels = [];
       let copilotError = '';
       let copilotErrorDetail = '';
@@ -2015,7 +2018,7 @@ export async function handleRequest(request, env) {
                   'Content-Type': 'application/json',
                   Authorization: `Bearer ${agentKey}`,
                   'X-LaTeXNC-User-Id': String(auth.user.id),
-                  'X-LaTeXNC-User-Token': auth.token,
+                  'X-LaTeXNC-User-Token': copilotToken,
                 },
                 body: '{}',
                 ...(ac ? { signal: ac.signal } : {}),
@@ -2096,11 +2099,13 @@ export async function handleRequest(request, env) {
         return m;
       });
 
-      // Track 1: GitHub Copilot via isolated Microsoft Copilot SDK 2.0 container (uses user's gho_ OAuth token!)
+      // Track 1: GitHub Copilot via isolated Microsoft Copilot SDK 2.0 container (uses user's gho_ OAuth token or fine-grained github_pat_)
       if (provider === 'copilot') {
         if (!copilotConfigured) {
           return jsonResp({ error: 'AI_AGENT_NOT_CONFIGURED', message: 'Le service Copilot SDK (AI_AGENT_URL) n’est pas encore configuré sur le Worker.' }, 503, request, env);
         }
+        const cpKeys = String(auth.token || '').startsWith('ghp_') ? await unsealAiKeysCookie(request, auth.user.id, env) : null;
+        const copilotToken = (cpKeys && String(cpKeys.github_models || '').startsWith('github_pat_')) ? cpKeys.github_models : auth.token;
         const transcriptPrompt = enrichedMsgs.map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}:\n${m.content}`).join('\n\n');
         for (const base of agentUrls) {
           try {
@@ -2110,7 +2115,7 @@ export async function handleRequest(request, env) {
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${agentKey}`,
                 'X-LaTeXNC-User-Id': String(auth.user.id),
-                'X-LaTeXNC-User-Token': auth.token,
+                'X-LaTeXNC-User-Token': copilotToken,
               },
               body: JSON.stringify({ model, systemPrompt, prompt: transcriptPrompt }),
             });
