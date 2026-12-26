@@ -244,9 +244,39 @@ function parseCookies(request) {
   const out = {};
   for (const part of raw.split(';')) {
     const idx = part.indexOf('=');
-    if (idx > 0) out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    if (idx > 0) {
+      const k = part.slice(0, idx).trim();
+      const v = part.slice(idx + 1).trim();
+      try { out[k] = decodeURIComponent(v); } catch (_) { out[k] = v; }
+    }
   }
   return out;
+}
+
+function timingSafeStrEq(a, b) {
+  const sa = String(a || '');
+  const sb = String(b || '');
+  if (!sa || sa.length !== sb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i++) diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  return diff === 0;
+}
+
+export function isSafePublicHttpsUrl(rawUrl) {
+  let u;
+  try { u = new URL(String(rawUrl || '')); } catch (_) { return false; }
+  if (u.protocol !== 'https:') return false;
+  if (u.username || u.password) return false;
+  const host = (u.hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+    return false;
+  }
+  // Reject IPv4 literals in private/loopback/link-local/metadata/CGNAT ranges (or any raw IP literal)
+  if (/^\d+(?:\.\d+){0,3}$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) return false;
+  // Reject IPv6 literals (loopback ::1, ULA fc00::/7, link-local fe80::/10, mapped IPv4)
+  if (host.includes(':')) return false;
+  if (!host.includes('.')) return false;
+  return true;
 }
 
 function b64uEncode(bytes) {
@@ -692,7 +722,7 @@ function verifyCsrf(request, auth, env) {
   if (!isOriginAllowed(request, env)) return { ok: false, reason: 'ORIGIN_NOT_ALLOWED' };
   if (auth && auth.fromCookie) {
     const hdr = request.headers.get('X-LaTeXNC-CSRF') || '';
-    if (!hdr || !auth.csrfCookie || hdr !== auth.csrfCookie) {
+    if (!hdr || !auth.csrfCookie || !timingSafeStrEq(hdr, auth.csrfCookie)) {
       return { ok: false, reason: 'CSRF_TOKEN_MISMATCH' };
     }
   }
@@ -1241,7 +1271,19 @@ export async function handleRequest(request, env) {
       return jsonResp({ error: 'ROUTE_NOT_ALLOWED' }, 403, request, env);
     }
 
+    // Defense-in-depth: block non-admin mutations on hub repo contents/git/topics/collaborators/workflows
+    if (!['GET', 'HEAD'].includes(request.method) && !auth.isSiteAdmin) {
+      const repoMutM = norm.decoded.match(new RegExp(`^/repos/(${SEG})/(${SEG})/(contents|git|topics|collaborators|invitations|actions)(?:/|$)`));
+      if (repoMutM && isHubRepoTarget(repoMutM[1], repoMutM[2], env)) {
+        auditLog({ event: 'hub_repo_mutation_denied', caller: auth.user.login, userId: auth.user.id, path: norm.decoded, ip });
+        return jsonResp({ error: 'FORBIDDEN_HUB_REPO' }, 403, request, env);
+      }
+    }
+
     const reqBody = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.text();
+    if (reqBody && reqBody.length > 25 * 1024 * 1024) {
+      return jsonResp({ error: 'PAYLOAD_TOO_LARGE' }, 413, request, env);
+    }
     const modCheck = checkHubModerationGuard(norm.decoded, request.method, reqBody, auth.isSiteAdmin, env);
     if (!modCheck.ok) {
       auditLog({ event: 'moderation_denied', caller: auth.user.login, userId: auth.user.id, path: norm.decoded, error: modCheck.error, ip });
@@ -1416,7 +1458,14 @@ export async function handleRequest(request, env) {
     if (!urls.length || apiKey.length < 16) {
       return jsonResp({ error: 'PRIVATE_COMPILER_NOT_CONFIGURED' }, 503, request, env);
     }
+    const clHdr = Number(request.headers.get('Content-Length') || '0');
+    if (Number.isFinite(clHdr) && clHdr > 50 * 1024 * 1024) {
+      return jsonResp({ error: 'PAYLOAD_TOO_LARGE' }, 413, request, env);
+    }
     const rawBody = await request.arrayBuffer();
+    if (rawBody.byteLength > 50 * 1024 * 1024) {
+      return jsonResp({ error: 'PAYLOAD_TOO_LARGE' }, 413, request, env);
+    }
     for (const base of urls) {
       try {
         const up = await fetch(`${base}/builds/sync`, {
@@ -1457,17 +1506,44 @@ export async function handleRequest(request, env) {
       return jsonResp({ error: 'INVALID_DOI' }, 400, request, env);
     }
     try {
-      const targetUrl = 'https://doi.org/' + raw.split('/').map(encodeURIComponent).join('/');
-      const res = await fetch(targetUrl, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/x-bibtex; charset=utf-8',
-          'User-Agent': 'LaTeXNC-Hub/5.0',
-        },
-        redirect: 'follow',
-      });
-      if (!res.ok) {
-        return jsonResp({ error: 'DOI_NOT_FOUND', status: res.status }, res.status === 404 ? 404 : 502, request, env);
+      let curUrl = 'https://doi.org/' + raw.split('/').map(encodeURIComponent).join('/');
+      let res = null;
+      for (let hop = 0; hop < 5; hop++) {
+        if (!isSafePublicHttpsUrl(curUrl)) {
+          return jsonResp({ error: 'UNSAFE_DOI_REDIRECT' }, 403, request, env);
+        }
+        const ac = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ac ? setTimeout(() => ac.abort(), 8000) : null;
+        try {
+          res = await fetch(curUrl, {
+            method: 'GET',
+            headers: {
+              Accept: 'application/x-bibtex; charset=utf-8',
+              'User-Agent': 'LaTeXNC-Hub/5.0',
+            },
+            redirect: 'manual',
+            ...(ac ? { signal: ac.signal } : {}),
+          });
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+        if (res.status >= 300 && res.status < 400) {
+          const loc = res.headers && res.headers.get && res.headers.get('location');
+          if (!loc) break;
+          let nextUrl = '';
+          try { nextUrl = new URL(loc, curUrl).toString(); } catch (_) {
+            return jsonResp({ error: 'UNSAFE_DOI_REDIRECT' }, 403, request, env);
+          }
+          if (!isSafePublicHttpsUrl(nextUrl)) {
+            return jsonResp({ error: 'UNSAFE_DOI_REDIRECT' }, 403, request, env);
+          }
+          curUrl = nextUrl;
+          continue;
+        }
+        break;
+      }
+      if (!res || !res.ok) {
+        return jsonResp({ error: 'DOI_NOT_FOUND', status: res ? res.status : 502 }, (res && res.status === 404) ? 404 : 502, request, env);
       }
       const rawText = (await res.text()).slice(0, 16384).trim();
       if (!rawText || !rawText.startsWith('@')) {
@@ -1573,6 +1649,8 @@ export async function handleRequest(request, env) {
     if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
     const csrf = verifyCsrf(request, auth, env);
     if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
+    const callerBan = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
+    if (callerBan !== 'allowed') return banRejectionResp(callerBan, request, env);
 
     const body = await request.json().catch(() => ({}));
     const certStr = String(body.certStr || '');
@@ -1644,7 +1722,8 @@ export default {
     try {
       return await handleRequest(request, env);
     } catch (err) {
-      return jsonResp({ error: 'INTERNAL_ERROR', message: String(err && err.message || err) }, 500, request, env);
+      auditLog({ event: 'unhandled_error', message: String(err && err.message || err) });
+      return jsonResp({ error: 'INTERNAL_ERROR' }, 500, request, env);
     }
   },
 };

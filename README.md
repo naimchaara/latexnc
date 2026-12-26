@@ -1,50 +1,87 @@
-Try LaTeXNC directly in your browser:
-
-https://latexnc-authf4e.naim-chaara.workers.dev/
-
 # LaTeXNC — Collaborative Web LaTeX Editor
 
-An Overleaf-style collaborative LaTeX editor hosted on **Cloudflare Workers Static Assets** and backed by private **GitHub** repositories, with end-to-end encrypted real-time collaboration and defense-in-depth security.
+Live app: **https://latexnc-authf4e.naim-chaara.workers.dev/**
+
+An Overleaf-style collaborative LaTeX editor running on **Cloudflare Workers Static Assets** and backed by private **GitHub** repositories, with end-to-end encrypted real-time collaboration, a WYSIWYG Visual Editor, inline Review mode, and defense-in-depth security.
+
+---
 
 ## Key Features
 
-- **3-Pane LaTeX Workspace**: Resizable file tree & document outline, syntax-highlighted LaTeX/BibTeX editor with lossless code folding, and interactive PDF.js preview.
-- **Interactive PDF Preview**: Smooth 60fps zoom, selectable/copyable text layer, `Ctrl+F` in-PDF search, clickable page navigator, fullscreen mode, and bidirectional SyncTeX jump (double-click any word in the PDF to jump to its `.tex` line).
-- **Real-Time E2E Encrypted Collaboration**: Live cursors and document sync over MQTT using AES-GCM encryption with Worker-signed ECDSA P-256 identity certificates.
-- **2-Step Private Project Sharing**: Invite collaborators directly to selected private GitHub projects; invitees accept or decline selectively in one click.
-- **Productivity Tools**:
-  - Smart `\cite{}` / `\parencite{}` / `\ref{}` and LaTeX `\` command autocompletion.
-  - Direct clipboard image paste (`Ctrl+V` → `Pictures/`) and Excel/Sheets table-to-`booktabs` converter.
-  - 100% client-side **Word (`.docx`) ↔ LaTeX** import and export.
-  - Quick **DOI → BibTeX** citation import on `.bib` files via authenticated Worker proxy (`/api/doi`).
-  - Express pre-submission checker (missing citations, undefined `\ref`, missing images) and inline gutter compile error markers.
-  - Split **Recompile** options (*Auto compile* and *Skip images / draft mode*), project-wide search (`Ctrl+Shift+F`), and FR / EN interface.
+- **Code, Visual & Review Modes**:
+  - **Code Mode**: Overleaf-grade LaTeX/BibTeX syntax highlighting (independent Light & Dark code themes), lossless code folding, smooth optical GPU zoom, hover MathJax SVG equation preview, and smart `\cite{}` / `\ref{}` / `\` autocompletion.
+  - **Visual Mode**: Rich WYSIWYG rendering of sections, custom LaTeX environments (`tcolorbox`, theorems, Beamer slides, equations), MathJax SVG formulas, and inline PNG/JPG/SVG/PDF figures with lossless round-trip editing.
+  - **Review Mode**: Line-by-line comments and replacement suggestions visible inline with one-click Accept / Reject.
+- **Interactive PDF Preview**:
+  - Self-hosted **PDF.js 6.2.108** with continuous optical GPU zoom, cross-page text selection, `Ctrl+F` in-PDF search, page jump, fullscreen mode, and bidirectional SyncTeX jump (double-click any word in the PDF to jump to its `.tex` line).
+  - Multi-tier fast compilation pipeline: `latex.ytotech.com` → dedicated private TeX Live Docker compiler (`compiler/server.mjs`, direct `pdflatex` with warm per-user cache) → GitHub Actions TeX Live fallback for massive projects.
+- **Project Management & Collaboration**:
+  - Instant stale-while-revalidate file tree loading, single-request GitHub tree sync, atomic multi-file uploads (large `.zip` imports with automatic rate-limit retry), Trash with restore/permanent delete, and version history with side-by-side diffs.
+  - **2-Step Private Sharing**: Invite collaborators selectively to private personal or organization GitHub repositories.
+  - **Real-Time E2E Encrypted Sync**: Live cursors and document edits over MQTT (`broker.emqx.io`) encrypted with AES-256-GCM and authenticated via Worker-signed ECDSA P-256 certificates.
+  - **Productivity & Mobile**: Direct clipboard image paste (`Ctrl+V`), Excel/Sheets table-to-`booktabs` converter, client-side Word (`.docx`) ↔ LaTeX conversion, authenticated DOI → BibTeX lookup (`/api/doi`), FR / EN interface, and responsive mobile/tablet layout.
 
-## Security Architecture (V5)
+---
 
-- **Same-origin `HttpOnly` + `Secure` + `SameSite=Strict` (`__Host-`) OAuth sessions** — zero tokens stored in `localStorage`.
-- **Strict CSP** (`script-src 'self'`, zero inline scripts/handlers, zero `eval`, `frame-ancestors 'none'`).
-- **Allowlisted GitHub API proxy** (`/api/gh/*`) with path normalization, `/repositories/*` bypass block, workflow/deployment file protection, and force-push protection.
-- **Distributed KV session revocation** (`REVOKED_SESSIONS`), numeric GitHub ID admin lock & bans (fail-closed), CSRF origin + token validation, and SSRF-safe DOI proxy.
-- **Automated security test suite**: run `node tests/security.test.mjs` (**43 tests**).
+## Security Architecture
+
+- **Same-Origin `HttpOnly` Sessions**: `__Host-lnc_sess` (`HttpOnly; Secure; SameSite=Strict; Path=/`) encrypted with AES-256-GCM; zero tokens stored in `localStorage`.
+- **Zero Third-Party Scripts in CSP**: `script-src 'self' 'wasm-unsafe-eval'`, zero inline `<script>` or `on*=` handlers, self-hosted PDF.js 6.2.108 (`enableScripting: false`) and self-hosted MathJax 3 with DOM SVG sanitization (`<script>`, `<foreignObject>`, `on*`, external `href` stripped).
+- **Allowlisted GitHub Proxy (`/api/gh/*`)**: Strict path normalization, `/repositories/*` bypass block, owner-only protection on `.github/**`, deployment files, and force-push, plus non-admin write blocks on the hub repository.
+- **SSRF & Compiler Sandboxing**:
+  - `/api/doi` enforces strict DOI syntax and validates every HTTPS redirect hop against private/loopback/metadata IP ranges.
+  - `compiler/server.mjs` runs `pdflatex -no-shell-escape -no-parse-first-line` with `openin_any=p`/`openout_any=p`, rejects client-uploaded `.bcf`/`.aux` build artifacts, and strictly validates every `biber`/`bibtex` datasource path to prevent local file disclosure and SSRF.
+- **Distributed Revocation & Moderation**: Mandatory Cloudflare KV (`REVOKED_SESSIONS`, fail-closed `503`), numeric GitHub ID admin lock & bans, constant-time CSRF verification, and per-user rate limits.
+- **Automated Security Test Suite**: `node tests/security.test.mjs` (**49 automated tests**).
 
 See [SECURITY.md](SECURITY.md), [ARCHITECTURE_SECURITY.md](ARCHITECTURE_SECURITY.md), and [DEPLOY.md](DEPLOY.md) for full details.
 
-## Quick Self-Hosting
+---
+
+## Repository Structure
+
+```text
+web/                  Frontend source (index.html, app.js)
+ui/                   Design tokens (tokens.css) and self-hosted MathJax bundle
+worker/               Cloudflare Worker API/Auth gateway + synced static assets (worker/public/)
+compiler/             Optional self-hosted fast TeX Live Docker server (Render / HF Spaces / VPS)
+server/               Local Antigravity MCP plugin server (optional desktop companion)
+tests/                Automated security & non-regression test suite (security.test.mjs)
+```
+
+---
+
+## Self-Hosting Quick Start
 
 ```bash
+# 1. Sync web assets into worker/public/
+node worker/scripts/sync-assets.mjs
+
+# 2. Configure and deploy the Cloudflare Worker
 cd worker
 npm install
 cp wrangler.example.toml wrangler.toml
-# 1. Create KV namespace: npx wrangler kv namespace create REVOKED_SESSIONS
-# 2. Paste KV ID & public vars into worker/wrangler.toml
-# 3. Set secrets:
-#    npx wrangler secret put SESSION_SECRET
-#    npx wrangler secret put GITHUB_CLIENT_ID
-#    npx wrangler secret put GITHUB_CLIENT_SECRET
-#    npx wrangler secret put ADMIN_GITHUB_ID
+npx wrangler kv namespace create REVOKED_SESSIONS
+# Paste the KV namespace ID and public vars into worker/wrangler.toml
+
+npx wrangler secret put SESSION_SECRET        # >= 32 random chars
+npx wrangler secret put GITHUB_CLIENT_ID
+npx wrangler secret put GITHUB_CLIENT_SECRET
+npx wrangler secret put ADMIN_GITHUB_ID       # numeric GitHub user ID
+# Optional private TeX Live compiler (see compiler/README.md):
+# npx wrangler secret put COMPILER_URL
+# npx wrangler secret put COMPILER_API_KEY
+
 npx wrangler deploy
 ```
+
+Run the security suite locally anytime:
+
+```bash
+node tests/security.test.mjs
+```
+
+---
 
 ## License
 

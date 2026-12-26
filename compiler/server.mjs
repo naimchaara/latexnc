@@ -121,6 +121,44 @@ async function readBody(req) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+const DISALLOWED_UPLOAD_EXT_RE = /\.(?:bcf|aux|blg|log|fls|fdb_latexmk|synctex(?:\.gz)?|toc|out|nav|snm|idx|ilg|ind|lof|lot)$/i;
+
+function isSafeLocalRelRef(rawRef, cwd) {
+  const s = String(rawRef || '').trim();
+  if (!s || s.length > 260) return false;
+  if (s.startsWith('/') || s.startsWith('\\') || s.startsWith('~') || /^[A-Za-z]:/.test(s)) return false;
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(s) || /\0|[\r\n]/.test(s)) return false;
+  const segs = s.replace(/\\/g, '/').split('/');
+  if (segs.some((seg) => seg === '..' || seg.startsWith('-'))) return false;
+  const resolved = path.resolve(cwd, s);
+  return resolved === cwd || resolved.startsWith(cwd + path.sep);
+}
+
+function validateBcfDatasources(bcfTxt, cwd) {
+  const re = /<bcf:datasource\b[^>]*>([\s\S]*?)<\/bcf:datasource>/gi;
+  let m;
+  while ((m = re.exec(String(bcfTxt || ''))) !== null) {
+    const val = m[1].trim();
+    if (!isSafeLocalRelRef(val, cwd)) return false;
+  }
+  // Also reject any remote= or absolute path attribute inside <bcf:datasource ...>
+  if (/<bcf:datasource\b[^>]*\bremote\s*=/i.test(String(bcfTxt || ''))) return false;
+  return true;
+}
+
+function validateAuxBibRefs(auxTxt, cwd) {
+  const re = /\\bib(?:data|style)\{([^}]*)\}/g;
+  let m;
+  while ((m = re.exec(String(auxTxt || ''))) !== null) {
+    for (const part of m[1].split(',')) {
+      const p = part.trim();
+      if (!p) continue;
+      if (!isSafeLocalRelRef(p, cwd)) return false;
+    }
+  }
+  return true;
+}
+
 function execSafe(bin, args, cwd, timeoutMs = COMPILE_TIMEOUT_MS) {
   return new Promise((resolve) => {
     execFile(bin, args, {
@@ -131,6 +169,9 @@ function execSafe(bin, args, cwd, timeoutMs = COMPILE_TIMEOUT_MS) {
         PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin',
         HOME: cwd,
         TEXMFVAR: SHARED_TEXMFVAR,
+        TEXINPUTS: '.:',
+        BIBINPUTS: '.',
+        BSTINPUTS: '.',
         openout_any: 'p',
         openin_any: 'p',
       },
@@ -151,6 +192,7 @@ async function runFastPdflatex(cwd, mainRelPath, { hasBibFiles, bibChanged, isWa
   }
   const pdflatexArgs = [
     '-no-shell-escape',
+    '-no-parse-first-line',
     '-synctex=0',
     '-interaction=nonstopmode',
     '-file-line-error',
@@ -163,7 +205,7 @@ async function runFastPdflatex(cwd, mainRelPath, { hasBibFiles, bibChanged, isWa
   let res = await execSafe('pdflatex', pdflatexArgs, cwd);
   let passes = 1;
 
-  // Run biber/bibtex ONLY when project has .bib files and (first build, .bib changed, or .bbl missing)
+  // Run biber/bibtex ONLY when project has .bib files and all referenced datasources are strictly local to cwd
   let ranBib = false;
   if (hasBibFiles && safeStem) {
     const bblPath = path.resolve(cwd, `${safeStem}.bbl`);
@@ -173,11 +215,14 @@ async function runFastPdflatex(cwd, mainRelPath, { hasBibFiles, bibChanged, isWa
     if (!isWarmCache || bibChanged || !hasBbl) {
       const hasBcf = await fs.access(bcfPath).then(() => true).catch(() => false);
       if (hasBcf) {
-        await execSafe('biber', ['--output-safechars', safeStem], cwd, 45_000);
-        ranBib = true;
+        const bcfTxt = await fs.readFile(bcfPath, 'utf8').catch(() => '');
+        if (validateBcfDatasources(bcfTxt, cwd)) {
+          await execSafe('biber', ['--output-safechars', safeStem], cwd, 45_000);
+          ranBib = true;
+        }
       } else {
         const auxTxt = await fs.readFile(auxPath, 'utf8').catch(() => '');
-        if (/\\bibdata\{/.test(auxTxt)) {
+        if (/\\bibdata\{/.test(auxTxt) && validateAuxBibRefs(auxTxt, cwd)) {
           await execSafe('bibtex', [safeStem], cwd, 35_000);
           ranBib = true;
         }
@@ -254,7 +299,7 @@ const server = http.createServer(async (req, res) => {
     const cleanResources = [];
     for (const r of resources) {
       const rel = sanitizeRelPath(r && r.path);
-      if (!rel) continue;
+      if (!rel || DISALLOWED_UPLOAD_EXT_RE.test(rel)) continue;
       cleanResources.push({ rel, content: r.content, file: r.file, main: Boolean(r.main) });
       if (r.main) mainRel = rel;
     }
@@ -409,6 +454,8 @@ const server = http.createServer(async (req, res) => {
   return sendJson(res, 404, { error: 'NOT_FOUND' });
 });
 
+server.headersTimeout = 15_000;
+server.requestTimeout = 140_000;
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`[latexnc-compiler] Listening on :${PORT} (direct-pdflatex)`);
 });

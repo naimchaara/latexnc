@@ -1,24 +1,33 @@
-# LaTeXNC Fast Private Compiler (Free on Hugging Face Spaces)
+# LaTeXNC Fast Private Compiler (Docker — Render / HF Spaces / VPS)
 
-Deploy your own dedicated, high-speed (1–3 s) TeX Live compiler shared securely by all LaTeXNC users through your Cloudflare Worker (`POST /api/compile`).
+Deploy a dedicated TeX Live compiler (`direct-pdflatex` with warm per-user build cache and OOM-safe serial queue) shared securely by LaTeXNC users through your Cloudflare Worker (`POST /api/compile`).
 
-## 1. Deploy for free on Hugging Face Spaces (2 vCPU / 16 GB RAM)
-1. Create a new **Space** at [huggingface.co/new-space](https://huggingface.co/new-space):
-   - **SDK**: `Docker` (Blank)
-   - **Hardware**: `CPU basic · 2 vCPU · 16 GB` (Free)
-   - **Visibility**: `Public` (safe — `/builds/sync` is locked behind `COMPILER_API_KEY`) or `Private`.
-2. Upload `Dockerfile` and `server.mjs` from this `compiler/` folder into the Space.
-3. In the Space's **Settings → Variables and secrets**, add a **New secret**:
-   - Name: `COMPILER_API_KEY`
-   - Value: a random 32+ char key (e.g. generated with `openssl rand -hex 32`).
-4. Wait ~3 minutes for the Docker build to finish, then note your Space URL:
-   `https://<your-hf-username>-<space-name>.hf.space`
+## 1. Deploy the Docker container
+
+You can deploy `compiler/Dockerfile` + `compiler/server.mjs` on **Render** (Docker Web Service, root directory `compiler`), **Hugging Face Spaces** (Docker SDK), **Fly.io**, or any VPS:
+
+1. Point your Docker host at the `compiler/` directory.
+2. Configure the required secret environment variable:
+   - `COMPILER_API_KEY`: random 32+ character secret (e.g. `openssl rand -hex 32`).
+   - `PORT`: automatically injected by Render/Fly (defaults to `7860`).
+3. Verify the health endpoint once live:
+   ```bash
+   curl https://<your-compiler-host>/health
+   # {"ok":true,"service":"latexnc-compiler","engine":"direct-pdflatex","authConfigured":true,...}
+   ```
 
 ## 2. Connect to your Cloudflare Worker
-In PowerShell inside `worker/`:
-```powershell
-$npx = 'C:\Users\naimc\AppData\Local\Programs\nodejs\npx.cmd'
-'https://<your-hf-username>-<space-name>.hf.space' | & $npx wrangler secret put COMPILER_URL
-'<SAME_COMPILER_API_KEY>' | & $npx wrangler secret put COMPILER_API_KEY
+
+Inside `worker/`:
+
+```bash
+npx wrangler secret put COMPILER_URL      # https://<your-compiler-host>
+npx wrangler secret put COMPILER_API_KEY  # exact same key as the container
 ```
-That's it! Every user of LaTeXNC will automatically compile via your fast private TeX Live server, with automatic fallback to `latex.ytotech.com` and GitHub Actions TeX Live if ever unavailable.
+
+## 3. Built-in Compiler Security Controls
+
+- Fail-closed Bearer token authentication (`timingSafeEqual`, minimum 16 chars) on `POST /builds/sync`.
+- Runs as non-root `USER node` with `pdflatex -no-shell-escape -no-parse-first-line` and `openin_any=p` / `openout_any=p`.
+- Client-uploaded `.bcf`/`.aux`/build artifacts are discarded; every `biber` (`<bcf:datasource>`) and `bibtex` (`\bibdata`/`\bibstyle`) reference is strictly validated to stay inside the isolated per-user working directory (blocking local file disclosure and SSRF).
+- Per-user HMAC-isolated LRU cache directories (`X-LaTeXNC-User-Id` injected by the authenticated Worker) and serial queue (`MAX_QUEUE_LEN = 12`) with request timeouts.

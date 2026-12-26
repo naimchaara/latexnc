@@ -46,16 +46,22 @@ Si vous découvrez une faille de sécurité dans LaTeXNC Hub :
 
 ## 1d. CSP stricte, Protection `.github/**` & Audit Dépendances (V5 Phase 3)
 
-### Politique CSP HTTP (`worker/public/_headers`) — zéro `unsafe-inline` dans `script-src`, zéro `https:` global
+### Politique CSP HTTP (`worker/public/_headers`) — zéro `unsafe-inline` dans `script-src`, zéro script tiers, zéro `https:` global
 - Tout le JavaScript client est extrait dans `web/app.js` (`<script src="/app.js" defer></script>`), avec **zéro `<script>` inline** et **zéro gestionnaire `on*=`** dans `web/index.html`.
 - `pdfjs-dist@6.2.108` est chargé paresseusement via `import('/vendor/pdfjs-6.2.108/build/pdf.mjs')` uniquement à l'ouverture du premier PDF (0 octet téléchargé au démarrage).
 - Justification de chaque origine autorisée :
   - `default-src 'self'` : refus par défaut de toute origine tierce.
-  - `script-src 'self' 'wasm-unsafe-eval' https://translate.google.com https://translate.googleapis.com https://translate-pa.googleapis.com` : `'wasm-unsafe-eval'` requis pour les décodeurs WASM PDF.js (`openjpeg.wasm`, `jbig2.wasm`, `qcms_bg.wasm`) sans autoriser `eval()` JS ; Google Translate chargé uniquement à la demande si l'utilisateur choisit « Autres langues ».
-  - `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://translate.googleapis.com https://www.gstatic.com` : `'unsafe-inline'` conservé uniquement pour `style-src` (positionnement dynamique des séparateurs, zoom, curseurs distants et SVG MathJax — aucun risque d'exécution de script).
-  - `img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com https://translate.googleapis.com https://www.gstatic.com` : avatars GitHub + aperçus d'images locales (`data:`/`blob:`), zéro `https:` global.
-  - `connect-src 'self' https://latex.ytotech.com https://texlive.net wss://broker.emqx.io:8084 https://translate.googleapis.com` : `api.github.com` retiré (tout passe en same-origin via `/api/gh/*` et `/api/projects*`).
+  - `script-src 'self' 'wasm-unsafe-eval'` : **aucun domaine de script externe** ; `'wasm-unsafe-eval'` est requis uniquement pour les décodeurs WASM PDF.js (`openjpeg.wasm`, `jbig2.wasm`, `qcms_bg.wasm`) sans autoriser `eval()` JS.
+  - `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com` : `'unsafe-inline'` conservé uniquement pour `style-src` (positionnement dynamique des séparateurs, zoom, curseurs distants et SVG MathJax — aucun risque d'exécution de script).
+  - `img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com` : avatars GitHub + aperçus d'images locales (`data:`/`blob:`), zéro `https:` global.
+  - `connect-src 'self' https://latex.ytotech.com https://texlive.net wss://broker.emqx.io:8084` : `api.github.com` retiré (tout passe en same-origin via `/api/gh/*` et `/api/projects*`).
   - `worker-src 'self' blob:`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self' https://texlive.net`, `frame-ancestors 'none'`.
+
+### Durcissement Red-Team (V5.1)
+- **Compilateur privé (`compiler/server.mjs`)** : ajout de `-no-parse-first-line` à `pdflatex`, rejet des artefacts compilés soumis par le client (`.bcf`, `.aux`, `.log`, etc.) et validation stricte de tous les `<bcf:datasource>` (`biber`) et `\bibdata`/`\bibstyle` (`bibtex`) pour bloquer toute lecture de fichiers locaux (`/proc/1/environ`, `/etc/passwd`) ou SSRF réseau.
+- **Proxy DOI anti-SSRF (`GET /api/doi`)** : suivi manuel des redirections (max 5 sauts, timeout 8 s) avec blocage strict des schémas non-HTTPS, identifiants intégrés, `localhost`, `.local`/`.internal` et adresses IP littérales privées/loopback/métadonnées.
+- **Assainissement SVG MathJax (`sanitizeMathSvg`)** : suppression systématique de `<script>`, `<foreignObject>`, `<iframe>`, de tout attribut `on*` et de tout `href`/`xlink:href` externe (ex. `\href{javascript:...}`) dans les aperçus mathématiques et le mode Visuel.
+- **Durcissement Worker** : comparaison CSRF en temps constant (`timingSafeStrEq`), parsing de cookies tolérant aux séquences `%` malformées, vérification du bannissement de l'appelant sur `POST /api/rt/verify`, plafonds de taille de corps (`/api/compile` 50 Mo, `/api/gh/*` 25 Mo), blocage des mutations non-admin sur le dépôt hub, et masquage des messages d'erreur internes en `500`.
 
 ### Protection `.github/**`, fichiers de déploiement & force-push (`worker/src/index.js`)
 - Seul le **propriétaire vérifié du dépôt** (`repo.owner.login === auth.user.login`) peut écrire ou supprimer `.github/**`, `wrangler.toml/json/jsonc`, `_headers`, `_redirects`, `deploy.sh` via `PUT/DELETE contents`, via `POST git/trees` (inspection complète de `body.tree[].path`), ou via import ZIP (`sanitizeArchivePath`).
@@ -63,10 +69,11 @@ Si vous découvrez une faille de sécurité dans LaTeXNC Hub :
 - `PATCH /api/gh/repos/:owner/:repo/git/refs/heads/*` avec `force: true` est **refusé (`403 FORBIDDEN_FORCE_PUSH`)** pour tout non-propriétaire ; les pushes fast-forward normaux restent autorisés.
 - **Justification `contents: write` dans `compile.yml`** : le workflow déclare `permissions: contents: read` au niveau global et `contents: write` uniquement sur le job `build` car la dernière étape publie `preview.pdf` et `preview.synctex.gz` sur la branche orpheline `pdf-preview` (`git push -f origin pdf-preview`). Toutes les actions sont épinglées par SHA 40 caractères et aucun déclencheur `pull_request_target` n'est utilisé.
 
-### Audit des dépendances (3.3)
+### Audit des dépendances
 - **Worker Cloudflare** : zéro dépendance npm runtime (Web Crypto API et Fetch natifs).
-- **PDF.js** : `pdfjs-dist@6.2.108` auto-hébergé (`npm audit` : 0 vulnérabilité), zéro dépendance `cdn.jsdelivr.net`.
-- **Google Translate** : seul script tiers restant, chargé strictement à la demande (jamais au démarrage).
+- **PDF.js** : `pdfjs-dist@6.2.108` auto-hébergé en same-origin (`enableScripting: false`), zéro dépendance `cdn.jsdelivr.net`.
+- **MathJax 3** : bundle auto-hébergé en same-origin (`/vendor/tex-svg-full.js`) avec assainissement SVG DOM.
+- **Scripts tiers** : **aucun** (Google Translate entièrement retiré).
 
 ---
 
@@ -117,7 +124,7 @@ LaTeXNC distingue strictement **deux niveaux de droits** :
 - L'annuaire communautaire et les demandes de collaboration reposent sur des issues GitHub publiques du dépôt `latexnc-hub` : seuls le `@login` GitHub et le message volontaire de demande y apparaissent (aucun nom de projet privé ni contenu LaTeX).
 ---
 
-## 6. Déploiement sécurisé & contraintes opérationnelles (v4)
+## 6. Déploiement sécurisé & contraintes opérationnelles (V5)
 
 ### Secrets et variables Cloudflare requis
 ```bash
@@ -126,30 +133,17 @@ npx wrangler secret put GITHUB_CLIENT_ID
 npx wrangler secret put GITHUB_CLIENT_SECRET
 npx wrangler secret put SESSION_SECRET      # >= 32 caractères aléatoires (fail-closed si absent)
 npx wrangler secret put ADMIN_GITHUB_ID     # ID GitHub numérique unique (fail-closed si absent/invalide)
+# Optionnel : compilateur privé Docker (voir compiler/README.md)
+# npx wrangler secret put COMPILER_URL
+# npx wrangler secret put COMPILER_API_KEY
 # Optionnel : restreindre l'accès à une liste blanche d'IDs numériques
 # npx wrangler secret put ALLOWED_GITHUB_IDS
 ```
-Pour la révocation distribuée des sessions (`sid`) entre tous les isolats Cloudflare, liez un namespace KV `REVOKED_SESSIONS` dans `worker/wrangler.toml` (sans KV, la révocation reste active dans l'isolat courant avec un TTL glissant de 24 h).
-
-### Cookies cross-site (`SameSite=None`) & recommandation de domaine commun
-- Tant que le front est hébergé sur `*.github.io` et le Worker sur `*.workers.dev`, les cookies de session sont **cross-site** (`SameSite=None; Secure`), ce que **Safari (ITP)** et **Firefox (ETP strict)** peuvent bloquer.
-- **Recommandation production** : héberger le front et le Worker sous un **domaine commun** (ex. `latexnc.mondomaine.tld` + `api.latexnc.mondomaine.tld` ou Cloudflare Pages + route Worker `/api/*`, `/auth/*`), permettant de passer en `SameSite=Lax`.
+Le namespace KV `REVOKED_SESSIONS` est **obligatoire** dans `worker/wrangler.toml` pour la révocation distribuée des sessions (`503 SERVER_MISCONFIGURED` s'il est absent).
 
 ### Rate limiting Cloudflare (isolats)
 - Le limiteur en mémoire (`rateBuckets`) est local à chaque isolat Cloudflare Worker et ne protège pas contre une attaque distribuée multi-POP.
 - Pour un passage à l'échelle, activer **Cloudflare Rate Limiting (WAF)** en amont du Worker ou utiliser des **Cloudflare Durable Objects**.
-
-### Subresource Integrity (SRI) pour PDF.js (`pdf.min.js` & `pdf.worker.min.js`)
-Les deux scripts PDF.js chargés depuis jsDelivr sont épinglés sur la même version exacte **`pdfjs-dist@3.11.174`** (aucun chargement `cmaps` ou autre CDN externe) :
-- `web/index.html` : `https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js` (`crossorigin="anonymous"`)
-- `web/index.html` (`renderPdfWithPdfJs`) : `https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js`
-
-Pour calculer les sommes SHA-384 SRI exactes avant mise en production :
-```bash
-curl -sSL https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js | openssl dgst -sha384 -binary | openssl base64 -A
-curl -sSL https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js | openssl dgst -sha384 -binary | openssl base64 -A
-```
-Ajouter `integrity="sha384-<HASH>"` sur la balise `<script>` de `pdf.min.js` (et, pour une intégrité totale du worker sans dépendance CDN, héberger `pdf.worker.min.js` en local sur le même domaine).
 
 ### Vérification du dépôt hub
 - Vérifier manuellement les fichiers réels présents dans `.github/workflows/` sur le dépôt `naim-latexnc/latexnc-hub` afin de confirmer que toutes les actions y sont épinglées sur des SHA de commit (40 caractères) avec permissions minimales.

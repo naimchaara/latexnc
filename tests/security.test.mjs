@@ -26,6 +26,7 @@ import {
   revokedUserBefore,
   kvNegCache,
   normalizeAndValidateGhPath,
+  isSafePublicHttpsUrl,
   parseBanIssue,
   SESSION_TTL_SEC,
   RT_CERT_TTL_MS,
@@ -1746,6 +1747,89 @@ await test('v5-private-compile-proxy: POST /api/compile enforces auth, CSRF, 503
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+await test('v5.1-redteam-csp-zero-third-party-scripts: no Google Translate or external script origins in CSP', () => {
+  const hdrTxt = fs.readFileSync(path.join(ROOT, 'worker', 'public', '_headers'), 'utf8');
+  const cspLine = hdrTxt.split(/\r?\n/).find((l) => l.includes('Content-Security-Policy:')) || '';
+  const scriptSrc = (cspLine.match(/script-src\s+([^;]+)/) || ['', ''])[1];
+  assert.ok(!scriptSrc.includes('http://') && !scriptSrc.includes('https://'), `script-src must not allow external domains: ${scriptSrc}`);
+  assert.ok(!cspLine.includes('translate.google'), 'Removed Google Translate must not remain in _headers CSP');
+  assert.ok(!webHtml.includes('translate.google'), 'Removed Google Translate must not remain in web/index.html CSP');
+});
+
+await test('v5.1-redteam-malformed-cookie: invalid percent-encoding in Cookie header does not crash Worker (no 500)', async () => {
+  installMockGitHub();
+  const res = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/me`, {
+    method: 'GET',
+    headers: { Cookie: 'bad=%E0%A4%A; other=ok' },
+  }), MOCK_ENV);
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).authenticated, false);
+  globalThis.fetch = origFetch;
+});
+
+await test('v5.1-redteam-doi-ssrf-redirect: GET /api/doi blocks redirects to private IPs, localhost, and http://', async () => {
+  installMockGitHub();
+  assert.equal(isSafePublicHttpsUrl('https://api.crossref.org/works/10.1000/1'), true);
+  assert.equal(isSafePublicHttpsUrl('http://doi.org/10.1000/1'), false);
+  assert.equal(isSafePublicHttpsUrl('https://127.0.0.1/secret'), false);
+  assert.equal(isSafePublicHttpsUrl('https://169.254.169.254/latest/meta-data/'), false);
+  assert.equal(isSafePublicHttpsUrl('https://localhost/admin'), false);
+  assert.equal(isSafePublicHttpsUrl('https://[::1]/admin'), false);
+  assert.equal(isSafePublicHttpsUrl('https://user:pass@example.com/x'), false);
+
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u.startsWith('https://doi.org/')) {
+      return new Response('', {
+        status: 303,
+        headers: { Location: 'https://169.254.169.254/latest/meta-data/' },
+      });
+    }
+    return prevFetch(url, init);
+  };
+  try {
+    const r = await handleRequest(new Request(`${WORKER_ORIGIN}/api/doi?doi=10.1016/j.test.2024.01`, {
+      method: 'GET',
+      headers: { Authorization: 'Bearer tok_owner', 'CF-Connecting-IP': '198.51.100.91' },
+    }), MOCK_ENV);
+    assert.equal(r.status, 403, 'SSRF redirect to metadata IP must be blocked with 403');
+    assert.equal((await r.json()).error, 'UNSAFE_DOI_REDIRECT');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+await test('v5.1-redteam-rt-verify-caller-ban: banned user cannot probe POST /api/rt/verify', async () => {
+  installMockGitHub();
+  banCache.ids.add('4004');
+  banCache.fetchedAt = Date.now();
+  const r = await handleRequest(new Request(`${WORKER_ORIGIN}/api/rt/verify`, {
+    method: 'POST',
+    headers: {
+      Origin: WORKER_ORIGIN,
+      Authorization: 'Bearer tok_banned',
+      'Content-Type': 'application/json',
+      'CF-Connecting-IP': '198.51.100.92',
+    },
+    body: JSON.stringify({ certStr: '{}', certSig: 'abc' }),
+  }), MOCK_ENV);
+  assert.equal(r.status, 403);
+  assert.equal((await r.json()).error, 'USER_BANNED');
+  globalThis.fetch = origFetch;
+});
+
+await test('v5.1-redteam-compiler-and-mathjax-hardening: biber/bibtex LFI+SSRF guard, -no-parse-first-line, MathJax SVG sanitizer', () => {
+  const compSrc = fs.readFileSync(path.join(ROOT, 'compiler', 'server.mjs'), 'utf8');
+  assert.ok(compSrc.includes("'-no-shell-escape'"), 'pdflatex must disable shell-escape');
+  assert.ok(compSrc.includes("'-no-parse-first-line'"), 'pdflatex must disable %&-line option parsing');
+  assert.ok(compSrc.includes('DISALLOWED_UPLOAD_EXT_RE'), 'compiler must reject client-uploaded .bcf/.aux artifacts');
+  assert.ok(compSrc.includes('validateBcfDatasources'), 'compiler must validate biber <bcf:datasource> paths');
+  assert.ok(compSrc.includes('validateAuxBibRefs'), 'compiler must validate bibtex \\bibdata paths');
+  assert.ok(webJs.includes('function sanitizeMathSvg('), 'frontend must sanitize MathJax SVG output');
+  assert.ok(webJs.includes('enableMenu: false'), 'MathJax menu should be disabled');
 });
 
 await test('Non-regression: all core UI elements remain intact in web/index.html', () => {

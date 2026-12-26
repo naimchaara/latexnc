@@ -19,10 +19,12 @@ Navigateur (Same-Origin : https://latexnc-authf4e.naim-chaara.workers.dev/)
   │      ├── /api/projects*        -> Liste, création forcée private:true, renommage/archivage whitelisté, suppression propriétaire
   │      ├── /api/gh/*             -> Proxy GitHub API en liste blanche stricte + garde de modération JSON
   │      ├── /api/rt/ticket|verify -> Certificats HMAC 7 min liés aux clés ECDSA P-256 non extractibles + vérif ban par ID numérique
-  │      └── POST /compile         -> Proxy authentifié vers texlive.net (mobile + PC)
+  │      ├── /api/compile          -> Proxy authentifié + CSRF vers le compilateur Docker privé (`compiler/server.mjs`)
+  │      ├── /api/doi              -> Lookup BibTeX anti-SSRF (redirections HTTPS publiques vérifiées)
+  │      └── POST /compile         -> Proxy authentifié vers texlive.net (petits projets sans PNG)
   │
   ├──► Broker MQTT WSS (broker.emqx.io:8084) — payloads AES-256-GCM + AAD + ECDSA P-256 + anti-rejeu persistant
-  └──► Compilateur rapide HTTPS (latex.ytotech.com / texlive.net) -> rendu PDF.js <canvas>
+  └──► Compilateur rapide HTTPS (latex.ytotech.com / Render privé / GitHub Actions) -> rendu PDF.js <canvas>
 ```
 
 ## 2. Déploiement du Cloudflare Worker durci
@@ -58,9 +60,9 @@ Vérifie automatiquement :
 - Validation ZIP (path traversal, lecteurs Windows, `.github/workflows/`, `.latexnc-rt-key.json`).
 - Verrouillage SHA GitHub Actions, CSP, `no-referrer` et non-régression de toute l'interface.
 
-## 4. Architecture v3 & Risques résiduels documentés honnêtement
+## 4. Architecture V5 & Risques résiduels documentés honnêtement
 
-1. **Sessions HttpOnly exclusives (OAuth & PAT)** : les deux parcours (`/auth/exchange` et `/auth/pat`) scellent le token GitHub dans le cookie chiffré `__Host-lnc_sess; HttpOnly; Secure; SameSite=None` et échouent en mode fail-closed (`500`) si `SESSION_SECRET` (< 32 car.) est absent. Aucun token n'est écrit dans `localStorage`.
+1. **Sessions HttpOnly exclusives (OAuth & PAT)** : les deux parcours (`/auth/exchange` et `/auth/pat`) scellent le token GitHub dans le cookie chiffré `__Host-lnc_sess; HttpOnly; Secure; SameSite=Strict; Path=/` et échouent en mode fail-closed (`500`) si `SESSION_SECRET` (< 32 car.) est absent ou (`503`) si `REVOKED_SESSIONS` KV est absent. Aucun token n'est écrit dans `localStorage`.
 2. **Authentification cryptographique temps réel (ECDSA P-256 + certificat Worker)** : chaque participant génère une paire ECDSA P-256 éphémère et obtient un certificat signé par le Worker (`POST /api/rt/ticket`) liant son identité GitHub, son rôle réel (`read` / `write`) et sa clé publique. Les destinataires vérifient le certificat (`POST /api/rt/verify`) et la signature ECDSA de chaque message : un lecteur seul ne peut ni forger un certificat d'éditeur ni signer sous le certificat d'un éditeur. L'état anti-rejeu (`seenNonces`, `lastSeqByClient`) est persisté dans `sessionStorage` par salon.
 3. **Vérification de bannissement en 3 états (fail-closed à froid)** : en démarrage à froid (cache vide) si GitHub est injoignable, les non-administrateurs reçoivent `503 BAN_CHECK_UNAVAILABLE` (fail-closed). L'administrateur numérique (`ADMIN_GITHUB_ID`) reste exempté.
 4. **Propriété actuelle vs créateur initial** : `DELETE /api/projects/:owner/:repo` vérifie que l'appelant est le **propriétaire GitHub actuel** du dépôt (`repo.owner.login === authUser.login`), ce qui correspond au titulaire légitime du dépôt (y compris après transfert officiel sur GitHub).

@@ -2454,7 +2454,7 @@ jobs:
       renderFilesList();
     } else {
       state.files = [];
-      const treeEl = $('files-list');
+      const treeEl = $('side-files');
       if (treeEl) treeEl.innerHTML = `<div style="padding:10px 12px;font-size:12px;color:var(--text-3);">${T('Chargement des fichiers…', 'Loading files…')}</div>`;
     }
 
@@ -7573,31 +7573,6 @@ jobs:
   document.addEventListener('click', (e) => { if (!e.target.closest('#tree-sort-menu') && !e.target.closest('#btn-tree-sort')) $('tree-sort-menu').classList.remove('open'); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('tree-sort-menu').classList.remove('open'); });
 
-  if ($('btn-tree-collapse-all')) {
-    $('btn-tree-collapse-all').onclick = () => {
-      const dirs = state.visibleTreeItems.filter((x) => x.isDir).map((x) => x.path);
-      const allCollapsed = dirs.length > 0 && dirs.every((p) => state.collapsedFolders.has(p));
-      if (allCollapsed) state.collapsedFolders.clear();
-      else {
-        for (const f of state.files) {
-          const parts = f.path.split('/');
-          let cur = '';
-          for (let i = 0; i < parts.length - 1; i++) {
-            cur = cur ? `${cur}/${parts[i]}` : parts[i];
-            state.collapsedFolders.add(cur);
-          }
-        }
-      }
-      saveTreeCollapseState();
-      renderFilesList();
-    };
-  }
-  if ($('btn-tree-close')) {
-    $('btn-tree-close').onclick = () => {
-      $('ed-sidebar').classList.add('collapsed');
-      if ($('btn-fold-side')) $('btn-fold-side').textContent = '›';
-    };
-  }
   if ($('btn-toggle-tree-sec')) {
     $('btn-toggle-tree-sec').onclick = () => {
       $('btn-toggle-tree-sec').classList.toggle('collapsed');
@@ -9142,6 +9117,7 @@ jobs:
           packages: ['base','ams','boldsymbol','cancel','color','newcommand','physics','braket','mathtools','noundefined','noerrors'],
           formatError: (_jax, err) => { throw err; },
         },
+        options: { enableMenu: false },
         svg: { fontCache: 'none' },
         startup: { typeset: false },
       };
@@ -9198,6 +9174,27 @@ jobs:
       return out;
     }
 
+    // Defense-in-depth SVG sanitizer for MathJax output (blocks malicious \href{javascript:...}, <script>, <foreignObject>, on* attrs)
+    function sanitizeMathSvg(svgEl) {
+      if (!svgEl || !svgEl.cloneNode) return '';
+      const clone = svgEl.cloneNode(true);
+      clone.querySelectorAll('script, foreignObject, iframe, object, embed').forEach((n) => n.remove());
+      const walk = [clone, ...clone.querySelectorAll('*')];
+      for (const el of walk) {
+        for (const attr of Array.from(el.attributes || [])) {
+          const name = attr.name.toLowerCase();
+          if (name.startsWith('on')) {
+            el.removeAttribute(attr.name);
+          } else if (name === 'href' || name === 'xlink:href') {
+            if (!String(attr.value || '').trim().startsWith('#')) {
+              el.removeAttribute(attr.name);
+            }
+          }
+        }
+      }
+      return clone.outerHTML;
+    }
+
     window.lncRenderMathSvg = async (rawTex, display = false) => {
       let tex = String(rawTex || '').replace(/\r\n/g, '\n').split('\n').map((l) => {
         for (let j = 0; j < l.length; j++) if (l[j] === '%' && !isEsc(l, j)) return l.slice(0, j);
@@ -9219,7 +9216,7 @@ jobs:
         const node = await MJ.tex2svgPromise(input, { display: Boolean(display) });
         const hasErr = Boolean(node.querySelector && node.querySelector('[data-mml-node="merror"]'));
         const svgEl = node.querySelector && node.querySelector('svg');
-        return { hasErr, svgHtml: svgEl ? svgEl.outerHTML : '' };
+        return { hasErr, svgHtml: svgEl ? sanitizeMathSvg(svgEl) : '' };
       };
       let res = null;
       if (macroPrefix) {
@@ -9328,7 +9325,7 @@ jobs:
         const svgEl = node.querySelector && node.querySelector('svg');
         const html = hasErr
           ? `<span class="math-err">${esc(I18N.err)}: ${esc(hasErr.textContent || '')}</span>`
-          : (svgEl ? svgEl.outerHTML : node.innerHTML);
+          : (svgEl ? sanitizeMathSvg(svgEl) : `<span class="math-err">${esc(tex)}</span>`);
         if (svgCache.size > 150) svgCache.delete(svgCache.keys().next().value);
         svgCache.set(cacheKey, html);
         tip.innerHTML = html;
@@ -10636,7 +10633,7 @@ jobs:
           pre.className = 'vis-code-pre notranslate';
           pre.setAttribute('translate', 'no');
           pre.contentEditable = editable ? 'true' : 'false';
-          const escE = blk.env.replace('*', '\\*');
+          const escE = blk.env.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
           const openM = blk.raw.match(new RegExp(`^\\s*\\\\begin\\{${escE}\\}(?:\\[[^\\]]*\\])?(?:\\{[^}]*\\})?\\n?`));
           const closeRe = new RegExp(`\\n?\\s*\\\\end\\{${escE}\\}\\s*$`);
           const openPrefix = openM ? openM[0] : `\\begin{${blk.env}}\n`;
@@ -10824,9 +10821,10 @@ jobs:
           capEl.contentEditable = editable ? 'true' : 'false';
           const syncCap = () => {
             const nextCap = domToInlineTex(capEl).replace(/\n+/g, ' ');
+            const escFigEnv = blk.env.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const updated = lastCapM && capGrp
               ? blk.raw.slice(0, lastCapM.index + lastCapM[0].length) + nextCap + blk.raw.slice(capGrp.end - 1)
-              : blk.raw.replace(new RegExp(`\\\\end\\{${blk.env.replace('*', '\\*')}\\}`), `  \\caption{${nextCap}}\n\\end{${blk.env}}`);
+              : blk.raw.replace(new RegExp(`\\\\end\\{${escFigEnv}\\}`), `  \\caption{${nextCap}}\n\\end{${blk.env}}`);
             commitVisualBlock(blk, updated);
           };
           populateInlineRichDom(capEl, capGrp ? capGrp.content : T('Légende de la figure', 'Figure caption'), syncCap);
@@ -11141,7 +11139,7 @@ jobs:
     const first = lines[startIdx] || '';
     const envM = first.match(FOLD_ENV_RE);
     if (envM) {
-      const env = envM[1].replace('*', '\\*');
+      const env = envM[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const openRe = new RegExp(`\\\\begin\\{${env}\\}`);
       const closeRe = new RegExp(`\\\\end\\{${env}\\}`);
       let depth = 0;
@@ -12406,9 +12404,6 @@ jobs:
     }
   });
 
-  // Image hover thumbnail preview in Code mode is intentionally disabled (Visual mode & file-tree image view remain active)
-  if ($('img-hover-tip')) $('img-hover-tip').classList.remove('open');
-
   // --- Overleaf-style editing assists: auto-close pairs, \begin{x} -> \end{x}, skip-over, pair delete ---
   (() => {
     const ed = $('code-editor');
@@ -12449,7 +12444,7 @@ jobs:
         const lineStart = v.lastIndexOf('\n', s - 1) + 1;
         const before = v.slice(lineStart, s);
         const m = before.match(/^(\s*)\\begin\{([^}]+)\}$/);
-        if (m && !new RegExp('\\\\end\\{' + m[2].replace(/[*]/g, '\\*') + '\\}').test(v.slice(s))) {
+        if (m && !new RegExp('\\\\end\\{' + m[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\}').test(v.slice(s))) {
           ev.preventDefault();
           const ind = m[1];
           const ins = `\n${ind}  \n${ind}\\end{${m[2]}}`;
@@ -12464,10 +12459,10 @@ jobs:
     // typing "\begin{env}" closing brace → auto \end
   })();
 
-  // --- UI language (FR / EN native, any language through Google Translate) ---
+  // --- UI language (FR / EN native) ---
   const I18N = {
-    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Révision', modeReviewingDesc: 'Commenter chaque ligne et proposer un remplacement', reviewPanel: 'Révision', trackChanges: 'Suivi des modifications', trackForYou: 'Pour moi', trackForAll: 'Pour tous', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashInvites: 'Invitations', dashTrash: 'Corbeille', dashModeration: 'Modération', visualMode: 'Visuel', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section', gtTitle: 'Google Traduction (toutes langues)', gtHint: 'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.' },
-    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', modeEditing: 'Editing', modeEditingDesc: 'Edit content directly', modeReviewing: 'Reviewing', modeReviewingDesc: 'Comment on any line and suggest a replacement', reviewPanel: 'Review', trackChanges: 'Track Changes', trackForYou: 'For you', trackForAll: 'For everyone', dashAll: 'All projects', dashMine: 'Your projects', dashShared: 'Shared with you', dashInvites: 'Invitations', dashTrash: 'Trash', dashModeration: 'Moderation', visualMode: 'Visual', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections', gtTitle: 'Google Translate (all languages)', gtHint: 'Translates the interface only — your LaTeX code, formulas and file names stay untouched.' },
+    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Révision', modeReviewingDesc: 'Commenter chaque ligne et proposer un remplacement', reviewPanel: 'Révision', trackChanges: 'Suivi des modifications', trackForYou: 'Pour moi', trackForAll: 'Pour tous', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashInvites: 'Invitations', dashTrash: 'Corbeille', dashModeration: 'Modération', visualMode: 'Visuel', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section' },
+    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', modeEditing: 'Editing', modeEditingDesc: 'Edit content directly', modeReviewing: 'Reviewing', modeReviewingDesc: 'Comment on any line and suggest a replacement', reviewPanel: 'Review', trackChanges: 'Track Changes', trackForYou: 'For you', trackForAll: 'For everyone', dashAll: 'All projects', dashMine: 'Your projects', dashShared: 'Shared with you', dashInvites: 'Invitations', dashTrash: 'Trash', dashModeration: 'Moderation', visualMode: 'Visual', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections' },
   };
   let uiLang = 'fr';
   try { uiLang = localStorage.getItem('latexnc_ui_lang') || 'fr'; } catch (_) {}
@@ -12606,7 +12601,6 @@ jobs:
     'Mes Projets LaTeXNC':'My LaTeXNC projects','+ Nouveau projet':'+ New project','← Retour à l\'éditeur':'← Back to editor','Tous les projets':'All projects','Nom du projet':'Project name','Modifié':'Modified','Recherche projet':'Project search','Révision':'Review','Nommées':'Named','Équipe (GitHub)':'Team (GitHub)','Largeur':'Width','Hauteur':'Height','Locaux':'Local','Partagés':'Shared',
     '✉️ Demander l’accès (connexion GitHub)':'✉️ Request access (GitHub sign-in)','🔑 Se connecter avec GitHub':'🔑 Sign in with GitHub','Se connecter →':'Sign in →','Appliquer':'Apply','Configuration de l’organisation':'Organization setup','☀ Thème':'☀ Theme',
     'Statistiques & Nombre de mots':'Statistics & word count','Chargement de l’historique...':'Loading history...','Chargement du diff...':'Loading diff...','Aucune différence sur ce fichier.':'No differences in this file.',
-    'Autres langues (Google)…':'Other languages (Google)…','Google Traduction (toutes langues)':'Google Translate (all languages)',
     'Annuler (Ctrl+Z)':'Undo (Ctrl+Z)','Rétablir (Ctrl+Y)':'Redo (Ctrl+Y)','Changer de thème (Clair / Sombre)':'Change theme (Light / Dark)','Télécharger le PDF':'Download PDF','Recompiler le PDF':'Recompile PDF','Rechercher...':'Search...','Remplacer par...':'Replace with...','Rechercher un projet...':'Search for a project...',
     'Nouveau fichier, dossier ou importer':'New file, folder or upload','Trier par':'Sort by','Nom':'Name','Type de fichier':'File type','Trier':'Sort','Fermer le panneau latéral':'Close side panel','Tout replier / déplier':'Collapse / expand all','Options':'Options','Renommer':'Rename','Télécharger (.zip)':'Download (.zip)',
     '📄 Nouveau fichier':'📄 New file','📁 Nouveau dossier':'📁 New folder','✎ Renommer':'✎ Rename','⬇ Télécharger':'⬇ Download','↗ Déplacer vers…':'↗ Move to…','✎ Renommer le dossier':'✎ Rename folder','🗑 Supprimer le dossier':'🗑 Delete folder',
@@ -12693,7 +12687,6 @@ jobs:
     'Déconnecté':'Signed out','Déplacement en cours...':'Moving...','Projet vide.':'Empty project.','Renommage du projet...':'Renaming project...',
     'Connexion GitHub sécurisée en cours...':'Secure GitHub sign-in in progress...',
     'Connexion OAuth refusée : paramètre state invalide ou expiré (protection anti-CSRF). Veuillez réessayer.':'OAuth sign-in rejected: invalid or expired state parameter (CSRF protection). Please try again.',
-    'Google Traduction indisponible (réseau).':'Google Translate unavailable (network).',
     'Impossible de déplacer un dossier dans lui-même.':'Cannot move a folder into itself.',
     'Seul le propriétaire peut gérer les collaborateurs de ce projet.':'Only the owner can manage collaborators on this project.',
     'Seul le propriétaire peut renommer ce projet.':'Only the owner can rename this project.',
