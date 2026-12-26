@@ -1063,9 +1063,15 @@
   .ed-theme-nord .code-area,
   .ed-theme-dracula .code-area { caret-color: #FFFFFF; }
   .code-shell.has-custom-caret:not(.ime-composing) .code-area { caret-color: transparent !important; }
-  @keyframes lncCaretBlink {
-    0%, 49% { opacity: 1; }
-    50%, 100% { opacity: 0; }
+  @keyframes lncCaretBlinkA {
+    0%, 48% { opacity: 1; }
+    50%, 98% { opacity: 0; }
+    100% { opacity: 1; }
+  }
+  @keyframes lncCaretBlinkB {
+    0%, 48% { opacity: 1; }
+    50%, 98% { opacity: 0; }
+    100% { opacity: 1; }
   }
   .code-caret {
     position: absolute; top: 0; left: 0;
@@ -1074,10 +1080,10 @@
     z-index: 3; pointer-events: none;
     display: none;
     will-change: transform, opacity;
-    animation: lncCaretBlink 1.06s step-end infinite;
+    animation: lncCaretBlinkA 0.96s step-end infinite;
   }
   .code-caret.visible { display: block; }
-  .code-caret.solid { animation: none; opacity: 1; }
+  .code-caret.blink-alt { animation-name: lncCaretBlinkB; }
   .ed-theme-dark .code-caret,
   .ed-theme-monokai .code-caret,
   .ed-theme-solarized .code-caret,
@@ -1085,6 +1091,7 @@
   .ed-theme-dracula .code-caret {
     background: #FFFFFF;
   }
+  ::selection { background: rgba(10, 115, 255, 0.28); }
   .code-area:focus, .code-area:focus-visible { outline: none !important; box-shadow: none !important; border: none !important; }
   .code-area::selection { background: var(--ed-selection); color: transparent; }
   .tok-cmd { color: var(--syn-cmd); }
@@ -1220,7 +1227,7 @@
   }
   .pdf-text-layer::selection,
   .pdf-text-layer span::selection {
-    background: rgba(43, 125, 233, 0.32);
+    background: rgba(10, 115, 255, 0.30);
     color: transparent;
   }
   .pdf-text-layer span.pdf-find-hit {

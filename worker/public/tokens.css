@@ -204,7 +204,7 @@
   --ed-gutter-active: #0f172a;
   --ed-text: #000000;
   --ed-active-line: #ececec;
-  --ed-selection: rgba(31, 111, 235, 0.20);
+  --ed-selection: rgba(10, 115, 255, 0.30);
   --ed-synctex-jump: rgba(9, 136, 66, 0.16);
   --math-tip-bg: #ffffff;
   --math-tip-border: #d0d5dd;
@@ -332,7 +332,7 @@ html[data-theme="light"] {
   --ed-gutter-active: #0f172a;
   --ed-text: #000000;
   --ed-active-line: #ececec;
-  --ed-selection: rgba(31, 111, 235, 0.20);
+  --ed-selection: rgba(10, 115, 255, 0.30);
   --ed-synctex-jump: rgba(9, 136, 66, 0.16);
   --math-tip-bg: #ffffff;
   --math-tip-border: #d0d5dd;
@@ -434,7 +434,7 @@ html[data-theme="light"] {
     --ed-gutter-active: #0f172a;
     --ed-text: #000000;
     --ed-active-line: #ececec;
-    --ed-selection: rgba(31, 111, 235, 0.20);
+    --ed-selection: rgba(10, 115, 255, 0.30);
     --ed-synctex-jump: rgba(9, 136, 66, 0.16);
   --math-tip-bg: #ffffff;
   --math-tip-border: #d0d5dd;
@@ -481,7 +481,7 @@ html[data-theme="light"] {
   --ed-gutter-active: #E0E0E0;
   --ed-text: #E0E0E0;
   --ed-active-line: #0A0A0A;
-  --ed-selection: rgba(59, 130, 246, 0.34);
+  --ed-selection: rgba(37, 130, 255, 0.42);
   --ed-synctex-jump: rgba(59, 130, 246, 0.26);
   --math-tip-bg: #191F29;
   --math-tip-border: #272F3D;
@@ -625,7 +625,7 @@ html[data-theme="light"] {
   --ed-gutter-active: #0f172a;
   --ed-text: #000000;
   --ed-active-line: #ececec;
-  --ed-selection: rgba(31, 111, 235, 0.20);
+  --ed-selection: rgba(10, 115, 255, 0.30);
   --ed-synctex-jump: rgba(9, 136, 66, 0.16);
   --math-tip-bg: #ffffff;
   --math-tip-border: #d0d5dd;

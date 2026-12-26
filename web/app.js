@@ -3856,16 +3856,18 @@ jobs:
     return { ln, col: pos - lineStart, lineStart };
   }
 
-  let caretBlinkTimer = 0;
   let caretComposing = false;
   let caretRange = null;
+  let caretLastPosKey = '';
+  let caretGlideAnim = null;
 
   function hideCustomCaret() {
     const c = $('code-caret');
-    if (c) c.classList.remove('visible', 'solid');
+    if (c) c.classList.remove('visible');
+    caretLastPosKey = '';
   }
 
-  function updateCustomCaret(keepSolid = false) {
+  function updateCustomCaret(restartBlink = false, glideShiftY = 0) {
     const ed = $('code-editor');
     const hl = $('code-highlight');
     const stage = $('code-stage');
@@ -3875,7 +3877,8 @@ jobs:
     if (shell) shell.classList.add('has-custom-caret');
 
     if (caretComposing || document.activeElement !== ed || ed.selectionStart !== ed.selectionEnd) {
-      caret.classList.remove('visible', 'solid');
+      caret.classList.remove('visible');
+      caretLastPosKey = '';
       return;
     }
 
@@ -3884,7 +3887,7 @@ jobs:
     const { ln, col } = getLineColFromOffset(val, pos);
     const hlRow = hl.children[ln - 1];
     if (!hlRow) {
-      caret.classList.remove('visible', 'solid');
+      caret.classList.remove('visible');
       return;
     }
 
@@ -3972,14 +3975,33 @@ jobs:
     }
 
     const clampedX = Math.max(2, Math.min(stageRect.width - caretW - 2, x));
+    const finalX = snapPx(clampedX);
+    const finalY = snapPx(y);
+    const posKey = `${ln}:${col}:${finalX}:${finalY}`;
+    const moved = posKey !== caretLastPosKey;
+    caretLastPosKey = posKey;
+
+    if ((moved || glideShiftY) && caretGlideAnim) { try { caretGlideAnim.cancel(); } catch (_) {} caretGlideAnim = null; }
     caret.style.width = `${caretW}px`;
     caret.style.height = `${caretH}px`;
-    caret.style.transform = `translate3d(${snapPx(clampedX)}px, ${snapPx(y)}px, 0)`;
+    caret.style.transform = `translate3d(${finalX}px, ${finalY}px, 0)`;
+    const wasVisible = caret.classList.contains('visible');
     caret.classList.add('visible');
-    if (keepSolid) {
-      caret.classList.add('solid');
-      clearTimeout(caretBlinkTimer);
-      caretBlinkTimer = setTimeout(() => { caret.classList.remove('solid'); }, 480);
+
+    // Start oscillating immediately from phase 0 whenever caret appears or moves (zero freeze delay!)
+    if (restartBlink && (moved || !wasVisible)) {
+      caret.classList.toggle('blink-alt');
+    }
+    // Glide caret in sync when lines smoothly shift on Enter / Backspace
+    if (glideShiftY && typeof caret.animate === 'function') {
+      caretGlideAnim = caret.animate(
+        [
+          { transform: `translate3d(${finalX}px, ${snapPx(finalY + glideShiftY)}px, 0)` },
+          { transform: `translate3d(${finalX}px, ${finalY}px, 0)` },
+        ],
+        { duration: 150, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+      );
+      caretGlideAnim.onfinish = () => { caretGlideAnim = null; };
     }
   }
 
@@ -4065,6 +4087,44 @@ jobs:
     outlineDebounceTimer = setTimeout(() => { renderWebOutline(); }, 220);
   }
 
+  let prevRenderedLines = 0;
+  let prevRenderedFile = '';
+
+  function animateCodeLineShift(hl, gut, deltaLines, activeLn) {
+    if (!hl || !gut || !deltaLines || Math.abs(deltaLines) > 3) return 0;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 0;
+    const ed = $('code-editor');
+    const shell = $('code-shell');
+    if (!ed || !shell) return 0;
+    const lineH = parseFloat(getComputedStyle(ed).lineHeight) || (codeFontSize * 1.52);
+    const shiftY = -deltaLines * lineH;
+    const startIdx = deltaLines > 0 ? Math.max(0, activeLn - 1) : Math.max(0, activeLn);
+    const total = hl.children.length;
+    if (startIdx >= total) return 0;
+
+    // Only animate rows currently inside the visible viewport (+2 buffer) for locked 120fps on huge docs
+    const scrollTop = shell.scrollTop || 0;
+    const viewBottom = scrollTop + (shell.clientHeight || 800) + lineH * 2;
+    const keyframes = [
+      { transform: `translate3d(0, ${shiftY}px, 0)` },
+      { transform: 'translate3d(0, 0, 0)' },
+    ];
+    const animOpts = { duration: 150, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
+    let animated = 0;
+    for (let i = startIdx; i < total && animated < 55; i++) {
+      const hlRow = hl.children[i];
+      if (!hlRow) break;
+      const top = hlRow.offsetTop;
+      if (top > viewBottom) break;
+      if (top + hlRow.offsetHeight < scrollTop - lineH * 2) continue;
+      if (typeof hlRow.animate === 'function') hlRow.animate(keyframes, animOpts);
+      const gutRow = gut.children[i];
+      if (gutRow && typeof gutRow.animate === 'function') gutRow.animate(keyframes, animOpts);
+      animated++;
+    }
+    return deltaLines > 0 ? shiftY : 0;
+  }
+
   function renderWebEditor(fastSingleLine = false) {
     const ed = $('code-editor');
     const src = ed.value || '';
@@ -4073,6 +4133,8 @@ jobs:
     const gut = $('code-gutter');
     const srcLines = src.split('\n');
     const n = srcLines.length;
+    const curFileKey = state.activeFile || '';
+    const lineDelta = (fastSingleLine && prevRenderedFile === curFileKey && prevRenderedLines > 0) ? (n - prevRenderedLines) : 0;
 
     // 120fps fast path: patch ONLY the single edited line when line count & end-of-line lexer state didn't change!
     if (fastSingleLine && hl && gut && hl.children.length === n && gut.children.length === n && hlLineStates.length === n) {
@@ -4106,6 +4168,8 @@ jobs:
           if (prevGutH !== nextGutH && typeof window.lncPositionInlineReviewCards === 'function') {
             window.lncPositionInlineReviewCards();
           }
+          prevRenderedLines = n;
+          prevRenderedFile = curFileKey;
           scheduleWebOutline();
           scheduleWordPageCount();
           updateCustomCaret(true);
@@ -4165,10 +4229,13 @@ jobs:
     gut.innerHTML = g.join('');
     syncGutterWrapHeights();
     syncWebScroll(true);
+    prevRenderedLines = n;
+    prevRenderedFile = curFileKey;
+    const caretGlideY = lineDelta ? animateCodeLineShift(hl, gut, lineDelta, state.activeLineNum || 1) : 0;
     if (fastSingleLine) scheduleWebOutline();
     else renderWebOutline();
     scheduleWordPageCount();
-    updateCustomCaret(fastSingleLine);
+    updateCustomCaret(fastSingleLine, caretGlideY);
   }
 
   // Native Single-Scroller (#code-shell) — ZERO JS runs on scroll! Gutter, syntax highlight, textarea & remote cursors scroll together on GPU at 120fps!
