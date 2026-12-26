@@ -13155,6 +13155,9 @@ jobs:
     const modelIcoEl = $('ai-model-ico');
     const modelLblEl = $('ai-model-lbl');
     const modelPop = $('ai-model-pop');
+    const execModeSeg = $('ai-exec-mode-seg');
+    const btnModeReq = $('btn-ai-mode-req');
+    const btnModeTurbo = $('btn-ai-mode-turbo');
     const inp = $('ai-input');
     const btnSend = $('btn-ai-send');
     const rfBar = $('ai-review-float');
@@ -13388,33 +13391,93 @@ jobs:
       });
     }
 
-    // --- Mode Picker (Agent / Agent · Turbo / Ask) ---
+    // --- Mode Picker (Agent / Ask) + Always-visible Request / Turbo toggle for Agent mode ---
+    function paintExecMode() {
+      if (execModeSeg) execModeSeg.style.display = ai.agentMode === 'agent' ? 'inline-flex' : 'none';
+      if (btnModeReq) btnModeReq.classList.toggle('active', ai.execMode === 'request');
+      if (btnModeTurbo) btnModeTurbo.classList.toggle('active', ai.execMode === 'turbo');
+    }
+    if (btnModeReq) {
+      btnModeReq.onclick = () => {
+        ai.execMode = 'request';
+        try { localStorage.setItem('latexnc_ai_exec_mode', 'request'); } catch (_) {}
+        paintExecMode();
+        paintModePicker();
+      };
+    }
+    if (btnModeTurbo) {
+      btnModeTurbo.onclick = () => {
+        ai.execMode = 'turbo';
+        try { localStorage.setItem('latexnc_ai_exec_mode', 'turbo'); } catch (_) {}
+        paintExecMode();
+        paintModePicker();
+      };
+    }
+
     function paintModePicker() {
       if (!btnModePick || !modeIcoEl || !modeLblEl) return;
       const isAsk = ai.agentMode === 'ask';
-      const isTurbo = !isAsk && ai.execMode === 'turbo';
-      btnModePick.classList.toggle('turbo', isTurbo);
+      btnModePick.classList.toggle('turbo', !isAsk && ai.execMode === 'turbo');
       if (isAsk) {
         modeIcoEl.innerHTML = AI_SVG.ask;
         modeLblEl.textContent = 'Ask';
-      } else if (isTurbo) {
-        modeIcoEl.innerHTML = AI_SVG.turbo;
-        modeLblEl.textContent = 'Agent · Turbo';
       } else {
         modeIcoEl.innerHTML = AI_SVG.agent;
         modeLblEl.textContent = 'Agent';
       }
+      paintExecMode();
     }
 
     function renderModePopover() {
       if (!modePop) return;
       modePop.innerHTML = '';
-      const opts = [
+      const modeOpts = [
         {
-          id: 'agent-request',
           ico: AI_SVG.agent,
           title: 'Agent',
-          desc: T('Modifie, crée et supprime fichiers/dossiers (avec confirmation)', 'Edits, creates & deletes files/folders (with confirmation)'),
+          desc: T('Modifie, crée et supprime fichiers/dossiers', 'Edits, creates & deletes files/folders'),
+          active: ai.agentMode === 'agent',
+          onSelect: () => {
+            ai.agentMode = 'agent';
+            try { localStorage.setItem('latexnc_ai_agent_mode', 'agent'); } catch (_) {}
+          },
+        },
+        {
+          ico: AI_SVG.ask,
+          title: 'Ask',
+          desc: T('Questions et explications sans modifier vos fichiers', 'Questions & explanations without modifying files'),
+          active: ai.agentMode === 'ask',
+          onSelect: () => {
+            ai.agentMode = 'ask';
+            try { localStorage.setItem('latexnc_ai_agent_mode', 'ask'); } catch (_) {}
+          },
+        },
+      ];
+      for (const o of modeOpts) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ai-pop-opt' + (o.active ? ' active' : '');
+        b.setAttribute('role', 'menuitemradio');
+        b.setAttribute('aria-checked', String(o.active));
+        b.innerHTML = `${o.ico}<span class="ai-pop-opt-meta"><span class="ai-pop-opt-title">${esc(o.title)}</span><span class="ai-pop-opt-desc">${esc(o.desc)}</span></span>${o.active ? '<span class="ai-pop-chk">✓</span>' : ''}`;
+        b.onclick = () => {
+          o.onSelect();
+          paintModePicker();
+          closeComposerPopovers();
+        };
+        modePop.appendChild(b);
+      }
+      const sep = document.createElement('div');
+      sep.className = 'ai-pop-sep';
+      const hd = document.createElement('div');
+      hd.className = 'ai-pop-group';
+      hd.textContent = T('Application (mode Agent)', 'Apply behavior (Agent)');
+      modePop.append(sep, hd);
+      const execOpts = [
+        {
+          ico: AI_SVG.shield,
+          title: 'Request',
+          desc: T('Demande confirmation avant chaque modification', 'Ask confirmation before applying changes'),
           active: ai.agentMode === 'agent' && ai.execMode === 'request',
           onSelect: () => {
             ai.agentMode = 'agent';
@@ -13426,10 +13489,9 @@ jobs:
           },
         },
         {
-          id: 'agent-turbo',
           ico: AI_SVG.turbo,
-          title: 'Agent · Turbo',
-          desc: T('Applique auto. éditions & créations (suppressions confirmées)', 'Auto-applies edits & creations (deletions still confirmed)'),
+          title: 'Turbo',
+          desc: T('Applique auto. éditions & créations (suppressions confirmées)', 'Auto-applies edits & creations (deletions confirmed)'),
           active: ai.agentMode === 'agent' && ai.execMode === 'turbo',
           onSelect: () => {
             ai.agentMode = 'agent';
@@ -13440,19 +13502,8 @@ jobs:
             } catch (_) {}
           },
         },
-        {
-          id: 'ask',
-          ico: AI_SVG.ask,
-          title: 'Ask',
-          desc: T('Questions et explications sans modifier vos fichiers', 'Questions & explanations without modifying files'),
-          active: ai.agentMode === 'ask',
-          onSelect: () => {
-            ai.agentMode = 'ask';
-            try { localStorage.setItem('latexnc_ai_agent_mode', 'ask'); } catch (_) {}
-          },
-        },
       ];
-      for (const o of opts) {
+      for (const o of execOpts) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'ai-pop-opt' + (o.active ? ' active' : '');
@@ -13928,6 +13979,9 @@ jobs:
       }
       if (btnModePick) btnModePick.title = en ? 'AI mode (Agent / Ask)' : 'Mode IA (Agent / Ask)';
       if (btnModelPick) btnModelPick.title = en ? 'Select AI provider and model' : 'Choisir le fournisseur et le modèle IA';
+      if (execModeSeg) execModeSeg.setAttribute('aria-label', en ? 'AI apply mode' : 'Mode d’application IA');
+      if (btnModeReq) btnModeReq.title = en ? 'Ask before applying edits' : 'Demander confirmation avant d’appliquer une modification';
+      if (btnModeTurbo) btnModeTurbo.title = en ? 'Auto-apply edits & creations (1-click undo)' : 'Appliquer automatiquement éditions & créations (annulable en 1 clic)';
       if (inp) inp.placeholder = en ? 'Ask AI or drop a file…' : 'Demandez à l’IA ou déposez un fichier…';
       if ($('ai-keys-modal-title')) $('ai-keys-modal-title').textContent = en ? 'AI Providers & Personal Keys' : 'Fournisseurs IA & clés personnelles';
       if ($('ai-copilot-desc')) {
@@ -14132,6 +14186,7 @@ jobs:
       }
     });
     window.addEventListener('resize', closeComposerPopovers);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeComposerPopovers(); });
 
     function populateModelDropdown() {
       const savedChoice = (() => { try { return localStorage.getItem('latexnc_ai_model') || ai.selectedModelValue || ''; } catch (_) { return ai.selectedModelValue || ''; } })();
@@ -15456,7 +15511,7 @@ jobs:
     'IA':'AI','Assistant IA Copilot (Ctrl+Shift+A)':'AI Copilot Assistant (Ctrl+Shift+A)','Assistant IA LaTeXNC':'LaTeXNC AI Assistant','Fournisseurs IA & clés API personnelles':'AI providers & personal API keys','Choisir le fournisseur et le modèle IA':'Select AI provider and model','Historique des discussions':'Chat history','Nouvelle discussion':'New chat','Fermer l’assistant IA':'Close AI assistant','Glisser horizontalement pour redimensionner Aperçu PDF / Assistant IA':'Drag horizontally to resize PDF Preview / AI Assistant',
     'Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…':'Ask AI to write, fix, or edit your LaTeX…','Demandez à l’IA ou déposez un fichier…':'Ask AI or drop a file…','Joindre un fichier ou une image':'Attach a file or image','Mode IA (Agent / Ask)':'AI mode (Agent / Ask)','Modèle…':'Model…','Envoyer':'Send','Arrêter':'Stop','Mode d’application IA':'AI apply mode',
     'Corriger avec l’IA':'Fix with AI','Fournisseurs IA & clés personnelles':'AI Providers & Personal Keys','Accepter':'Accept','Refuser':'Reject','Garder':'Keep','Supprimer la clé':'Remove key','Reconnecter via GitHub OAuth →':'Reconnect via GitHub OAuth →',
-    'Demander confirmation avant d’appliquer une modification':'Ask before applying edits','Appliquer automatiquement les modifications (annulable en 1 clic)':'Auto-apply edits (1-click undo)',
+    'Demander confirmation avant d’appliquer une modification':'Ask before applying edits','Appliquer automatiquement les modifications (annulable en 1 clic)':'Auto-apply edits (1-click undo)','Appliquer automatiquement éditions & créations (annulable en 1 clic)':'Auto-apply edits & creations (1-click undo)',
     'Enregistrer':'Save','↻ Actualiser les modèles':'↻ Refresh models','Non configuré':'Not configured','Vérification…':'Checking…','(AI Studio — niveau gratuit)':'(AI Studio — free tier)',
     'Navigation mobile':'Mobile navigation','Propositions de révision':'Review proposals','Fermeture auto des paires ({}, [], (), $$, \\begin)':'Auto-close pairs ({}, [], (), $$, \\begin)',
     '✓ PDF à jour':'✓ PDF up to date','Formule trop longue pour l’aperçu':'Formula too long to preview','Rendu de l’équation…':'Rendering equation…',
