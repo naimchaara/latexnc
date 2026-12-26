@@ -2514,6 +2514,7 @@ jobs:
       if (state.activeFile && !existingPaths.has(state.activeFile)) state.activeFile = null;
       renderFilesList();
       renderOpenTabs();
+      if (typeof window.lncOnAiFileSwitch === 'function') window.lncOnAiFileSwitch();
       if (openMain || !state.activeFile) {
         const pref = state.files.find((f) => f.path === 'main.tex') || state.files.find((f) => f.path.endsWith('.tex')) || state.files[0];
         if (pref) await openFile(pref.path);
@@ -12488,12 +12489,11 @@ jobs:
     const btnClear = $('btn-ai-clear');
     const btnKeys = $('btn-ai-keys');
     const modelSel = $('ai-model-sel');
+    const headSpacer = $('ai-head-spacer');
+    const ctxProject = $('ai-ctx-project');
     const ctxActive = $('ai-ctx-active');
     const ctxSel = $('ai-ctx-sel');
     const ctxErr = $('ai-ctx-err');
-    const ctxExtra = $('ai-ctx-extra');
-    const btnAddFiles = $('btn-ai-add-files');
-    const filesPop = $('ai-files-pop');
     const msgBox = $('ai-messages');
     const inp = $('ai-input');
     const btnSend = $('btn-ai-send');
@@ -12527,7 +12527,6 @@ jobs:
       copilotError: '',
       copilotErrorDetail: '',
       messages: [], // [{ role, content }]
-      extraFiles: new Set(),
       includeSelection: true,
       includeCompileLog: true,
       lastSelectionText: '',
@@ -12658,11 +12657,11 @@ jobs:
         modelSel.appendChild(og);
       }
       if (!firstVal) {
-        const opt = document.createElement('option');
-        opt.value = '';
-        opt.textContent = T('Configurer un fournisseur IA…', 'Configure an AI provider…');
-        modelSel.appendChild(opt);
+        modelSel.style.display = 'none';
+        if (headSpacer) headSpacer.style.display = 'block';
       } else {
+        modelSel.style.display = '';
+        if (headSpacer) headSpacer.style.display = 'none';
         modelSel.value = matchedSaved ? savedChoice : firstVal;
       }
       updateKeysModalBadges();
@@ -12671,9 +12670,6 @@ jobs:
     async function loadAiModels(force = false) {
       if (ai.loadedModels && !force) return;
       if (!state.useWorkerSession) return;
-      if (modelSel && !modelSel.options.length) {
-        modelSel.innerHTML = `<option value="">${esc(T('Chargement des modèles…', 'Loading models…'))}</option>`;
-      }
       try {
         const r = await workerApi('/api/ai/models');
         if (r && r.json && r.json.ok) {
@@ -12759,7 +12755,21 @@ jobs:
     }
 
     function updateContextStrip() {
-      if (ctxActive) ctxActive.textContent = `📄 ${state.activeFile || 'main.tex'}`;
+      const totalFiles = (state.files || []).filter((f) => !isProtectedAiPath(f.path)).length;
+      if (ctxProject) {
+        ctxProject.textContent = totalFiles
+          ? `📁 ${T('Tout le projet', 'Whole project')} (${totalFiles})`
+          : `📁 ${T('Tout le projet', 'Whole project')}`;
+      }
+      if (ctxActive) {
+        if (state.activeFile) {
+          ctxActive.style.display = 'inline-flex';
+          ctxActive.textContent = `📄 ${state.activeFile}`;
+          ctxActive.title = state.activeFile;
+        } else {
+          ctxActive.style.display = 'none';
+        }
+      }
       if (ctxSel) {
         if (ai.lastSelectionText) {
           ctxSel.style.display = 'inline-flex';
@@ -12777,72 +12787,10 @@ jobs:
           ctxErr.style.display = 'none';
         }
       }
-      if (ctxExtra) {
-        ctxExtra.innerHTML = '';
-        for (const p of ai.extraFiles) {
-          if (p === state.activeFile) continue;
-          const pill = document.createElement('span');
-          pill.className = 'ai-ctx-pill active notranslate';
-          pill.setAttribute('translate', 'no');
-          const lbl = document.createElement('span');
-          lbl.textContent = p.split('/').pop();
-          lbl.title = p;
-          const x = document.createElement('button');
-          x.type = 'button';
-          x.textContent = '×';
-          x.title = T('Retirer du contexte', 'Remove from context');
-          x.onclick = () => { ai.extraFiles.delete(p); updateContextStrip(); };
-          pill.append(lbl, x);
-          ctxExtra.appendChild(pill);
-        }
-      }
     }
 
     if (ctxSel) ctxSel.onclick = () => { ai.includeSelection = !ai.includeSelection; updateContextStrip(); };
     if (ctxErr) ctxErr.onclick = () => { ai.includeCompileLog = !ai.includeCompileLog; updateContextStrip(); };
-
-    if (btnAddFiles && filesPop) {
-      btnAddFiles.onclick = (e) => {
-        e.stopPropagation();
-        if (filesPop.classList.contains('open')) { filesPop.classList.remove('open'); return; }
-        filesPop.innerHTML = '';
-        const textFiles = (state.files || []).filter((f) => f.isText && !f.isImage && f.path !== state.activeFile && !isProtectedAiPath(f.path));
-        if (!textFiles.length) {
-          const empty = document.createElement('div');
-          empty.style.cssText = 'padding:6px;font-size:11.5px;color:var(--text-3);';
-          empty.textContent = T('Aucun autre fichier texte dans le projet.', 'No other text files in this project.');
-          filesPop.appendChild(empty);
-        } else {
-          for (const f of textFiles) {
-            const lbl = document.createElement('label');
-            lbl.className = 'ai-file-opt notranslate';
-            lbl.setAttribute('translate', 'no');
-            const chk = document.createElement('input');
-            chk.type = 'checkbox';
-            chk.checked = ai.extraFiles.has(f.path);
-            chk.onchange = () => {
-              if (chk.checked) {
-                if (ai.extraFiles.size >= 6) {
-                  chk.checked = false;
-                  toast(T('Maximum 6 fichiers supplémentaires dans le contexte.', 'Maximum 6 extra files in context.'), 2600);
-                  return;
-                }
-                ai.extraFiles.add(f.path);
-              } else ai.extraFiles.delete(f.path);
-              updateContextStrip();
-            };
-            const sp = document.createElement('span');
-            sp.textContent = f.path;
-            lbl.append(chk, sp);
-            filesPop.appendChild(lbl);
-          }
-        }
-        filesPop.classList.add('open');
-      };
-      document.addEventListener('click', (e) => {
-        if (!filesPop.contains(e.target) && e.target !== btnAddFiles) filesPop.classList.remove('open');
-      });
-    }
 
     // Track current editor selection live
     const trackSelection = () => {
@@ -13272,29 +13220,60 @@ jobs:
     }
 
     async function gatherProjectContext() {
+      const allSafeFiles = (state.files || []).filter((f) => !isProtectedAiPath(f.path));
+      const projectTree = allSafeFiles.map((f) => f.path);
       const files = [];
-      if (state.activeFile && ed && !isProtectedAiPath(state.activeFile)) {
-        files.push({ path: state.activeFile, content: getEditorFullText().slice(0, 45000) });
+      const activeObj = allSafeFiles.find((f) => f.path === state.activeFile);
+      if (activeObj && activeObj.isText && !activeObj.isImage && ed) {
+        files.push({ path: activeObj.path, content: getEditorFullText().slice(0, 60000) });
       }
-      for (const p of ai.extraFiles) {
-        if (p === state.activeFile || isProtectedAiPath(p)) continue;
-        const f = (state.files || []).find((x) => x.path === p);
-        if (!f || !f.isText) continue;
-        let cached = state.fileCache.get(p);
-        if (!cached || cached.sha !== f.sha || typeof cached.text !== 'string') {
-          try {
-            const b = await gh(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
-            const txt = b64ToUtf8(String(b.json.content || '').replace(/\s+/g, ''));
-            cached = { sha: f.sha, text: txt };
-            state.fileCache.set(p, cached);
-          } catch (_) { continue; }
-        }
-        files.push({ path: p, content: cached.text.slice(0, 32000) });
+      // Automatically attach ALL other text files in the project (prioritizing .tex, .bib, .cls, .sty)
+      const rankFile = (p) => {
+        if (/^main\.tex$/i.test(p)) return 0;
+        if (/\.tex$/i.test(p)) return 1;
+        if (/\.bib$/i.test(p)) return 2;
+        if (/\.(cls|sty)$/i.test(p)) return 3;
+        return 4;
+      };
+      const otherTextFiles = allSafeFiles
+        .filter((f) => f.isText && !f.isImage && f.path !== state.activeFile)
+        .sort((a, b) => rankFile(a.path) - rankFile(b.path) || a.path.localeCompare(b.path))
+        .slice(0, 35);
+
+      const missing = otherTextFiles.filter((f) => {
+        const c = state.fileCache.get(f.path);
+        return !c || c.sha !== f.sha || typeof c.text !== 'string';
+      });
+      if (missing.length && state.activeRepo) {
+        let nextIdx = 0;
+        const worker = async () => {
+          while (nextIdx < missing.length) {
+            const f = missing[nextIdx++];
+            try {
+              const b = await ghWithRetry(`${repoApi(state.activeRepo)}/git/blobs/${f.sha}`);
+              const txt = b64ToUtf8(String(b.json.content || '').replace(/\s+/g, ''));
+              state.fileCache.set(f.path, { sha: f.sha, text: txt });
+            } catch (_) {}
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(6, missing.length) }, worker));
+      }
+
+      let budget = 220_000;
+      for (const f of otherTextFiles) {
+        if (budget <= 0) break;
+        const cached = state.fileCache.get(f.path);
+        if (!cached || typeof cached.text !== 'string') continue;
+        const chunk = cached.text.slice(0, Math.min(40_000, budget));
+        if (!chunk) continue;
+        budget -= chunk.length;
+        files.push({ path: f.path, content: chunk });
       }
       return {
         activeFile: state.activeFile || '',
-        selection: ai.includeSelection ? ai.lastSelectionText.slice(0, 12000) : '',
-        compileLog: ai.includeCompileLog ? ai.lastCompileLog.slice(-10000) : '',
+        projectTree,
+        selection: ai.includeSelection ? ai.lastSelectionText.slice(0, 16000) : '',
+        compileLog: ai.includeCompileLog ? ai.lastCompileLog.slice(-12000) : '',
         files,
       };
     }
@@ -13433,7 +13412,6 @@ jobs:
 
     window.lncOnAiProjectOpen = () => {
       ai.messages = [];
-      ai.extraFiles.clear();
       ai.lastCompileLog = '';
       ai.lastSelectionText = '';
       ai.lastSelectionLines = 0;
@@ -13795,7 +13773,7 @@ jobs:
     'Fichiers / .zip':'Files / .zip','Dossier':'Folder','Dossier vide.':'Empty folder.','Finalisation du commit…':'Finalizing commit…',
     'Ajouter un commentaire / Révision':'Add comment / Review','Éditeur visuel':'Visual Editor','Équation LaTeX':'LaTeX Equation','Appliquer':'Apply','Mode d\'affichage':'Editor view mode',
     'IA':'AI','Assistant IA Copilot (Ctrl+Shift+A)':'AI Copilot Assistant (Ctrl+Shift+A)','Fournisseurs IA & clés API personnelles':'AI providers & personal API keys','Nouvelle conversation':'New conversation','Fermer l’assistant IA':'Close AI assistant',
-    '+ Fichiers':'+ Files','⚠ Log erreur':'⚠ Error log','Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…':'Ask AI to write, fix, or edit your LaTeX…','Envoyer':'Send','Arrêter':'Stop',
+    '⚠ Log erreur':'⚠ Error log','Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…':'Ask AI to write, fix, or edit your LaTeX…','Envoyer':'Send','Arrêter':'Stop',
     'Aucune modification n’est appliquée sans votre clic.':'No edit is applied without your click.','✨ Corriger avec l’IA':'✨ Fix with AI','✨ Fournisseurs IA & clés personnelles':'✨ AI Providers & Personal Keys',
     'Enregistrer':'Save','↻ Actualiser les modèles':'↻ Refresh models','Non configuré':'Not configured','Vérification…':'Checking…'
   };

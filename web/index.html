@@ -2063,26 +2063,6 @@
     padding: 0 2px; font-size: 11px; line-height: 1; opacity: 0.75;
   }
   .ai-ctx-pill button:hover { opacity: 1; }
-  .ai-ctx-add {
-    padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: 600;
-    border: 1px dashed var(--border-2); background: transparent; color: var(--text-2);
-    cursor: pointer; transition: background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
-  }
-  .ai-ctx-add:hover { background: var(--bg-surface-hover); color: var(--text-1); border-color: var(--accent); }
-  .ai-files-pop {
-    display: none; position: absolute; top: 100%; left: 10px; z-index: var(--z-popover);
-    width: 240px; max-height: 220px; overflow-y: auto; margin-top: 4px; padding: 6px;
-    background: var(--bg-surface); border: 1px solid var(--border-2);
-    border-radius: var(--rad-lg); box-shadow: var(--shadow-lg);
-    flex-direction: column; gap: 3px;
-  }
-  .ai-files-pop.open { display: flex; animation: emilPopIn var(--tr-fast) both; }
-  .ai-file-opt {
-    display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: var(--rad-sm);
-    font-size: 11.5px; color: var(--text-1); cursor: pointer;
-  }
-  .ai-file-opt:hover { background: var(--bg-surface-hover); }
-  .ai-file-opt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   .ai-messages {
     flex: 1; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 10px;
@@ -2828,7 +2808,8 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
             <span>Copilot</span>
           </span>
-          <select class="ai-model-sel notranslate" translate="no" id="ai-model-sel" title="Choisir le fournisseur et le modèle IA"></select>
+          <select class="ai-model-sel notranslate" translate="no" id="ai-model-sel" title="Choisir le fournisseur et le modèle IA" style="display:none;"></select>
+          <div class="spacer" id="ai-head-spacer"></div>
           <button class="ai-icon-btn" id="btn-ai-keys" type="button" title="Fournisseurs IA &amp; clés API personnelles">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
           </button>
@@ -2840,12 +2821,10 @@
           </button>
         </div>
         <div class="ai-ctx-strip" id="ai-ctx-strip">
-          <span class="ai-ctx-pill active notranslate" translate="no" id="ai-ctx-active">📄 main.tex</span>
+          <span class="ai-ctx-pill active" id="ai-ctx-project">📁 Tout le projet</span>
+          <span class="ai-ctx-pill notranslate" translate="no" id="ai-ctx-active">📄 main.tex</span>
           <span class="ai-ctx-pill active" id="ai-ctx-sel" style="display:none;cursor:pointer;" title="Cliquer pour inclure/exclure la sélection"></span>
           <span class="ai-ctx-pill err" id="ai-ctx-err" style="display:none;cursor:pointer;" title="Cliquer pour inclure/exclure le log d’erreur LaTeX">⚠ Log erreur</span>
-          <span id="ai-ctx-extra" style="display:contents;"></span>
-          <button class="ai-ctx-add" id="btn-ai-add-files" type="button">+ Fichiers</button>
-          <div class="ai-files-pop" id="ai-files-pop"></div>
         </div>
         <div class="ai-messages" id="ai-messages"></div>
         <div class="ai-composer">

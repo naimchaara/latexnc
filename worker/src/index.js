@@ -443,18 +443,27 @@ function buildContextUserEnvelope(rawMessages, ctx) {
   const parts = [];
   if (ctx && typeof ctx === 'object') {
     if (ctx.activeFile) parts.push(`Active file: ${String(ctx.activeFile).slice(0, 180)}`);
+    if (Array.isArray(ctx.projectTree) && ctx.projectTree.length) {
+      const safePaths = ctx.projectTree
+        .map((p) => String(p || '').trim().slice(0, 180))
+        .filter((p) => p && !isProtectedRepoPath(p))
+        .slice(0, 300);
+      if (safePaths.length) {
+        parts.push(`<project_tree count="${safePaths.length}">\n${safePaths.join('\n')}\n</project_tree>`);
+      }
+    }
     if (ctx.selection && String(ctx.selection).trim()) {
-      parts.push(`<selection file="${String(ctx.activeFile || '').slice(0, 180)}">\n${String(ctx.selection).slice(0, 12000)}\n</selection>`);
+      parts.push(`<selection file="${String(ctx.activeFile || '').slice(0, 180)}">\n${String(ctx.selection).slice(0, 16000)}\n</selection>`);
     }
     if (ctx.compileLog && String(ctx.compileLog).trim()) {
-      parts.push(`<compile_log>\n${String(ctx.compileLog).slice(-10000)}\n</compile_log>`);
+      parts.push(`<compile_log>\n${String(ctx.compileLog).slice(-12000)}\n</compile_log>`);
     }
-    const files = Array.isArray(ctx.files) ? ctx.files.slice(0, 8) : [];
-    let budget = 140_000;
+    const files = Array.isArray(ctx.files) ? ctx.files.slice(0, 40) : [];
+    let budget = 260_000;
     for (const f of files) {
       if (!f || typeof f.path !== 'string' || typeof f.content !== 'string') continue;
       if (isProtectedRepoPath(f.path)) continue;
-      const chunk = f.content.slice(0, Math.min(45_000, budget));
+      const chunk = f.content.slice(0, Math.min(60_000, budget));
       if (!chunk) continue;
       budget -= chunk.length;
       parts.push(`<project_file path="${f.path.slice(0, 180)}">\n${chunk}\n</project_file>`);
@@ -2039,11 +2048,11 @@ export async function handleRequest(request, env) {
         return jsonResp({ error: 'RATE_LIMITED', message: 'Trop de requêtes IA, réessayez dans une minute.' }, 429, request, env);
       }
       const clHdr = Number(request.headers.get('Content-Length') || '0');
-      if (Number.isFinite(clHdr) && clHdr > 512 * 1024) {
+      if (Number.isFinite(clHdr) && clHdr > 768 * 1024) {
         return jsonResp({ error: 'PAYLOAD_TOO_LARGE' }, 413, request, env);
       }
       const rawText = await request.text();
-      if (rawText.length > 512 * 1024) {
+      if (rawText.length > 768 * 1024) {
         return jsonResp({ error: 'PAYLOAD_TOO_LARGE' }, 413, request, env);
       }
       let body = null;
