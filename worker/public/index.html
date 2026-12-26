@@ -319,8 +319,16 @@
 
   /* Studio Workspace (Overleaf 2025 3-Pane Editor with Horizontal Resizable Splitters) */
   .studio { flex: 1; min-height: 0; display: flex; overflow: hidden; }
-  body.resizing, body.resizing * { cursor: ew-resize !important; user-select: none !important; }
-  body.resizing-v, body.resizing-v * { cursor: ns-resize !important; user-select: none !important; }
+  body.resizing { cursor: ew-resize !important; user-select: none !important; -webkit-user-select: none !important; }
+  body.resizing .sidebar,
+  body.resizing .review-left-pane,
+  body.resizing .editor-col,
+  body.resizing .preview-col,
+  body.resizing .ai-col { pointer-events: none !important; }
+  body.resizing .pdf-text-layer { display: none !important; }
+  body.resizing .pdf-page-card { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
+  body.resizing .pdf-pages-wrap { contain: strict; }
+  body.resizing-v { cursor: ns-resize !important; user-select: none !important; -webkit-user-select: none !important; }
   body.resizing iframe { pointer-events: none !important; }
   .pane-splitter {
     width: var(--dim-divider-w); flex-shrink: 0; cursor: ew-resize; position: relative;
@@ -694,7 +702,7 @@
 
   .editor-col {
     flex: 1 1 50%; min-width: 220px; display: flex; flex-direction: column;
-    background: var(--ed-bg); min-height: 0;
+    background: var(--ed-bg); min-height: 0; contain: layout style;
   }
   .ro-banner {
     display: none; align-items: center; gap: var(--sp-2);
@@ -1116,7 +1124,7 @@
   /* PDF Viewer Chrome (Overleaf 2025 #2F3A4C Dark / #F4F5F6 Light) */
   .preview-col {
     flex: 1 1 50%; min-width: 220px; display: flex; flex-direction: column;
-    background: var(--pdf-canvas-bg); min-height: 0;
+    background: var(--pdf-canvas-bg); min-height: 0; contain: layout style;
   }
   .prev-bar {
     display: flex; align-items: center; gap: 6px;
@@ -2334,10 +2342,10 @@
   .ai-send-btn svg { width: 15px; height: 15px; }
   .ai-send-btn:hover { background: var(--accent-hover, #1D4ED8); }
   .ai-send-btn:active { transform: scale(0.93); }
-  .ai-send-btn.stop { background: #DC2626; color: #FFFFFF; }
-  .ai-send-btn.stop:hover { background: #B91C1C; }
-  html[data-theme="dark"] .ai-send-btn.stop { background: #E03131; color: #FFFFFF; }
-  html[data-theme="dark"] .ai-send-btn.stop:hover { background: #C92A2A; }
+  .ai-send-btn.stop { background: #E2E8F0; color: #DC2626; border: 1px solid #CBD5E1; }
+  .ai-send-btn.stop:hover { background: #CBD5E1; color: #B91C1C; }
+  html[data-theme="dark"] .ai-send-btn.stop { background: #272F3D; color: #EF4444; border: 1px solid #374151; }
+  html[data-theme="dark"] .ai-send-btn.stop:hover { background: #333E50; color: #F87171; }
   .ai-send-btn.stop svg { width: 16px; height: 16px; }
   .ai-key-row {
     display: flex; flex-direction: column; gap: 4px; padding: 9px 10px;

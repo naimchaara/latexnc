@@ -3730,12 +3730,13 @@ jobs:
   }
 
   let isCodeZooming = false;
+  let isSplitterDragging = false;
   let wrapSyncRaf = 0;
   function syncGutterWrapHeights() {
-    if (isCodeZooming || wrapSyncRaf) return;
+    if (isCodeZooming || isSplitterDragging || wrapSyncRaf) return;
     wrapSyncRaf = requestAnimationFrame(() => {
       wrapSyncRaf = 0;
-      if (isCodeZooming) return;
+      if (isCodeZooming || isSplitterDragging) return;
       const ed = $('code-editor');
       const hl = $('code-highlight');
       const gut = $('code-gutter');
@@ -3774,7 +3775,7 @@ jobs:
     });
   }
   if (typeof ResizeObserver !== 'undefined' && $('code-stage')) {
-    new ResizeObserver(() => { if (!isCodeZooming) syncGutterWrapHeights(); }).observe($('code-stage'));
+    new ResizeObserver(() => { if (!isCodeZooming && !isSplitterDragging) syncGutterWrapHeights(); }).observe($('code-stage'));
   }
 
   let outlineDebounceTimer = null;
@@ -4763,12 +4764,22 @@ jobs:
 
     const chevL = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6.5 1.8 3.2 5 6.5 8.2"/></svg>';
     const chevR = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3.5 1.8 6.8 5 3.5 8.2"/></svg>';
-    const updateFoldArrows = () => {
+    let lastSideFold = null;
+    let lastPdfFold = null;
+    const updateFoldArrows = (force = false) => {
       const activeLeft = getActiveLeft();
-      foldSide.innerHTML = activeLeft && activeLeft.classList.contains('collapsed') ? chevR : chevL;
-      foldPdf.innerHTML = pdfCol.classList.contains('collapsed') ? chevL : chevR;
+      const sFold = Boolean(activeLeft && activeLeft.classList.contains('collapsed'));
+      const pFold = pdfCol.classList.contains('collapsed');
+      if (force || sFold !== lastSideFold) {
+        lastSideFold = sFold;
+        foldSide.innerHTML = sFold ? chevR : chevL;
+      }
+      if (force || pFold !== lastPdfFold) {
+        lastPdfFold = pFold;
+        foldPdf.innerHTML = pFold ? chevL : chevR;
+      }
     };
-    window.lncSyncLeftSplitter = updateFoldArrows;
+    window.lncSyncLeftSplitter = () => updateFoldArrows(true);
 
     try {
       const sw = parseInt(localStorage.getItem('latexnc_web_side_w') || '', 10);
@@ -4809,77 +4820,126 @@ jobs:
     };
     updateFoldArrows();
 
-    const startDrag = (splitter, onMove) => (ev) => {
+    const startDrag = (splitter, onStart, onFrame, onEnd) => (ev) => {
       if (ev.target.closest('.splitter-toggle')) return;
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
       ev.preventDefault();
+      const ctx = onStart ? onStart(ev) : {};
+      isSplitterDragging = true;
       document.body.classList.add('resizing');
       splitter.classList.add('dragging');
       const pid = ev.pointerId;
       try { if (splitter.setPointerCapture) splitter.setPointerCapture(pid); } catch (_) {}
+      let latestX = ev.clientX;
+      let rafId = 0;
+      let dirty = false;
+      const flush = () => {
+        rafId = 0;
+        if (!dirty) return;
+        dirty = false;
+        onFrame(latestX, ctx);
+      };
       const move = (e) => {
         if (e.pointerId !== undefined && pid !== undefined && e.pointerId !== pid) return;
-        onMove(e.clientX);
+        latestX = e.clientX;
+        dirty = true;
+        if (!rafId) rafId = requestAnimationFrame(flush);
       };
       const up = (e) => {
         if (e && e.pointerId !== undefined && pid !== undefined && e.pointerId !== pid) return;
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        if (dirty) { dirty = false; onFrame(latestX, ctx); }
+        if (onEnd) onEnd(ctx);
+        isSplitterDragging = false;
         document.body.classList.remove('resizing');
         splitter.classList.remove('dragging');
         try { if (splitter.releasePointerCapture) splitter.releasePointerCapture(pid); } catch (_) {}
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
         window.removeEventListener('pointercancel', up);
+        syncGutterWrapHeights();
       };
-      window.addEventListener('pointermove', move);
+      window.addEventListener('pointermove', move, { passive: true });
       window.addEventListener('pointerup', up);
       window.addEventListener('pointercancel', up);
     };
 
-    sp1.addEventListener('pointerdown', startDrag(sp1, (cx) => {
-      const studioRect = $('studio-shell').getBoundingClientRect();
-      const activeLeft = getActiveLeft();
-      const rawW = Math.round(cx - studioRect.left);
-      if (rawW < 65) {
-        if (activeLeft) activeLeft.classList.add('collapsed');
-      } else {
-        if (activeLeft) activeLeft.classList.remove('collapsed');
-        const w = Math.max(180, Math.min(520, rawW));
-        side.style.width = `${w}px`;
-        if (revSide) revSide.style.width = `${w}px`;
-        try { localStorage.setItem('latexnc_web_side_w', String(w)); } catch (_) {}
-      }
-      updateFoldArrows();
-    }));
+    sp1.addEventListener('pointerdown', startDrag(
+      sp1,
+      () => ({
+        studioLeft: studio.getBoundingClientRect().left,
+        activeLeft: getActiveLeft(),
+        savedW: 0,
+      }),
+      (cx, ctx) => {
+        const rawW = Math.round(cx - ctx.studioLeft);
+        if (rawW < 65) {
+          if (ctx.activeLeft) ctx.activeLeft.classList.add('collapsed');
+        } else {
+          if (ctx.activeLeft) ctx.activeLeft.classList.remove('collapsed');
+          const w = Math.max(180, Math.min(520, rawW));
+          if (w !== ctx.savedW) {
+            ctx.savedW = w;
+            side.style.width = `${w}px`;
+            if (revSide) revSide.style.width = `${w}px`;
+          }
+        }
+        updateFoldArrows();
+      },
+      (ctx) => {
+        if (ctx.savedW >= 180) {
+          try { localStorage.setItem('latexnc_web_side_w', String(ctx.savedW)); } catch (_) {}
+        }
+      },
+    ));
 
-    sp2.addEventListener('pointerdown', startDrag(sp2, (cx) => {
-      const studioRect = $('studio-shell').getBoundingClientRect();
-      const activeLeft = getActiveLeft();
-      const sideW = (!activeLeft || activeLeft.classList.contains('collapsed') ? 0 : activeLeft.getBoundingClientRect().width) + sp1.getBoundingClientRect().width;
-      const aiColEl = $('ed-ai-col');
-      const spAiEl = $('split-pdf-ai');
-      const aiW = (studio && studio.classList.contains('ai-open') && aiColEl)
-        ? (aiColEl.getBoundingClientRect().width + (spAiEl ? spAiEl.getBoundingClientRect().width : 0))
-        : 0;
-      const avail = Math.max(260, studioRect.width - sideW - aiW - sp2.getBoundingClientRect().width);
-      const rel = cx - (studioRect.left + sideW);
-      if (rel > avail - 65) {
-        pdfCol.classList.add('collapsed');
-        codeCol.classList.remove('collapsed');
-        codeCol.style.flex = '1 1 100%';
-      } else if (rel < 65) {
-        codeCol.classList.add('collapsed');
-        pdfCol.classList.remove('collapsed');
-        pdfCol.style.flex = '1 1 100%';
-      } else {
-        codeCol.classList.remove('collapsed');
-        pdfCol.classList.remove('collapsed');
-        const pct = Math.max(15, Math.min(85, (rel / avail) * 100));
-        codeCol.style.flex = `${pct.toFixed(2)} 1 0%`;
-        pdfCol.style.flex = `${(100 - pct).toFixed(2)} 1 0%`;
-        try { localStorage.setItem('latexnc_web_ed_pct', pct.toFixed(2)); } catch (_) {}
-      }
-      updateFoldArrows();
-    }));
+    sp2.addEventListener('pointerdown', startDrag(
+      sp2,
+      () => {
+        const studioRect = studio.getBoundingClientRect();
+        const activeLeft = getActiveLeft();
+        const sideW = (!activeLeft || activeLeft.classList.contains('collapsed') ? 0 : activeLeft.getBoundingClientRect().width) + sp1.getBoundingClientRect().width;
+        const aiColEl = $('ed-ai-col');
+        const spAiEl = $('split-pdf-ai');
+        const aiW = (studio && studio.classList.contains('ai-open') && aiColEl)
+          ? (aiColEl.getBoundingClientRect().width + (spAiEl ? spAiEl.getBoundingClientRect().width : 0))
+          : 0;
+        const sp2W = sp2.getBoundingClientRect().width;
+        return {
+          originLeft: studioRect.left + sideW,
+          avail: Math.max(260, studioRect.width - sideW - aiW - sp2W),
+          savedPct: '',
+        };
+      },
+      (cx, ctx) => {
+        const rel = cx - ctx.originLeft;
+        if (rel > ctx.avail - 65) {
+          pdfCol.classList.add('collapsed');
+          codeCol.classList.remove('collapsed');
+          codeCol.style.flex = '1 1 100%';
+        } else if (rel < 65) {
+          codeCol.classList.add('collapsed');
+          pdfCol.classList.remove('collapsed');
+          pdfCol.style.flex = '1 1 100%';
+        } else {
+          codeCol.classList.remove('collapsed');
+          pdfCol.classList.remove('collapsed');
+          const pct = Math.max(15, Math.min(85, (rel / ctx.avail) * 100));
+          const pctStr = pct.toFixed(2);
+          if (pctStr !== ctx.savedPct) {
+            ctx.savedPct = pctStr;
+            codeCol.style.flex = `${pctStr} 1 0%`;
+            pdfCol.style.flex = `${(100 - pct).toFixed(2)} 1 0%`;
+          }
+        }
+        updateFoldArrows();
+      },
+      (ctx) => {
+        if (ctx.savedPct) {
+          try { localStorage.setItem('latexnc_web_ed_pct', ctx.savedPct); } catch (_) {}
+        }
+      },
+    ));
   }
   initWebSplitters();
 
@@ -14015,34 +14075,50 @@ jobs:
       };
     }
 
-    // Resizable AI splitter (Pointer Events — desktop & tablet touch)
+    // Resizable AI splitter (rAF-coalesced + cached bounds for locked 120fps drag)
     if (splitAi) {
       let dragging = false;
       let startX = 0;
       let startW = 370;
+      let maxAiW = 620;
+      let latestX = 0;
+      let rafId = 0;
+      const applyAiW = () => {
+        rafId = 0;
+        if (!dragging) return;
+        const nextW = Math.max(280, Math.min(maxAiW, Math.round(startW + (startX - latestX))));
+        aiCol.style.width = `${nextW}px`;
+      };
       splitAi.addEventListener('pointerdown', (e) => {
         if (!studio.classList.contains('ai-open')) return;
+        e.preventDefault();
         dragging = true;
+        isSplitterDragging = true;
         startX = e.clientX;
+        latestX = e.clientX;
         startW = aiCol.getBoundingClientRect().width || 370;
+        const studioRect = studio.getBoundingClientRect();
+        const sideEl = studio.classList.contains('in-review') ? $('review-left-pane') : $('ed-sidebar');
+        const sideW = (!sideEl || sideEl.classList.contains('collapsed')) ? 0 : sideEl.getBoundingClientRect().width;
+        maxAiW = Math.min(620, Math.max(280, studioRect.width - sideW - 340));
+        document.body.classList.add('resizing');
         splitAi.classList.add('dragging');
         try { splitAi.setPointerCapture(e.pointerId); } catch (_) {}
       });
       splitAi.addEventListener('pointermove', (e) => {
         if (!dragging) return;
-        const dx = startX - e.clientX;
-        const studioRect = studio.getBoundingClientRect();
-        const sideEl = studio.classList.contains('in-review') ? $('review-left-pane') : $('ed-sidebar');
-        const sideW = (!sideEl || sideEl.classList.contains('collapsed')) ? 0 : sideEl.getBoundingClientRect().width;
-        const maxAiW = Math.min(620, Math.max(280, studioRect.width - sideW - 340));
-        const nextW = Math.max(280, Math.min(maxAiW, startW + dx));
-        aiCol.style.width = `${Math.round(nextW)}px`;
-      });
+        latestX = e.clientX;
+        if (!rafId) rafId = requestAnimationFrame(applyAiW);
+      }, { passive: true });
       const stopDrag = (e) => {
         if (!dragging) return;
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; applyAiW(); }
         dragging = false;
+        isSplitterDragging = false;
+        document.body.classList.remove('resizing');
         splitAi.classList.remove('dragging');
         try { splitAi.releasePointerCapture(e.pointerId); } catch (_) {}
+        syncGutterWrapHeights();
       };
       splitAi.addEventListener('pointerup', stopDrag);
       splitAi.addEventListener('pointercancel', stopDrag);
