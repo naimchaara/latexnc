@@ -3992,14 +3992,14 @@ jobs:
     if (restartBlink && (moved || !wasVisible)) {
       caret.classList.toggle('blink-alt');
     }
-    // Glide caret in sync when lines smoothly shift on Enter / Backspace
+    // Glide caret subtly in sync when lines shift on Enter / Backspace
     if (glideShiftY && typeof caret.animate === 'function') {
       caretGlideAnim = caret.animate(
         [
           { transform: `translate3d(${finalX}px, ${snapPx(finalY + glideShiftY)}px, 0)` },
           { transform: `translate3d(${finalX}px, ${finalY}px, 0)` },
         ],
-        { duration: 150, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+        { duration: 85, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
       );
       caretGlideAnim.onfinish = () => { caretGlideAnim = null; };
     }
@@ -4097,7 +4097,9 @@ jobs:
     const shell = $('code-shell');
     if (!ed || !shell) return 0;
     const lineH = parseFloat(getComputedStyle(ed).lineHeight) || (codeFontSize * 1.52);
-    const shiftY = -deltaLines * lineH;
+    // Whisper-subtle micro-glide (~32% of line height, max 7px, 85ms) so Enter/Backspace feels crisp, never heavy
+    const rawShift = -deltaLines * lineH * 0.32;
+    const shiftY = Math.max(-7, Math.min(7, rawShift));
     const startIdx = deltaLines > 0 ? Math.max(0, activeLn - 1) : Math.max(0, activeLn);
     const total = hl.children.length;
     if (startIdx >= total) return 0;
@@ -4109,7 +4111,7 @@ jobs:
       { transform: `translate3d(0, ${shiftY}px, 0)` },
       { transform: 'translate3d(0, 0, 0)' },
     ];
-    const animOpts = { duration: 150, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
+    const animOpts = { duration: 85, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
     let animated = 0;
     for (let i = startIdx; i < total && animated < 55; i++) {
       const hlRow = hl.children[i];
