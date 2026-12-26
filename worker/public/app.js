@@ -6624,28 +6624,51 @@ jobs:
       $('web-sym-grid').appendChild(b);
     }
   }
+  // Portal all fixed Studio toolbar popovers directly onto <body> so no pane stacking context can clip them,
+  // and guarantee mutual exclusion whenever any popover/menu is opened.
+  const STUDIO_POPOVER_IDS = ['ed-settings-pop', 'mode-menu', 'ed-more-menu', 'compile-opts-menu', 'web-sym-pop', 'ai-hist-pop', 'ai-mode-pop', 'ai-model-pop'];
+  for (const id of ['ed-settings-pop', 'mode-menu', 'ed-more-menu', 'compile-opts-menu', 'web-sym-pop']) {
+    const el = $(id);
+    if (el && el.parentElement !== document.body) document.body.appendChild(el);
+  }
+  function closeAllStudioPopovers(exceptEl = null) {
+    for (const id of STUDIO_POPOVER_IDS) {
+      const el = $(id);
+      if (el && el !== exceptEl) el.classList.remove('open');
+    }
+    if (exceptEl !== $('ed-settings-pop') && $('btn-ed-settings')) $('btn-ed-settings').classList.remove('active');
+    if (exceptEl !== $('mode-menu') && $('btn-suggest-mode')) $('btn-suggest-mode').setAttribute('aria-expanded', 'false');
+    if (exceptEl !== $('ai-mode-pop') && $('btn-ai-mode-pick')) $('btn-ai-mode-pick').setAttribute('aria-expanded', 'false');
+    if (exceptEl !== $('ai-model-pop') && $('btn-ai-model-pick')) $('btn-ai-model-pick').setAttribute('aria-expanded', 'false');
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAllStudioPopovers(); });
+
   if ($('wfmt-sym')) $('wfmt-sym').onclick = (e) => {
     e.stopPropagation();
     const pop = $('web-sym-pop');
+    const wasOpen = pop.classList.contains('open');
+    closeAllStudioPopovers();
+    if (wasOpen) return;
     const r = e.currentTarget.getBoundingClientRect();
-    pop.classList.toggle('open');
+    pop.classList.add('open');
     pop.style.left = `${Math.max(8, Math.min(window.innerWidth - 270, r.left))}px`;
     pop.style.top = `${r.bottom + 4}px`;
   };
   document.addEventListener('click', (e) => {
     if (!e.target.closest('#web-sym-pop') && !e.target.closest('#wfmt-sym')) { const p = $('web-sym-pop'); if (p) p.classList.remove('open'); }
-    if (!e.target.closest('#ed-settings-pop') && !e.target.closest('#btn-ed-settings')) { const s = $('ed-settings-pop'); if (s) s.classList.remove('open'); const b = $('btn-ed-settings'); if (b) b.classList.remove('active'); }
+    if (!e.target.closest('#ed-settings-pop') && !e.target.closest('#btn-ed-settings') && !e.target.closest('#btn-ed-settings-mini')) { const s = $('ed-settings-pop'); if (s) s.classList.remove('open'); const b = $('btn-ed-settings'); if (b) b.classList.remove('active'); }
   });
   if ($('btn-ed-settings')) $('btn-ed-settings').onclick = (e) => {
     e.stopPropagation();
     const pop = $('ed-settings-pop');
+    const wasOpen = pop.classList.contains('open');
+    closeAllStudioPopovers();
+    if (wasOpen) return;
     const r = e.currentTarget.getBoundingClientRect();
-    const open = pop.classList.toggle('open');
-    e.currentTarget.classList.toggle('active', open);
-    if (open) {
-      pop.style.left = `${Math.max(8, Math.min(window.innerWidth - 278, r.right - 268))}px`;
-      pop.style.top = `${r.bottom + 6}px`;
-    }
+    pop.classList.add('open');
+    e.currentTarget.classList.add('active');
+    pop.style.left = `${Math.max(8, Math.min(window.innerWidth - 278, r.right - 268))}px`;
+    pop.style.top = `${r.bottom + 6}px`;
   };
 
   function scheduleAutoSave() {
@@ -9571,7 +9594,9 @@ jobs:
     const closeMenu = () => { menu.classList.remove('open'); modeBtn.setAttribute('aria-expanded', 'false'); };
     modeBtn.onclick = (e) => {
       e.stopPropagation();
-      if (menu.classList.contains('open')) { closeMenu(); return; }
+      const wasOpen = menu.classList.contains('open');
+      closeAllStudioPopovers();
+      if (wasOpen) return;
       const r = modeBtn.getBoundingClientRect();
       menu.classList.add('open');
       const mw = menu.offsetWidth || 270;
@@ -12980,7 +13005,7 @@ jobs:
   function openAnchoredMenu(btn, menu) {
     if (!btn || !menu) return;
     const wasOpen = menu.classList.contains('open');
-    document.querySelectorAll('.compile-opts-menu.open, .ed-more-menu.open').forEach((m) => m.classList.remove('open'));
+    closeAllStudioPopovers();
     if (wasOpen) return;
     const r = btn.getBoundingClientRect();
     menu.classList.add('open');
@@ -13059,12 +13084,13 @@ jobs:
       e.stopPropagation();
       const pop = $('ed-settings-pop');
       if (!pop) return;
-      const open = pop.classList.toggle('open');
-      if (open) {
-        const r = $('btn-ed-settings-mini').getBoundingClientRect();
-        pop.style.top = `${Math.round(r.bottom + 6)}px`;
-        pop.style.left = `${Math.max(8, Math.round(r.right - 268))}px`;
-      }
+      const wasOpen = pop.classList.contains('open');
+      closeAllStudioPopovers();
+      if (wasOpen) return;
+      const r = $('btn-ed-settings-mini').getBoundingClientRect();
+      pop.classList.add('open');
+      pop.style.top = `${Math.round(r.bottom + 6)}px`;
+      pop.style.left = `${Math.max(8, Math.min(window.innerWidth - 278, Math.round(r.right - 268)))}px`;
     };
   }
 
@@ -13461,8 +13487,9 @@ jobs:
     if (btnHistory && histPop) {
       btnHistory.onclick = (e) => {
         e.stopPropagation();
-        closeComposerPopovers();
-        if (histPop.classList.contains('open')) { histPop.classList.remove('open'); return; }
+        const wasOpen = histPop.classList.contains('open');
+        closeAllStudioPopovers();
+        if (wasOpen) return;
         renderHistoryPopover();
         histPop.classList.add('open');
       };
@@ -13602,9 +13629,8 @@ jobs:
     if (btnModePick && modePop) {
       btnModePick.onclick = (e) => {
         e.stopPropagation();
-        if (histPop) histPop.classList.remove('open');
         const wasOpen = modePop.classList.contains('open');
-        closeComposerPopovers();
+        closeAllStudioPopovers();
         if (wasOpen) return;
         renderModePopover();
         positionComposerPopover(modePop, btnModePick);
@@ -14295,11 +14321,10 @@ jobs:
     if (btnModelPick && modelPop) {
       btnModelPick.onclick = (e) => {
         e.stopPropagation();
-        if (histPop) histPop.classList.remove('open');
         const list = getAllAvailableModels();
-        if (!list.length) { closeComposerPopovers(); openKeysModal(); return; }
+        if (!list.length) { closeAllStudioPopovers(); openKeysModal(); return; }
         const wasOpen = modelPop.classList.contains('open');
-        closeComposerPopovers();
+        closeAllStudioPopovers();
         if (wasOpen) return;
         renderModelPopover();
         positionComposerPopover(modelPop, btnModelPick);
