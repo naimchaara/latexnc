@@ -1069,8 +1069,8 @@
   }
   .code-caret {
     position: absolute; top: 0; left: 0;
-    width: 2.5px; height: 18px; border-radius: 1px;
-    background: #0B1220;
+    width: 2.5px; height: 21px; border-radius: 0;
+    background: #000000;
     z-index: 3; pointer-events: none;
     display: none;
     will-change: transform, opacity;
@@ -1084,7 +1084,6 @@
   .ed-theme-nord .code-caret,
   .ed-theme-dracula .code-caret {
     background: #FFFFFF;
-    box-shadow: 0 0 2px rgba(255, 255, 255, 0.45);
   }
   .code-area:focus, .code-area:focus-visible { outline: none !important; box-shadow: none !important; border: none !important; }
   .code-area::selection { background: var(--ed-selection); color: transparent; }

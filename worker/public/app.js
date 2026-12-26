@@ -3893,9 +3893,11 @@ jobs:
     if (!stageRect.width || !rowRect.height) return;
 
     const lineH = parseFloat(getComputedStyle(ed).lineHeight) || (codeFontSize * 1.52);
-    const caretH = Math.max(12, Math.round(lineH * 0.94));
+    const isWrapped = rowRect.height > lineH + 2;
+    const caretH = isWrapped ? lineH : rowRect.height;
+    const caretW = Math.max(2, Math.min(3.5, Math.round(caretH * 0.11 * 2) / 2));
     let x = rowRect.left - stageRect.left;
-    let y = rowRect.top - stageRect.top + (lineH - caretH) * 0.5;
+    let y = rowRect.top - stageRect.top;
 
     if (col > 0) {
       // Collect text nodes inside this single .hl-line (typically 1-12 nodes -> <0.03ms)
@@ -3938,7 +3940,10 @@ jobs:
           }
           if (rect && rect.height > 0) {
             x = rect.left - stageRect.left;
-            y = (rect.top + rect.bottom) * 0.5 - stageRect.top - caretH * 0.5;
+            if (isWrapped) {
+              const wrapIdx = Math.max(0, Math.floor(((rect.top + rect.bottom) * 0.5 - rowRect.top) / lineH));
+              y = (rowRect.top - stageRect.top) + wrapIdx * lineH;
+            }
           }
         } else {
           // End of logical line: measure right edge of the last character on this line
@@ -3954,15 +3959,19 @@ jobs:
           } catch (_) {}
           if (rect && rect.height > 0) {
             x = rect.right - stageRect.left;
-            y = (rect.top + rect.bottom) * 0.5 - stageRect.top - caretH * 0.5;
+            if (isWrapped) {
+              const wrapIdx = Math.max(0, Math.floor(((rect.top + rect.bottom) * 0.5 - rowRect.top) / lineH));
+              y = (rowRect.top - stageRect.top) + wrapIdx * lineH;
+            }
           }
         }
       }
     }
 
-    const clampedX = Math.max(2, Math.min(stageRect.width - 4, x));
+    const clampedX = Math.max(2, Math.min(stageRect.width - caretW - 2, x));
+    caret.style.width = `${caretW}px`;
     caret.style.height = `${caretH}px`;
-    caret.style.transform = `translate3d(${Math.round(clampedX * 2) / 2}px, ${Math.round(y * 2) / 2}px, 0)`;
+    caret.style.transform = `translate3d(${Math.round(clampedX)}px, ${Math.round(y * 2) / 2}px, 0)`;
     caret.classList.add('visible');
     if (keepSolid) {
       caret.classList.add('solid');
