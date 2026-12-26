@@ -12525,6 +12525,7 @@ jobs:
       providers: null,
       copilotConfigured: false,
       copilotError: '',
+      copilotErrorDetail: '',
       messages: [], // [{ role, content }]
       extraFiles: new Set(),
       includeSelection: true,
@@ -12563,6 +12564,31 @@ jobs:
       splitAi.addEventListener('pointercancel', stopDrag);
     }
 
+    function updateAiLocalizedCopy() {
+      const en = isEn();
+      if ($('ai-copilot-desc')) {
+        $('ai-copilot-desc').innerHTML = en
+          ? 'Uses your already-connected GitHub account directly via <strong>Microsoft Copilot SDK 2.0</strong> (Copilot Free, GitHub Student/Education, Pro or Pro+) — no key needed.'
+          : 'Utilise directement votre compte GitHub déjà connecté via <strong>Microsoft Copilot SDK 2.0</strong> (Copilot Free, GitHub Student/Education, Pro ou Pro+) — aucune clé à saisir.';
+      }
+      if ($('ai-byok-info')) {
+        $('ai-byok-info').innerHTML = en
+          ? '🔒 <strong>Personal API keys (optional, zero extra server)</strong>: each key entered below is encrypted server-side (AES-256-GCM) in an <code>HttpOnly</code> cookie bound to your GitHub account — never stored in <code>localStorage</code> or shared. Consumer plans (Claude Code, ChatGPT Plus, Gemini Pro) do not offer official third-party OAuth, but you can use your <strong>GitHub Copilot subscription</strong> above or a personal API key below.'
+          : '🔒 <strong>Clés API personnelles (optionnel, zéro serveur supplémentaire)</strong> : chaque clé saisie ci-dessous est chiffrée côté serveur (AES-256-GCM) dans un cookie <code>HttpOnly</code> lié à votre compte GitHub — jamais enregistrée dans <code>localStorage</code> ni partagée. Les forfaits grand public (Claude Code, ChatGPT Plus, Gemini Pro) ne proposent pas d’OAuth tiers officiel, mais vous pouvez utiliser votre <strong>abonnement GitHub Copilot</strong> ci-dessus ou une clé API personnelle ci-dessous.';
+      }
+      if ($('ai-lbl-gemini-sub')) $('ai-lbl-gemini-sub').textContent = en ? '(AI Studio — free tier)' : '(AI Studio — niveau gratuit)';
+      if ($('ai-lbl-ghm-sub')) {
+        $('ai-lbl-ghm-sub').innerHTML = en
+          ? '(fine-grained PAT <code>models:read</code>)'
+          : '(PAT fine-grained <code>models:read</code>)';
+      }
+      if (hintEl) hintEl.textContent = T('Aucune modification n’est appliquée sans votre clic.', 'No edit is applied without your click.');
+      updateSendButton();
+      updateKeysModalBadges();
+      updateContextStrip();
+    }
+    window.lncRefreshAiLang = updateAiLocalizedCopy;
+
     function updateKeysModalBadges() {
       const setBadge = (id, ok, text) => {
         const el = $(id);
@@ -12571,14 +12597,30 @@ jobs:
         el.className = 'pill ' + (ok ? 'pill-write' : 'pill-priv');
       };
       const cp = ai.providers && ai.providers.copilot;
+      const errDetailEl = $('ai-copilot-err-detail');
       if (cp && cp.available) {
         setBadge('ai-st-copilot', true, T('✓ Connecté via GitHub', '✓ Connected via GitHub'));
+        if (errDetailEl) { errDetailEl.style.display = 'none'; errDetailEl.textContent = ''; }
       } else if (ai.copilotConfigured) {
-        setBadge('ai-st-copilot', false, ai.copilotError === 'COPILOT_UNAVAILABLE_FOR_USER'
-          ? T('Copilot inactif sur ce compte', 'Copilot inactive on account')
-          : T('Service indisponible', 'Service unavailable'));
+        let lbl = T('Erreur de connexion', 'Connection error');
+        if (ai.copilotError === 'COPILOT_UNAVAILABLE_FOR_USER') lbl = T('Copilot inactif sur ce compte', 'Copilot inactive on account');
+        else if (ai.copilotError === 'CLASSIC_PAT_UNSUPPORTED') lbl = T('Reconnectez-vous via OAuth GitHub', 'Sign in via GitHub OAuth');
+        else if (ai.copilotError === 'COPILOT_AUTH_FAILED') lbl = T('Erreur d’authentification', 'Authentication error');
+        else if (ai.copilotError === 'AI_AGENT_UNREACHABLE') lbl = T('Serveur Render en réveil / injoignable', 'Render server waking / unreachable');
+        else if (ai.copilotError === 'HTTP_401' || ai.copilotError === 'UNAUTHORIZED') lbl = T('Clé AI_AGENT_API_KEY invalide', 'AI_AGENT_API_KEY mismatch');
+        setBadge('ai-st-copilot', false, lbl);
+        if (errDetailEl) {
+          const detail = ai.copilotErrorDetail || ai.copilotError || '';
+          if (detail) {
+            errDetailEl.textContent = `${ai.copilotError ? `[${ai.copilotError}] ` : ''}${ai.copilotErrorDetail || ''}`.trim();
+            errDetailEl.style.display = 'block';
+          } else {
+            errDetailEl.style.display = 'none';
+          }
+        }
       } else {
         setBadge('ai-st-copilot', false, T('Serveur ai-agent non configuré', 'ai-agent server not configured'));
+        if (errDetailEl) errDetailEl.style.display = 'none';
       }
       for (const p of ['gemini', 'openai', 'anthropic', 'github_models']) {
         const avail = Boolean(ai.providers && ai.providers[p] && ai.providers[p].available);
@@ -12638,6 +12680,7 @@ jobs:
           ai.loadedModels = true;
           ai.copilotConfigured = Boolean(r.json.copilotConfigured);
           ai.copilotError = String(r.json.copilotError || '');
+          ai.copilotErrorDetail = String(r.json.copilotErrorDetail || '');
           ai.providers = r.json.providers || {};
           populateModelDropdown();
           renderMessages();
@@ -12666,7 +12709,7 @@ jobs:
     function openKeysModal() {
       if (!keysModal) return;
       loadAiModels(false);
-      updateKeysModalBadges();
+      updateAiLocalizedCopy();
       keysModal.classList.add('open');
     }
     function closeKeysModal() { if (keysModal) keysModal.classList.remove('open'); }
@@ -13418,7 +13461,7 @@ jobs:
         }
       }, 220);
     };
-    if (hintEl) hintEl.textContent = T('Aucune modification n’est appliquée sans votre clic.', 'No edit is applied without your click.');
+    updateAiLocalizedCopy();
   })();
 
   // --- UI language (FR / EN native) ---
@@ -13437,6 +13480,7 @@ jobs:
     if (typeof renderWebOutline === 'function') renderWebOutline();
     if (typeof renderProjectsList === 'function' && state.repos && state.repos.length) renderProjectsList();
     if (window.lncSetEn) window.lncSetEn(uiLang === 'en');
+    if (typeof window.lncRefreshAiLang === 'function') window.lncRefreshAiLang();
   }
   if (uiLang !== 'en') uiLang = 'fr';
   const langSel = $('lang-select');
@@ -13448,6 +13492,7 @@ jobs:
     if (typeof applyWebTheme === 'function') applyWebTheme(document.documentElement.dataset.theme);
     if (typeof window.refreshSuggestUi === 'function') window.refreshSuggestUi();
     if (typeof window.lncRefreshVisualIfOpen === 'function') window.lncRefreshVisualIfOpen(true);
+    if (typeof window.lncRefreshAiLang === 'function') window.lncRefreshAiLang();
     if (typeof activateDashFilter === 'function' && $('panel-projects') && $('panel-projects').classList.contains('active')) {
       activateDashFilter(typeof projFilterMode === 'string' ? projFilterMode : 'all');
     }

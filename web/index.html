@@ -3017,18 +3017,19 @@
           <span>GitHub Copilot (Claude, GPT, Gemini)</span>
           <span class="pill" id="ai-st-copilot">Vérification…</span>
         </div>
-        <div style="font-size:11.5px;color:var(--text-2);line-height:1.45;">
+        <div id="ai-copilot-desc" style="font-size:11.5px;color:var(--text-2);line-height:1.45;">
           Utilise directement votre compte GitHub déjà connecté via <strong>Microsoft Copilot SDK 2.0</strong> (Copilot Free, GitHub Student/Education, Pro ou Pro+) — aucune clé à saisir.
         </div>
+        <div id="ai-copilot-err-detail" style="display:none;font-size:11px;color:var(--danger);font-family:var(--font-mono);background:var(--danger-bg);border:1px solid var(--danger-border);border-radius:var(--rad-sm);padding:5px 7px;word-break:break-word;"></div>
       </div>
 
-      <div style="font-size:11.5px;color:var(--text-2);line-height:1.45;padding:6px 8px;border-radius:var(--rad-md);background:var(--bg-2);border:1px solid var(--border-1);">
+      <div id="ai-byok-info" style="font-size:11.5px;color:var(--text-2);line-height:1.45;padding:6px 8px;border-radius:var(--rad-md);background:var(--bg-2);border:1px solid var(--border-1);">
         🔒 <strong>Clés API personnelles (optionnel, zéro serveur supplémentaire)</strong> : chaque clé saisie ci-dessous est chiffrée côté serveur (AES-256-GCM) dans un cookie <code>HttpOnly</code> lié à votre compte GitHub — jamais enregistrée dans <code>localStorage</code> ni partagée. Les forfaits grand public (Claude Code, ChatGPT Plus, Gemini Pro) ne proposent pas d’OAuth tiers officiel, mais vous pouvez utiliser votre <strong>abonnement GitHub Copilot</strong> ci-dessus ou une clé API personnelle ci-dessous.
       </div>
 
       <div class="ai-key-row">
         <div class="ai-key-head">
-          <span>Google Gemini API <span style="font-weight:400;color:var(--text-3);">(AI Studio — niveau gratuit)</span></span>
+          <span>Google Gemini API <span id="ai-lbl-gemini-sub" style="font-weight:400;color:var(--text-3);">(AI Studio — niveau gratuit)</span></span>
           <span class="pill" id="ai-st-gemini">Non configuré</span>
         </div>
         <div class="ai-key-inp-row">
@@ -3064,7 +3065,7 @@
 
       <div class="ai-key-row">
         <div class="ai-key-head">
-          <span>GitHub Models <span style="font-weight:400;color:var(--text-3);">(PAT fine-grained <code>models:read</code>)</span></span>
+          <span>GitHub Models <span id="ai-lbl-ghm-sub" style="font-weight:400;color:var(--text-3);">(PAT fine-grained <code>models:read</code>)</span></span>
           <span class="pill" id="ai-st-github_models">Non configuré</span>
         </div>
         <div class="ai-key-inp-row">

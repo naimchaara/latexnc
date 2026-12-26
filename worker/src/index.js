@@ -1977,6 +1977,7 @@ export async function handleRequest(request, env) {
       const userKeys = await unsealAiKeysCookie(request, auth.user.id, env);
       let copilotModels = [];
       let copilotError = '';
+      let copilotErrorDetail = '';
       if (copilotConfigured) {
         for (const base of agentUrls) {
           try {
@@ -2002,12 +2003,15 @@ export async function handleRequest(request, env) {
             if (r.ok && j && Array.isArray(j.models)) {
               copilotModels = j.models;
               copilotError = '';
+              copilotErrorDetail = '';
               break;
             }
-            copilotError = (j && (j.error || j.message)) || `HTTP_${r.status}`;
+            copilotError = (j && j.error) || `HTTP_${r.status}`;
+            copilotErrorDetail = (j && j.message) ? String(j.message).slice(0, 260) : '';
             if (r.status < 500) break;
           } catch (_) {
             copilotError = 'AI_AGENT_UNREACHABLE';
+            copilotErrorDetail = '';
           }
         }
       }
@@ -2015,6 +2019,7 @@ export async function handleRequest(request, env) {
         ok: true,
         copilotConfigured,
         copilotError,
+        copilotErrorDetail,
         providers: {
           copilot: {
             available: copilotConfigured && !copilotError,

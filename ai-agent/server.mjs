@@ -74,17 +74,34 @@ function normalizeModelList(raw) {
 }
 
 async function withIsolatedCopilotClient(userToken, fn) {
-  const client = new CopilotClient({
-    mode: 'empty',
-    githubToken: userToken,
-    useLoggedInUser: false,
-  });
-  try {
-    await client.start();
-    return await fn(client);
-  } finally {
-    try { await client.stop(); } catch (_) {}
+  // Try v2.0 nested github.token first, then gitHubToken (capital H), then legacy githubToken
+  const optionVariants = [
+    { mode: 'empty', github: { token: userToken, useLoggedInUser: false }, gitHubToken: userToken, useLoggedInUser: false },
+    { mode: 'empty', github: { token: userToken, useLoggedInUser: false } },
+    { mode: 'empty', gitHubToken: userToken, useLoggedInUser: false },
+    { mode: 'empty', githubToken: userToken, useLoggedInUser: false },
+  ];
+  let lastErr = null;
+  for (let i = 0; i < optionVariants.length; i++) {
+    const opts = optionVariants[i];
+    let client = null;
+    try {
+      client = new CopilotClient(opts);
+      if (typeof client.start === 'function') await client.start();
+      return await fn(client);
+    } catch (err) {
+      lastErr = err;
+      const msg = String(err && err.message || err);
+      // Only retry alternate option shapes if the error looks like an option/auth-shape mismatch
+      const retryable = i < optionVariants.length - 1 && /option|schema|unknown|invalid|token|auth|unauthenticated|credential|not logged/i.test(msg);
+      if (!retryable) throw err;
+    } finally {
+      if (client && typeof client.stop === 'function') {
+        try { await client.stop(); } catch (_) {}
+      }
+    }
   }
+  throw lastErr || new Error('COPILOT_CLIENT_INIT_FAILED');
 }
 
 const server = http.createServer(async (req, res) => {
@@ -105,6 +122,14 @@ const server = http.createServer(async (req, res) => {
     const auth = verifyServiceAuth(req);
     if (!auth.ok) return sendJson(res, auth.status, { error: auth.error });
 
+    const tokPrefix = auth.userToken.slice(0, 4);
+    if (tokPrefix === 'ghp_') {
+      return sendJson(res, 403, {
+        error: 'CLASSIC_PAT_UNSUPPORTED',
+        message: 'Classic GitHub PAT (ghp_) is not supported by Copilot SDK 2.0. Sign in with GitHub OAuth instead.',
+      });
+    }
+
     const cacheKey = crypto.createHmac('sha256', API_KEY).update(`models:${auth.userId}`).digest('hex').slice(0, 24);
     const hit = modelListCache.get(cacheKey);
     if (hit && Date.now() < hit.expiresAt) {
@@ -124,10 +149,12 @@ const server = http.createServer(async (req, res) => {
       modelListCache.set(cacheKey, { models, expiresAt: Date.now() + MODEL_CACHE_TTL_MS });
       return sendJson(res, 200, { ok: true, models });
     } catch (err) {
-      const msg = String(err && err.message || 'COPILOT_MODELS_FAILED').slice(0, 240);
-      const isAuthErr = /401|403|unauthorized|entitlement|subscription|copilot/i.test(msg);
-      return sendJson(res, isAuthErr ? 403 : 502, {
-        error: isAuthErr ? 'COPILOT_UNAVAILABLE_FOR_USER' : 'COPILOT_MODELS_FAILED',
+      const msg = String(err && err.message || 'COPILOT_MODELS_FAILED').slice(0, 320);
+      console.error(`[ai-agent] /ai/models failed (uid=${auth.userId}, tokPrefix=${tokPrefix}):`, msg);
+      const isNoSub = /no active.*subscription|not enabled.*copilot|entitlement|copilot.*plan|403|forbidden/i.test(msg);
+      const isAuthErr = /401|unauthorized|bad credentials|not authenticated/i.test(msg);
+      return sendJson(res, isNoSub || isAuthErr ? 403 : 502, {
+        error: isNoSub ? 'COPILOT_UNAVAILABLE_FOR_USER' : (isAuthErr ? 'COPILOT_AUTH_FAILED' : 'COPILOT_MODELS_FAILED'),
         message: msg,
       });
     } finally {
@@ -223,7 +250,8 @@ const server = http.createServer(async (req, res) => {
         }
       });
     } catch (err) {
-      const msg = String(err && err.message || 'COPILOT_CHAT_FAILED').slice(0, 300);
+      const msg = String(err && err.message || 'COPILOT_CHAT_FAILED').slice(0, 320);
+      console.error(`[ai-agent] /ai/chat failed (uid=${auth.userId}, tokPrefix=${auth.userToken.slice(0, 4)}):`, msg);
       emit({ error: 'COPILOT_CHAT_FAILED', message: msg });
     } finally {
       clearTimeout(timer);
