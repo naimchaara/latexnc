@@ -3305,9 +3305,9 @@ jobs:
     let out = '';
     for (let i = 0; i < spec.length; i++) {
       const c = spec[i];
-      if (c === '|' || c === '@' || c === '!' || c === '*') out += `<span class="tok-special">${esc(c)}</span>`;
+      if (c === '|' || c === '@' || c === '!' || c === '*') out += `<span class="tok-tab-sep">${esc(c)}</span>`;
       else if (c === '{' || c === '}') out += `<span class="tok-brace">${esc(c)}</span>`;
-      else if (/[lcrpbmX]/.test(c)) out += `<span class="tok-opt">${esc(c)}</span>`;
+      else if (/[lcrpbmX]/.test(c)) out += `<span class="tok-tab-col">${esc(c)}</span>`;
       else out += esc(c);
     }
     return out;
@@ -3350,6 +3350,7 @@ jobs:
 
     let pendingArgClass = null;
     let pendingTabularSpec = false;
+    let mathParenDepth = 0;
 
     while (i < n) {
       const ch = raw[i];
@@ -3365,6 +3366,7 @@ jobs:
 
       // 2) Math delimiters: $$ and $
       if (ch === '$') {
+        mathParenDepth = 0;
         if (raw[i + 1] === '$') {
           out += '<span class="tok-math-delim">$$</span>';
           st.mathMode = st.mathMode === '$$' ? null : '$$';
@@ -3387,28 +3389,32 @@ jobs:
           continue;
         }
         if (nxt === '[') {
-          out += '<span class="tok-math-delim">\\[</span>';
+          mathParenDepth = 0;
+          out += '<span class="tok-math-delim tok-math-blk-delim">\\[</span>';
           st.mathMode = '\\[';
           i += 2;
           pendingArgClass = null;
           continue;
         }
         if (nxt === ']') {
-          out += '<span class="tok-math-delim">\\]</span>';
+          mathParenDepth = 0;
+          out += '<span class="tok-math-delim tok-math-blk-delim">\\]</span>';
           if (st.mathMode === '\\[') st.mathMode = null;
           i += 2;
           pendingArgClass = null;
           continue;
         }
         if (nxt === '(') {
-          out += '<span class="tok-math-delim">\\(</span>';
+          mathParenDepth = 0;
+          out += '<span class="tok-math-delim tok-math-blk-delim">\\(</span>';
           st.mathMode = '\\(';
           i += 2;
           pendingArgClass = null;
           continue;
         }
         if (nxt === ')') {
-          out += '<span class="tok-math-delim">\\)</span>';
+          mathParenDepth = 0;
+          out += '<span class="tok-math-delim tok-math-blk-delim">\\)</span>';
           if (st.mathMode === '\\(') st.mathMode = null;
           i += 2;
           pendingArgClass = null;
@@ -3500,12 +3506,14 @@ jobs:
               continue;
             }
             if (/[()[\]|.]/.test(raw[i])) {
+              if (raw[i] === '(' || raw[i] === '[') mathParenDepth++;
+              else if ((raw[i] === ')' || raw[i] === ']') && mathParenDepth > 0) mathParenDepth--;
               out += `<span class="tok-math-cmd">${esc(cmd)}</span><span class="tok-math-paren">${esc(raw[i])}</span>`;
               i += 1;
               continue;
             }
           }
-          out += `<span class="tok-math-cmd">${esc(cmd)}</span>`;
+          out += `<span class="${mathParenDepth > 0 ? 'tok-math-paren' : 'tok-math-cmd'}">${esc(cmd)}</span>`;
           if (TEX_LABEL_CMDS.has(base)) pendingArgClass = 'tok-label';
           else pendingArgClass = null;
           continue;
@@ -3527,9 +3535,9 @@ jobs:
       if (!inMath && ch === '[') {
         const closeIdx = findMatchingClose(raw, i, '[', ']');
         if (closeIdx > i) {
-          out += '<span class="tok-brace">[</span>'
+          out += '<span class="tok-brace">[</span><span class="tok-opt-wrap">'
             + highlightOptBracketContent(raw.slice(i + 1, closeIdx))
-            + '<span class="tok-brace">]</span>';
+            + '</span><span class="tok-brace">]</span>';
           i = closeIdx + 1;
           continue;
         }
@@ -3545,6 +3553,11 @@ jobs:
 
       // 5) Curly braces { } (with semantic argument highlighting)
       if (ch === '{') {
+        if (inMath) {
+          out += `<span class="${mathParenDepth > 0 ? 'tok-math-paren' : 'tok-math-brace'}">{</span>`;
+          i++;
+          continue;
+        }
         if (pendingTabularSpec) {
           pendingTabularSpec = false;
           const closeIdx = findMatchingClose(raw, i, '{', '}');
@@ -3580,32 +3593,37 @@ jobs:
         continue;
       }
       if (ch === '}') {
-        out += '<span class="tok-brace">}</span>';
+        out += `<span class="${inMath ? (mathParenDepth > 0 ? 'tok-math-paren' : 'tok-math-brace') : 'tok-brace'}">}</span>`;
         i++;
         continue;
       }
 
       // 6) Inside Math Mode tokens
       if (inMath) {
-        if (ch === '(' || ch === ')' || ch === '[' || ch === ']') {
+        if (ch === '(' || ch === '[') {
+          mathParenDepth++;
           out += `<span class="tok-math-paren">${esc(ch)}</span>`;
           i++;
+        } else if (ch === ')' || ch === ']') {
+          out += `<span class="tok-math-paren">${esc(ch)}</span>`;
+          if (mathParenDepth > 0) mathParenDepth--;
+          i++;
         } else if (/[=+\-*/<>!&^_|]/.test(ch)) {
-          out += `<span class="tok-math-op">${esc(ch)}</span>`;
+          out += `<span class="${mathParenDepth > 0 ? 'tok-math-paren' : 'tok-math-op'}">${esc(ch)}</span>`;
           i++;
         } else if (/\d/.test(ch) && (i === 0 || !/[a-zA-Z_]/.test(raw[i - 1]))) {
           const nm = raw.slice(i).match(/^\d+(?:\.\d+)?(?![a-zA-Z_])/);
           if (nm) {
-            out += `<span class="tok-math-num">${esc(nm[0])}</span>`;
+            out += `<span class="${mathParenDepth > 0 ? 'tok-math-paren' : 'tok-math-num'}">${esc(nm[0])}</span>`;
             i += nm[0].length;
           } else {
-            out += `<span class="tok-math">${esc(ch)}</span>`;
+            out += `<span class="${mathParenDepth > 0 ? 'tok-math-paren' : 'tok-math'}">${esc(ch)}</span>`;
             i++;
           }
         } else {
           let j = i + 1;
           while (j < n && !/[\\%${}()[\]=+\-*/<>!&^_|\d]/.test(raw[j])) j++;
-          out += `<span class="tok-math">${esc(raw.slice(i, j))}</span>`;
+          out += `<span class="${mathParenDepth > 0 ? 'tok-math-paren' : 'tok-math'}">${esc(raw.slice(i, j))}</span>`;
           i = j;
         }
         continue;

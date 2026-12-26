@@ -476,11 +476,11 @@ html[data-theme="light"] {
 .ed-theme-dark {
   --ed-bg: #000000;
   --ed-gutter: #000000;
-  --ed-gutter-border: #15171B;
+  --ed-gutter-border: #1A1A1A;
   --ed-gutter-text: #858585;
   --ed-gutter-active: #E0E0E0;
   --ed-text: #E0E0E0;
-  --ed-active-line: #0E1013;
+  --ed-active-line: #0A0A0A;
   --ed-selection: rgba(59, 130, 246, 0.34);
   --ed-synctex-jump: rgba(59, 130, 246, 0.26);
   --math-tip-bg: #191F29;
@@ -490,27 +490,31 @@ html[data-theme="light"] {
   --math-tip-err: #f87171;
   --syn-cmd: #4EC9B0;
   --syn-env: #4EC9B0;
-  --syn-env-name: #9CDCFE;
-  --syn-pkg: #9CDCFE;
+  --syn-env-name: #E0E0E0;
+  --syn-pkg: #E0E0E0;
   --syn-heading: #E0E0E0;
-  --syn-math: #E0E0E0;
+  --syn-math: #C586C0;
   --syn-math-cmd: #C586C0;
-  --syn-math-delim: #C586C0;
-  --syn-math-paren: #E0E0E0;
-  --syn-math-op: #E0E0E0;
-  --syn-math-num: #E0E0E0;
-  --syn-comment: #6A9955;
-  --syn-brace: #E0E0E0;
-  --syn-opt: #9CDCFE;
-  --syn-label: #9CDCFE;
+  --syn-math-delim: #4EC9B0;
+  --syn-math-blk-delim: #E5C07B;
+  --syn-math-brace: #C586C0;
+  --syn-math-paren: #569CD6;
+  --syn-math-op: #C586C0;
+  --syn-math-num: #C586C0;
+  --syn-comment: #7F848E;
+  --syn-brace: #E5C07B;
+  --syn-opt: #D16D9E;
+  --syn-tab-sep: #D16D9E;
+  --syn-tab-col: #E0E0E0;
+  --syn-label: #E0E0E0;
   --syn-url: #4EC9B0;
   --syn-verb: #C586C0;
   --syn-verb-bg: #15171B;
   --syn-special: #E0E0E0;
   --syn-num: #E0E0E0;
-  --syn-param: #C586C0;
+  --syn-param: #D16D9E;
   --syn-escape: #E0E0E0;
-  --syn-str: #9CDCFE;
+  --syn-str: #E0E0E0;
   --syn-invalid: #f87171;
 }
 .ed-theme-monokai {
