@@ -2009,7 +2009,7 @@ export async function handleRequest(request, env) {
         for (const base of agentUrls) {
           try {
             const ac = typeof AbortController === 'function' ? new AbortController() : null;
-            const t = ac ? setTimeout(() => ac.abort(), 14_000) : null;
+            const t = ac ? setTimeout(() => ac.abort(), 25_000) : null;
             let r;
             try {
               r = await fetch(`${base}/ai/models`, {

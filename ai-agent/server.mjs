@@ -10,7 +10,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CopilotClient } from '@microsoft/copilot-sdk';
+import * as CopilotSdk from '@microsoft/copilot-sdk';
+
+const { CopilotClient, RuntimeConnection } = CopilotSdk;
 
 const PORT = parseInt(process.env.PORT || '8788', 10);
 const API_KEY = String(process.env.AI_AGENT_API_KEY || '').trim();
@@ -76,16 +78,48 @@ function normalizeModelList(raw) {
   return out;
 }
 
+function buildIsolatedChildEnv(userToken, baseDirectory) {
+  // Never leak AI_AGENT_API_KEY or other host secrets into the Copilot runtime process
+  const safe = {};
+  for (const k of ['PATH', 'NODE_ENV', 'LANG', 'LC_ALL', 'TZ', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY']) {
+    if (process.env[k]) safe[k] = process.env[k];
+  }
+  return {
+    ...safe,
+    HOME: baseDirectory,
+    TMPDIR: baseDirectory,
+    COPILOT_HOME: baseDirectory,
+    COPILOT_DISABLE_KEYTAR: '1',
+    COPILOT_GITHUB_TOKEN: userToken,
+    GH_TOKEN: userToken,
+    GITHUB_TOKEN: userToken,
+  };
+}
+
+const FALLBACK_COPILOT_MODELS = [
+  { id: 'auto', name: 'Auto (GitHub Copilot)', vendor: 'GitHub' },
+  { id: 'claude-sonnet-4.5', name: 'Claude Sonnet 4.5', vendor: 'Anthropic' },
+  { id: 'gpt-5', name: 'GPT-5', vendor: 'OpenAI' },
+  { id: 'gpt-4.1', name: 'GPT-4.1', vendor: 'OpenAI' },
+  { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', vendor: 'Google' },
+  { id: 'o4-mini', name: 'o4-mini', vendor: 'OpenAI' },
+];
+
 async function withIsolatedCopilotClient(userToken, fn) {
-  // SDK 2.0 empty mode strictly requires an explicit baseDirectory (or sessionFs).
-  // We allocate an isolated ephemeral temp dir per request and wipe it in finally{}.
+  // SDK 2.0 empty mode requires an explicit baseDirectory; wipe it completely in finally{}.
   const baseDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'lnc-cp-'));
-  const optionVariants = [
-    { mode: 'empty', baseDirectory, github: { token: userToken, useLoggedInUser: false }, gitHubToken: userToken, githubToken: userToken, useLoggedInUser: false },
-    { mode: 'empty', baseDirectory, github: { token: userToken, useLoggedInUser: false } },
-    { mode: 'empty', baseDirectory, gitHubToken: userToken, useLoggedInUser: false },
-    { mode: 'empty', baseDirectory, githubToken: userToken, useLoggedInUser: false },
-  ];
+  const childEnv = buildIsolatedChildEnv(userToken, baseDirectory);
+  const hasSpawnedStdio = Boolean(RuntimeConnection && typeof RuntimeConnection.forSpawnedStdio === 'function');
+  const optionVariants = [];
+  if (hasSpawnedStdio) {
+    optionVariants.push(
+      { mode: 'empty', baseDirectory, runtime: RuntimeConnection.forSpawnedStdio({ env: childEnv }) },
+    );
+  }
+  optionVariants.push(
+    { mode: 'empty', baseDirectory, env: childEnv },
+    { mode: 'empty', baseDirectory, env: childEnv, githubToken: userToken, gitHubToken: userToken, github: { token: userToken, useLoggedInUser: false } },
+  );
   let lastErr = null;
   try {
     for (let i = 0; i < optionVariants.length; i++) {
@@ -98,8 +132,7 @@ async function withIsolatedCopilotClient(userToken, fn) {
       } catch (err) {
         lastErr = err;
         const msg = String(err && err.message || err);
-        // Only retry alternate option shapes if the error looks like an option/auth-shape mismatch
-        const retryable = i < optionVariants.length - 1 && /option|schema|unknown|invalid|token|auth|unauthenticated|credential|not logged/i.test(msg);
+        const retryable = i < optionVariants.length - 1 && /option|schema|unknown|invalid|token|auth|unauthenticated|credential|not logged|not authenticated/i.test(msg);
         if (!retryable) throw err;
       } finally {
         if (client && typeof client.stop === 'function') {
@@ -121,6 +154,7 @@ const server = http.createServer(async (req, res) => {
       ok: true,
       service: 'latexnc-ai-agent',
       sdk: '@microsoft/copilot-sdk',
+      sdkExports: Object.keys(CopilotSdk).slice(0, 20),
       authConfigured: API_KEY.length >= 16,
       activeSessions,
     });
@@ -151,18 +185,46 @@ const server = http.createServer(async (req, res) => {
     activeSessions++;
     try {
       const models = await withIsolatedCopilotClient(auth.userToken, async (client) => {
-        let raw;
         try {
-          raw = await client.listModels();
-        } catch (err) {
-          const m = String(err && err.message || '');
-          if (/auth|token|logged|credential/i.test(m)) {
-            raw = await client.listModels({ github: { token: auth.userToken } });
-          } else {
-            throw err;
+          const raw = await client.listModels();
+          const norm = normalizeModelList(raw);
+          if (norm.length) return norm;
+        } catch (listErr) {
+          const m = String(listErr && listErr.message || '');
+          // In SDK 2.0 multi-tenant mode, auth may be scoped strictly to createSession({ github: { token } }).
+          // Verify whether a per-session token works even when client-level models.list rejects unauthenticated calls.
+          if (/not authenticated|unauthenticated|authenticate/i.test(m) && typeof client.createSession === 'function') {
+            const denyPerm = async () => ({ kind: 'denied-by-rules' });
+            let probe = null;
+            try {
+              probe = await client.createSession({
+                github: { token: auth.userToken },
+                availableTools: [],
+                onPermissionRequest: denyPerm,
+              });
+              let sessionModels = [];
+              if (probe && typeof probe.listModels === 'function') {
+                sessionModels = normalizeModelList(await probe.listModels().catch(() => []));
+              }
+              return sessionModels.length ? sessionModels : FALLBACK_COPILOT_MODELS;
+            } catch (sessErr) {
+              let stNote = '';
+              if (typeof client.getAuthStatus === 'function') {
+                try {
+                  const st = await client.getAuthStatus();
+                  if (st) stNote = ` | authStatus=${JSON.stringify({ isAuthenticated: st.isAuthenticated, authType: st.authType, statusMessage: st.statusMessage }).slice(0, 140)}`;
+                } catch (_) {}
+              }
+              throw new Error(`${m} (session probe: ${String(sessErr && sessErr.message || sessErr).slice(0, 140)})${stNote}`);
+            } finally {
+              if (probe && typeof probe.disconnect === 'function') {
+                try { await probe.disconnect(); } catch (_) {}
+              }
+            }
           }
+          throw listErr;
         }
-        return normalizeModelList(raw);
+        return FALLBACK_COPILOT_MODELS;
       });
       if (modelListCache.size > 500) modelListCache.delete(modelListCache.keys().next().value);
       modelListCache.set(cacheKey, { models, expiresAt: Date.now() + MODEL_CACHE_TTL_MS });
