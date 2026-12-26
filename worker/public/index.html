@@ -2334,8 +2334,11 @@
   .ai-send-btn svg { width: 15px; height: 15px; }
   .ai-send-btn:hover { background: var(--accent-hover, #1D4ED8); }
   .ai-send-btn:active { transform: scale(0.93); }
-  .ai-send-btn.stop { background: var(--text-1); color: var(--bg-surface); }
-  .ai-send-btn.stop:hover { opacity: 0.85; background: var(--text-1); }
+  .ai-send-btn.stop { background: #DC2626; color: #FFFFFF; }
+  .ai-send-btn.stop:hover { background: #B91C1C; }
+  html[data-theme="dark"] .ai-send-btn.stop { background: #E03131; color: #FFFFFF; }
+  html[data-theme="dark"] .ai-send-btn.stop:hover { background: #C92A2A; }
+  .ai-send-btn.stop svg { width: 16px; height: 16px; }
   .ai-key-row {
     display: flex; flex-direction: column; gap: 4px; padding: 9px 10px;
     border: 1px solid var(--border-1); border-radius: var(--rad-md); background: var(--bg-1);
