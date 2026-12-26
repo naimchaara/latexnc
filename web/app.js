@@ -530,6 +530,7 @@
     if ($('dash-go-admin')) $('dash-go-admin').style.display = state.isSiteAdmin ? 'flex' : 'none';
     $('btn-new-shared-proj').style.display = 'inline-flex';
     ensureSelfRegistered().catch(() => {});
+    setTimeout(() => { if (typeof window.lncPrewarmAi === 'function') window.lncPrewarmAi(); }, 350);
     loadRepos().then(() => {
       loadRequests().catch(() => {});
       try {
@@ -598,6 +599,7 @@
     const outHdrs = state.csrfToken ? { 'X-LaTeXNC-CSRF': state.csrfToken } : {};
     fetch('/auth/logout', { method: 'POST', credentials: 'same-origin', headers: outHdrs }).catch(() => {});
     localStorage.removeItem('latexnc_token');
+    if (typeof window.lncOnAiLogout === 'function') window.lncOnAiLogout();
     state.token = ''; state.useWorkerSession = false; state.csrfToken = ''; state.user = null; state.activeRepo = null;
     clearTimeout(state.pdfPollTimer);
     $('app-view').style.display = 'none';
@@ -13740,9 +13742,13 @@ jobs:
     };
 
     const AI_THREADS_PREFIX = 'lnc_ai_threads_v1:';
+    const AI_MODELS_CACHE_PREFIX = 'lnc_ai_models_v1:';
+    const AI_MODELS_CACHE_TTL_MS = 30 * 60_000;
     const ai = {
       open: false,
       loadedModels: false,
+      loadingModels: false,
+      modelsInFlight: null,
       streaming: false,
       abortCtrl: null,
       providers: null,
@@ -14652,8 +14658,13 @@ jobs:
       const list = getAllAvailableModels();
       if (!list.length) {
         btnModelPick.style.display = 'inline-flex';
-        modelIcoEl.innerHTML = AI_SVG.key;
-        modelLblEl.textContent = T('Modèle…', 'Model…');
+        if (ai.loadingModels) {
+          modelIcoEl.innerHTML = AI_VENDOR_SVG.copilot;
+          modelLblEl.textContent = T('Connexion…', 'Connecting…');
+        } else {
+          modelIcoEl.innerHTML = AI_SVG.key;
+          modelLblEl.textContent = T('Modèle…', 'Model…');
+        }
         return;
       }
       const cur = list.find((x) => x.value === ai.selectedModelValue) || list[0];
@@ -14715,7 +14726,10 @@ jobs:
       btnModelPick.onclick = (e) => {
         e.stopPropagation();
         const list = getAllAvailableModels();
-        if (!list.length) { closeAllStudioPopovers(); openKeysModal(); return; }
+        if (!list.length) {
+          if (ai.loadingModels) return;
+          closeAllStudioPopovers(); openKeysModal(); return;
+        }
         const wasOpen = modelPop.classList.contains('open');
         closeAllStudioPopovers();
         if (wasOpen) return;
@@ -14753,26 +14767,110 @@ jobs:
       updateKeysModalBadges();
     }
 
+    function aiModelsCacheKey() {
+      return state.user && state.user.id ? `${AI_MODELS_CACHE_PREFIX}${state.user.id}` : '';
+    }
+    function hydrateAiModelsFromCache() {
+      if (ai.providers) return false;
+      const key = aiModelsCacheKey();
+      if (!key) return false;
+      try {
+        const raw = sessionStorage.getItem(key);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || !parsed.providers || Date.now() >= Number(parsed.expiresAt || 0)) {
+          sessionStorage.removeItem(key);
+          return false;
+        }
+        ai.copilotConfigured = Boolean(parsed.copilotConfigured);
+        ai.providers = parsed.providers;
+        populateModelDropdown();
+        return getAllAvailableModels().length > 0;
+      } catch (_) {
+        return false;
+      }
+    }
+    function saveAiModelsCache(copilotConfigured, providers) {
+      const key = aiModelsCacheKey();
+      if (!key || !providers) return;
+      try {
+        sessionStorage.setItem(key, JSON.stringify({
+          copilotConfigured: Boolean(copilotConfigured),
+          providers,
+          expiresAt: Date.now() + AI_MODELS_CACHE_TTL_MS,
+        }));
+      } catch (_) {}
+    }
+    function clearAiModelsCache() {
+      const key = aiModelsCacheKey();
+      if (!key) return;
+      try { sessionStorage.removeItem(key); } catch (_) {}
+    }
+
     async function loadAiModels(force = false) {
       if (ai.loadedModels && !force) return;
       if (!state.useWorkerSession) return;
-      try {
-        const r = await workerApi('/api/ai/models');
-        if (r && r.json && r.json.ok) {
-          ai.loadedModels = true;
-          ai.copilotConfigured = Boolean(r.json.copilotConfigured);
-          ai.copilotError = String(r.json.copilotError || '');
-          ai.copilotErrorDetail = String(r.json.copilotErrorDetail || '');
-          ai.providers = r.json.providers || {};
-          populateModelDropdown();
-          renderMessages();
-        }
-      } catch (_) {
-        ai.providers = {};
-        populateModelDropdown();
+      if (!force) hydrateAiModelsFromCache();
+      if (!force && ai.modelsInFlight) return ai.modelsInFlight;
+      ai.loadingModels = true;
+      if (ai.open) {
+        paintModelTrigger();
+        if (!ai.messages.length) renderMessages();
       }
+      const reqPromise = (async () => {
+        try {
+          const r = await workerApi(force ? '/api/ai/models?refresh=1' : '/api/ai/models');
+          if (r && r.json && r.json.ok) {
+            const errCode = String(r.json.copilotError || '');
+            const isTransient = Boolean(r.json.copilotConfigured) && (errCode === 'AI_AGENT_UNREACHABLE' || /^HTTP_5\d\d$/.test(errCode));
+            ai.loadedModels = !isTransient;
+            ai.copilotConfigured = Boolean(r.json.copilotConfigured);
+            ai.copilotError = errCode;
+            ai.copilotErrorDetail = String(r.json.copilotErrorDetail || '');
+            if (!isTransient || !ai.providers) {
+              ai.providers = r.json.providers || {};
+            }
+            if (!isTransient) {
+              if (getAllAvailableModels().length) saveAiModelsCache(ai.copilotConfigured, ai.providers);
+              else clearAiModelsCache();
+            }
+            populateModelDropdown();
+            if (ai.open) renderMessages();
+          }
+        } catch (_) {
+          if (!ai.providers) ai.providers = {};
+          populateModelDropdown();
+        } finally {
+          ai.loadingModels = false;
+          if (ai.modelsInFlight === reqPromise) ai.modelsInFlight = null;
+          if (ai.open) {
+            paintModelTrigger();
+            if (!ai.messages.length) renderMessages();
+          }
+        }
+      })();
+      ai.modelsInFlight = reqPromise;
+      return reqPromise;
     }
     window.lncEnsureAiReady = () => loadAiModels(false);
+    window.lncPrewarmAi = () => {
+      if (!state.useWorkerSession) return;
+      hydrateAiModelsFromCache();
+      loadAiModels(false);
+    };
+    window.lncOnAiLogout = () => {
+      clearAiModelsCache();
+      ai.loadedModels = false;
+      ai.loadingModels = false;
+      ai.modelsInFlight = null;
+      ai.providers = null;
+      ai.copilotConfigured = false;
+      ai.copilotError = '';
+      ai.copilotErrorDetail = '';
+      ai.selectedModelValue = '';
+      ai.selectedModelName = '';
+      if (ai.open) setAiOpen(false);
+    };
 
     function getSelectedProviderModel() {
       const raw = String(ai.selectedModelValue || '');
@@ -15319,11 +15417,14 @@ jobs:
         const sub = document.createElement('div');
         sub.className = 'ai-empty-sub';
         const hasAnyProvider = Boolean(getSelectedProviderModel());
+        const isConnecting = !hasAnyProvider && ai.loadingModels;
         sub.textContent = hasAnyProvider
           ? T('Posez une question, joignez une image ou un PDF, corrigez des erreurs ou laissez l’Agent modifier et organiser vos fichiers LaTeX.', 'Ask a question, attach an image or PDF, fix compile errors, or let Agent edit and organize your LaTeX files.')
-          : T('Connectez GitHub Copilot (via ai-agent) ou ajoutez une clé API personnelle (Gemini gratuit, OpenAI, Claude) pour démarrer.', 'Connect GitHub Copilot (via ai-agent) or add a personal API key (free Gemini, OpenAI, Claude) to get started.');
+          : isConnecting
+            ? T('Connexion automatique à GitHub Copilot…', 'Connecting to GitHub Copilot…')
+            : T('Connectez GitHub Copilot (via ai-agent) ou ajoutez une clé API personnelle (Gemini gratuit, OpenAI, Claude) pour démarrer.', 'Connect GitHub Copilot (via ai-agent) or add a personal API key (free Gemini, OpenAI, Claude) to get started.');
         empty.append(title, sub);
-        if (!hasAnyProvider) {
+        if (!hasAnyProvider && !isConnecting) {
           const setupBtn = document.createElement('button');
           setupBtn.type = 'button';
           setupBtn.className = 'btn btn-ol';
@@ -15672,6 +15773,10 @@ jobs:
       if (saved.length) {
         ai.threadId = saved[0].id;
         ai.messages = Array.isArray(saved[0].messages) ? saved[0].messages.map((m) => ({ ...m })) : [];
+      }
+      if (state.useWorkerSession) {
+        hydrateAiModelsFromCache();
+        if (!ai.loadedModels) loadAiModels(false);
       }
       if (ai.open) renderMessages();
     };

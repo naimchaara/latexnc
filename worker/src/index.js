@@ -95,6 +95,14 @@ export const revokedSessions = new Map();     // write-through local mirror: sid
 export const revokedUserBefore = new Map();   // write-through local mirror: userIdStr -> revokedAtMs
 export const kvNegCache = new Map();          // "rev:<sid>" | "urev:<uid>" -> expiresAtMs
 export const userTagsMirror = new Map();      // write-through local mirror: userIdStr -> { data, expiresAt }
+export const AI_MODELS_CACHE_TTL_MS = 10 * 60_000;
+export const aiModelsCache = new Map();       // sha256(agentUrls|userId|token) -> { models, expiresAt }
+
+async function aiModelsCacheKey(agentUrls, userId, token) {
+  const raw = `${agentUrls.join(',')}|${String(userId)}|${String(token || '')}`;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 function sanitizeUserTagsPayload(raw) {
   const tags = [];
@@ -2350,40 +2358,51 @@ export async function handleRequest(request, env) {
       let copilotModels = [];
       let copilotError = '';
       let copilotErrorDetail = '';
+      const forceRefresh = url.searchParams.get('refresh') === '1';
       if (copilotConfigured) {
-        for (const base of agentUrls) {
-          try {
-            const ac = typeof AbortController === 'function' ? new AbortController() : null;
-            const t = ac ? setTimeout(() => ac.abort(), 25_000) : null;
-            let r;
+        const cacheKey = await aiModelsCacheKey(agentUrls, auth.user.id, copilotToken);
+        const cached = !forceRefresh ? aiModelsCache.get(cacheKey) : null;
+        if (cached && Date.now() < cached.expiresAt) {
+          copilotModels = cached.models;
+        } else {
+          for (const base of agentUrls) {
             try {
-              r = await fetch(`${base}/ai/models`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  Authorization: `Bearer ${agentKey}`,
-                  'X-LaTeXNC-User-Id': String(auth.user.id),
-                  'X-LaTeXNC-User-Token': copilotToken,
-                },
-                body: '{}',
-                ...(ac ? { signal: ac.signal } : {}),
-              });
-            } finally {
-              if (t) clearTimeout(t);
-            }
-            const j = await r.json().catch(() => null);
-            if (r.ok && j && Array.isArray(j.models)) {
-              copilotModels = j.models;
-              copilotError = '';
+              const ac = typeof AbortController === 'function' ? new AbortController() : null;
+              const t = ac ? setTimeout(() => ac.abort(), 25_000) : null;
+              let r;
+              try {
+                r = await fetch(`${base}/ai/models`, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${agentKey}`,
+                    'X-LaTeXNC-User-Id': String(auth.user.id),
+                    'X-LaTeXNC-User-Token': copilotToken,
+                  },
+                  body: '{}',
+                  ...(ac ? { signal: ac.signal } : {}),
+                });
+              } finally {
+                if (t) clearTimeout(t);
+              }
+              const j = await r.json().catch(() => null);
+              if (r.ok && j && Array.isArray(j.models)) {
+                copilotModels = j.models;
+                copilotError = '';
+                copilotErrorDetail = '';
+                if (copilotModels.length) {
+                  if (aiModelsCache.size >= 250) aiModelsCache.delete(aiModelsCache.keys().next().value);
+                  aiModelsCache.set(cacheKey, { models: copilotModels, expiresAt: Date.now() + AI_MODELS_CACHE_TTL_MS });
+                }
+                break;
+              }
+              copilotError = (j && j.error) || `HTTP_${r.status}`;
+              copilotErrorDetail = (j && j.message) ? String(j.message).slice(0, 600) : '';
+              if (r.status < 500) break;
+            } catch (_) {
+              copilotError = 'AI_AGENT_UNREACHABLE';
               copilotErrorDetail = '';
-              break;
             }
-            copilotError = (j && j.error) || `HTTP_${r.status}`;
-            copilotErrorDetail = (j && j.message) ? String(j.message).slice(0, 600) : '';
-            if (r.status < 500) break;
-          } catch (_) {
-            copilotError = 'AI_AGENT_UNREACHABLE';
-            copilotErrorDetail = '';
           }
         }
       }

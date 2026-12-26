@@ -27,12 +27,14 @@ const ALLOWED_IMG_MIMES = new Map([
   ['image/webp', '.webp'],
   ['image/gif', '.gif'],
 ]);
-const MODEL_CACHE_TTL_MS = 120_000;
+const MODEL_CACHE_TTL_MS = 900_000; // 15 min per-user model cache (reduces subprocess spawns)
 const REQUEST_TIMEOUT_MS = 110_000;
 
 let activeSessions = 0;
 const activeByUser = new Map(); // userId -> count
 const modelListCache = new Map(); // hmac(userId + tokenFp) -> { models, expiresAt }
+const modelListInFlight = new Map(); // cacheKey -> Promise<models>
+let preferredOptionVariantLabel = '';
 
 function acquireUserSlot(userId) {
   const cur = activeByUser.get(userId) || 0;
@@ -148,6 +150,13 @@ async function withIsolatedCopilotClient(userToken, fn) {
   optionVariants.push(
     { label: 'inproc+gh', opts: { mode: 'empty', baseDirectory, github: { token: userToken, useLoggedInUser: false } } },
   );
+  if (preferredOptionVariantLabel) {
+    const prefIdx = optionVariants.findIndex((v) => v.label === preferredOptionVariantLabel);
+    if (prefIdx > 0) {
+      const [pref] = optionVariants.splice(prefIdx, 1);
+      optionVariants.unshift(pref);
+    }
+  }
   const errors = [];
   try {
     for (let i = 0; i < optionVariants.length; i++) {
@@ -156,7 +165,9 @@ async function withIsolatedCopilotClient(userToken, fn) {
       try {
         client = new CopilotClient(opts);
         if (typeof client.start === 'function') await client.start();
-        return await fn(client, baseDirectory);
+        const resVal = await fn(client, baseDirectory);
+        preferredOptionVariantLabel = label;
+        return resVal;
       } catch (err) {
         const msg = String(err && err.message || err).slice(0, 220);
         errors.push(`[${label}] ${msg}`);
@@ -206,54 +217,81 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, models: hit.models, cached: true });
     }
 
+    // Coalesce concurrent /ai/models probes for the exact same user+token into one SDK call
+    const existingInFlight = modelListInFlight.get(cacheKey);
+    if (existingInFlight) {
+      try {
+        const models = await existingInFlight;
+        return sendJson(res, 200, { ok: true, models, cached: true });
+      } catch (err) {
+        const msg = String(err && err.message || 'COPILOT_MODELS_FAILED').slice(0, 600);
+        const isNoSub = /no active.*subscription|not enabled.*copilot|entitlement|copilot.*plan|403|forbidden/i.test(msg);
+        const isAuthErr = /401|unauthorized|bad credentials|not authenticated/i.test(msg);
+        return sendJson(res, isNoSub || isAuthErr ? 403 : 502, {
+          error: isNoSub ? 'COPILOT_UNAVAILABLE_FOR_USER' : (isAuthErr ? 'COPILOT_AUTH_FAILED' : 'COPILOT_MODELS_FAILED'),
+          message: msg,
+        });
+      }
+    }
+
     if (!acquireUserSlot(auth.userId)) {
       return sendJson(res, 503, { error: 'AI_AGENT_BUSY' });
     }
-    try {
-      const models = await withIsolatedCopilotClient(auth.userToken, async (client, baseDirectory) => {
-        try {
-          const raw = await client.listModels();
-          const norm = normalizeModelList(raw);
-          if (norm.length) return norm;
-        } catch (listErr) {
-          const m = String(listErr && listErr.message || '');
-          // In SDK 2.0 multi-tenant mode, auth may be scoped strictly to createSession({ github: { token } }).
-          if (/not authenticated|unauthenticated|authenticate/i.test(m) && typeof client.createSession === 'function') {
-            const denyPerm = async () => ({ kind: 'denied-by-rules' });
-            let probe = null;
-            try {
-              probe = await client.createSession({
-                workingDirectory: baseDirectory,
-                github: { token: auth.userToken },
-                availableTools: [],
-                onPermissionRequest: denyPerm,
-              });
-              let sessionModels = [];
-              if (probe && typeof probe.listModels === 'function') {
-                sessionModels = normalizeModelList(await probe.listModels().catch(() => []));
-              }
-              return sessionModels.length ? sessionModels : FALLBACK_COPILOT_MODELS;
-            } catch (sessErr) {
-              let stNote = '';
-              if (typeof client.getAuthStatus === 'function') {
-                try {
-                  const st = await client.getAuthStatus();
-                  if (st) stNote = ` | auth=${JSON.stringify({ ok: st.isAuthenticated, type: st.authType, msg: st.statusMessage }).slice(0, 120)}`;
-                } catch (_) {}
-              }
-              throw new Error(`${m} | sess=${String(sessErr && sessErr.message || sessErr).slice(0, 140)}${stNote}`);
-            } finally {
-              if (probe && typeof probe.disconnect === 'function') {
-                try { await probe.disconnect(); } catch (_) {}
+    const fetchPromise = (async () => {
+      try {
+        const models = await withIsolatedCopilotClient(auth.userToken, async (client, baseDirectory) => {
+          try {
+            const raw = await client.listModels();
+            const norm = normalizeModelList(raw);
+            if (norm.length) return norm;
+          } catch (listErr) {
+            const m = String(listErr && listErr.message || '');
+            // In SDK 2.0 multi-tenant mode, auth may be scoped strictly to createSession({ github: { token } }).
+            if (/not authenticated|unauthenticated|authenticate/i.test(m) && typeof client.createSession === 'function') {
+              const denyPerm = async () => ({ kind: 'denied-by-rules' });
+              let probe = null;
+              try {
+                probe = await client.createSession({
+                  workingDirectory: baseDirectory,
+                  github: { token: auth.userToken },
+                  availableTools: [],
+                  onPermissionRequest: denyPerm,
+                });
+                let sessionModels = [];
+                if (probe && typeof probe.listModels === 'function') {
+                  sessionModels = normalizeModelList(await probe.listModels().catch(() => []));
+                }
+                return sessionModels.length ? sessionModels : FALLBACK_COPILOT_MODELS;
+              } catch (sessErr) {
+                let stNote = '';
+                if (typeof client.getAuthStatus === 'function') {
+                  try {
+                    const st = await client.getAuthStatus();
+                    if (st) stNote = ` | auth=${JSON.stringify({ ok: st.isAuthenticated, type: st.authType, msg: st.statusMessage }).slice(0, 120)}`;
+                  } catch (_) {}
+                }
+                throw new Error(`${m} | sess=${String(sessErr && sessErr.message || sessErr).slice(0, 140)}${stNote}`);
+              } finally {
+                if (probe && typeof probe.disconnect === 'function') {
+                  try { await probe.disconnect(); } catch (_) {}
+                }
               }
             }
+            throw listErr;
           }
-          throw listErr;
-        }
-        return FALLBACK_COPILOT_MODELS;
-      });
-      if (modelListCache.size > 500) modelListCache.delete(modelListCache.keys().next().value);
-      modelListCache.set(cacheKey, { models, expiresAt: Date.now() + MODEL_CACHE_TTL_MS });
+          return FALLBACK_COPILOT_MODELS;
+        });
+        if (modelListCache.size > 500) modelListCache.delete(modelListCache.keys().next().value);
+        modelListCache.set(cacheKey, { models, expiresAt: Date.now() + MODEL_CACHE_TTL_MS });
+        return models;
+      } finally {
+        modelListInFlight.delete(cacheKey);
+        releaseUserSlot(auth.userId);
+      }
+    })();
+    modelListInFlight.set(cacheKey, fetchPromise);
+    try {
+      const models = await fetchPromise;
       return sendJson(res, 200, { ok: true, models });
     } catch (err) {
       const msg = String(err && err.message || 'COPILOT_MODELS_FAILED').slice(0, 600);
@@ -264,8 +302,6 @@ const server = http.createServer(async (req, res) => {
         error: isNoSub ? 'COPILOT_UNAVAILABLE_FOR_USER' : (isAuthErr ? 'COPILOT_AUTH_FAILED' : 'COPILOT_MODELS_FAILED'),
         message: msg,
       });
-    } finally {
-      releaseUserSlot(auth.userId);
     }
   }
 
