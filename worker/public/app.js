@@ -770,19 +770,132 @@
   async function downloadProjectPdf(r) {
     if (!r) return;
     const label = r.displayName || r.repo;
-    toast(`📄 Recherche du PDF de « ${label} »…`, 3000);
-    try {
-      const res = await gh(`${repoApi(r)}/contents/preview.pdf?ref=pdf-preview`, { okStatuses: [404] });
-      if (res.status === 404 || !res.json || !res.json.sha) {
-        toast('Aucun PDF compilé sur GitHub pour ce projet — ouvrez-le et cliquez sur Recompiler.', 4500);
-        return;
-      }
-      const b = await gh(`${repoApi(r)}/git/blobs/${res.json.sha}`);
-      const bytes = b64ToBytes(b.json.content || '');
+    const triggerPdfSave = (bytes) => {
       const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
       const a = document.createElement('a'); a.href = url; a.download = `${slugifyRepoName(label)}.pdf`; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
       toast(`✓ ${slugifyRepoName(label)}.pdf téléchargé`);
+    };
+    toast(`Recherche du PDF de « ${label} »…`, 3000);
+    try {
+      // 1) Instant download if a compiled PDF already exists on GitHub (pdf-preview branch)
+      const res = await gh(`${repoApi(r)}/contents/preview.pdf?ref=pdf-preview`, { okStatuses: [404] });
+      if (res.status !== 404 && res.json && res.json.sha) {
+        const b = await gh(`${repoApi(r)}/git/blobs/${res.json.sha}`);
+        triggerPdfSave(b64ToBytes(b.json.content || ''));
+        return;
+      }
+
+      // 2) Not compiled yet -> compile automatically on demand and download the resulting PDF
+      toast(`Compilation de « ${label} »…`, 6000);
+      const refRes = await ghWithRetry(`${repoApi(r)}/git/ref/heads/main`);
+      const cRes = await ghWithRetry(`${repoApi(r)}/git/commits/${refRes.json.object.sha}`);
+      const tRes = await ghWithRetry(`${repoApi(r)}/git/trees/${cRes.json.tree.sha}?recursive=1`);
+      const blobs = (tRes.json.tree || []).filter((x) =>
+        x.type === 'blob'
+        && !x.path.startsWith('.github/')
+        && !x.path.endsWith('/.gitkeep')
+        && x.path !== 'README.md'
+        && x.path !== '.latexnc-rt-key.json');
+      if (!blobs.length) { toast('Projet vide.', 3000); return; }
+
+      const limited = blobs.slice(0, 350);
+      const entries = await fetchBlobsParallel(r, limited, (d, tot) => {
+        if (tot > 15) toast(`Compilation de « ${label} » (${d}/${tot})…`, 2500);
+      });
+      const textExtRe = /\.(tex|bib|cls|sty|bst|cfg|def|txt|csv|dat|tikz|pgf|md|json|yml|yaml|ltx|dtx|ins)$/i;
+      const dec = new TextDecoder('utf-8');
+      const decoded = entries.map((e) => ({
+        path: e.path,
+        bytes: e.bytes,
+        isText: textExtRe.test(e.path),
+        text: textExtRe.test(e.path) ? dec.decode(e.bytes) : '',
+      }));
+      const mainEntry = decoded.find((e) => e.path === 'main.tex')
+        || decoded.find((e) => e.path === 'presentation.tex')
+        || decoded.find((e) => e.path.endsWith('.tex') && /\\documentclass\b/.test(e.text))
+        || decoded.find((e) => e.path.endsWith('.tex'));
+      if (!mainEntry) { toast('Aucun fichier .tex trouvé dans ce projet.', 4000); return; }
+
+      let totalBytes = 0;
+      const resources = [];
+      for (const e of decoded) {
+        totalBytes += e.bytes.length;
+        if (totalBytes > 45 * 1024 * 1024) break;
+        if (e.isText) {
+          resources.push({ path: e.path, content: e.text, ...(e.path === mainEntry.path ? { main: true } : {}) });
+        } else {
+          let b64 = '';
+          const chunk = 0x8000;
+          for (let i = 0; i < e.bytes.length; i += chunk) {
+            b64 += String.fromCharCode.apply(null, e.bytes.subarray(i, i + chunk));
+          }
+          resources.push({ path: e.path, file: btoa(b64) });
+        }
+      }
+
+      const jsonPayload = JSON.stringify({ compiler: 'pdflatex', resources });
+      const endpoints = [];
+      if (totalBytes <= 25 * 1024 * 1024 && resources.length <= 180 && Date.now() >= (state.ytotechCooldownUntil || 0)) {
+        endpoints.push({
+          id: 'ytotech',
+          url: 'https://latex.ytotech.com/builds/sync',
+          timeoutMs: 45000,
+          init: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: jsonPayload },
+        });
+      }
+      if (state.useWorkerSession) {
+        endpoints.push({
+          id: 'private',
+          url: '/api/compile',
+          timeoutMs: 135000,
+          init: {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(state.csrfToken ? { 'X-LaTeXNC-CSRF': state.csrfToken } : {}),
+            },
+            body: jsonPayload,
+          },
+        });
+      }
+
+      let latexError = false;
+      for (const ep of endpoints) {
+        try {
+          const ac = new AbortController();
+          const tm = setTimeout(() => ac.abort(), ep.timeoutMs);
+          let resp;
+          try { resp = await fetch(ep.url, { ...ep.init, signal: ac.signal }); } finally { clearTimeout(tm); }
+          const ct = (resp.headers.get('content-type') || '').toLowerCase();
+          if (resp.ok && ct.includes('pdf')) {
+            const bytes = new Uint8Array(await resp.arrayBuffer());
+            if (bytes.length > 500 && bytes[0] === 0x25 && bytes[1] === 0x50) {
+              triggerPdfSave(bytes);
+              return;
+            }
+          } else {
+            if (ep.id === 'ytotech' && (resp.status === 429 || resp.status === 403)) {
+              state.ytotechCooldownUntil = Date.now() + 10 * 60 * 1000;
+            }
+            if (resp.status !== 502 && resp.status !== 503 && ct.includes('json')) {
+              const ej = await resp.json().catch(() => null);
+              const logs = ej && (ej.logs || ej.error || '');
+              if (logs && /! |Emergency stop|LaTeX Error|Undefined control sequence/i.test(String(logs))) {
+                latexError = true;
+                break;
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (latexError) {
+        toast('Erreur de compilation LaTeX — ouvrez le projet pour voir les erreurs.', 5000);
+      } else {
+        toast('Aucun compilateur disponible pour le moment (vérifiez Render ou réessayez dans quelques secondes).', 5500);
+      }
     } catch (e) { toast(`Erreur PDF : ${e.message}`, 4000); }
   }
 
@@ -1170,7 +1283,7 @@
       <div style="background:var(--bg-2);border:1px solid var(--border-1);border-radius:var(--rad-md);padding:8px 10px;max-height:180px;overflow-y:auto;">
         ${ownedOnly.map((r) => `<div style="padding:3px 0;font-weight:600;font-size:13px;">${esc(r.displayName || r.repo)} <span style="font-weight:400;font-size:11px;color:var(--text-3);">(${esc(r.repo)})</span></div>`).join('')}
       </div>
-      <div style="margin-top:8px;color:var(--danger);font-size:12px;">⚠ ${isEn ? 'This action is irreversible: all files and GitHub history will be permanently deleted (GitHub authorization required).' : 'Action irréversible : tous les fichiers et l’historique GitHub seront définitivement supprimés (autorisation GitHub requise).'}</div>
+      <div style="margin-top:8px;color:var(--danger);font-size:12px;">${isEn ? 'This action is irreversible: all files and GitHub history will be permanently deleted (GitHub authorization required).' : 'Action irréversible : tous les fichiers et l’historique GitHub seront définitivement supprimés (autorisation GitHub requise).'}</div>
     `;
     $('btn-dp-confirm').style.display = 'inline-flex';
     $('del-proj-modal').classList.add('open');
@@ -1246,8 +1359,8 @@
           </ol>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-          <a class="btn btn-ol" href="${oauthUrl}" ${oauthClientId ? '' : 'target="_blank" rel="noopener"'}>🔑 Autoriser la suppression sur GitHub</a>
-          <button class="btn btn-danger" id="btn-dp-archive">📦 Retirer &amp; archiver maintenant</button>
+          <a class="btn btn-ol" href="${oauthUrl}" ${oauthClientId ? '' : 'target="_blank" rel="noopener"'}><svg class="ui-ico" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> <span>Autoriser la suppression sur GitHub</span></a>
+          <button class="btn btn-danger" id="btn-dp-archive"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg> <span>Retirer &amp; archiver maintenant</span></button>
         </div>
       `;
       $('btn-dp-confirm').style.display = 'none';
@@ -1449,7 +1562,7 @@ jobs:
   async function downloadProjectZip(r) {
     if (!r) return;
     const label = r.displayName || r.repo;
-    toast(`📦 Préparation de « ${label}.zip »…`, 4000);
+    toast(`Préparation de « ${label}.zip »…`, 4000);
     try {
       const refRes = await ghWithRetry(`${repoApi(r)}/git/ref/heads/main`);
       const cRes = await ghWithRetry(`${repoApi(r)}/git/commits/${refRes.json.object.sha}`);
@@ -1457,7 +1570,7 @@ jobs:
       const blobs = (tRes.json.tree || []).filter((x) => x.type === 'blob' && !x.path.startsWith('.github/') && !x.path.endsWith('/.gitkeep') && x.path !== 'README.md' && x.path !== '.latexnc-rt-key.json');
       if (!blobs.length) { toast('Projet vide.', 3000); return; }
       const entries = await fetchBlobsParallel(r, blobs, (d, tot) => {
-        if (tot > 15) toast(`📦 Préparation de « ${label}.zip » (${d}/${tot})…`, 2500);
+        if (tot > 15) toast(`Préparation de « ${label}.zip » (${d}/${tot})…`, 2500);
       });
       const zipBlob = buildWebZip(entries);
       const url = URL.createObjectURL(zipBlob);
@@ -1479,10 +1592,10 @@ jobs:
       .filter((f) => f.path.startsWith(prefix) && !f.path.endsWith('/.gitkeep'))
       .map((f) => ({ ...f, zipPath: f.path.slice(prefix.length) }));
     if (!blobs.length) { toast('Dossier vide.', 3000); return; }
-    toast(`📦 Préparation de « ${folderName}.zip »…`, 4000);
+    toast(`Préparation de « ${folderName}.zip »…`, 4000);
     try {
       const entries = await fetchBlobsParallel(state.activeRepo, blobs, (d, tot) => {
-        if (tot > 15) toast(`📦 Préparation de « ${folderName}.zip » (${d}/${tot})…`, 2500);
+        if (tot > 15) toast(`Préparation de « ${folderName}.zip » (${d}/${tot})…`, 2500);
       });
       const zipBlob = buildWebZip(entries);
       const url = URL.createObjectURL(zipBlob);
@@ -4877,11 +4990,13 @@ jobs:
     if (!state.activeRepo || !state.activeRepo.canWrite || !items.length) return;
     pendingDelItems = items;
     const hasDir = items.some((x) => x.isDir);
-    const listHtml = items.map((x) => `<div style="padding:3px 0;font-family:var(--font-mono);font-size:12px;">${x.isDir ? '📁' : '📄'} ${esc(x.path)}${x.isDir ? '/' : ''}</div>`).join('');
+    const dirIco = '<svg class="ui-ico" style="vertical-align:-2px;margin-right:4px;" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+    const fileIco = '<svg class="ui-ico" style="vertical-align:-2px;margin-right:4px;" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+    const listHtml = items.map((x) => `<div style="padding:3px 0;font-family:var(--font-mono);font-size:12px;">${x.isDir ? dirIco : fileIco}${esc(x.path)}${x.isDir ? '/' : ''}</div>`).join('');
     $('del-modal-body').innerHTML = `
       <div style="margin-bottom:8px;">Voulez-vous supprimer définitivement ${items.length > 1 ? `ces <strong>${items.length} éléments</strong>` : 'cet élément'} ?</div>
       <div style="background:var(--bg-2);border:1px solid var(--border-1);border-radius:var(--rad-md);padding:8px 10px;max-height:180px;overflow-y:auto;">${listHtml}</div>
-      ${hasDir ? '<div style="margin-top:8px;color:var(--warn);font-size:12px;">⚠ Tout le contenu des dossiers sélectionnés sera également supprimé (visible dans l’Historique).</div>' : ''}
+      ${hasDir ? '<div style="margin-top:8px;color:var(--warn);font-size:12px;">Tout le contenu des dossiers sélectionnés sera également supprimé (visible dans l’Historique).</div>' : ''}
     `;
     $('del-modal').classList.add('open');
   }
@@ -5398,7 +5513,7 @@ jobs:
     for (const { file, destPath } of files) {
       if (file.name.toLowerCase().endsWith('.zip')) {
         try {
-          toast(`📦 Extraction de ${file.name}…`);
+          toast(`Extraction de ${file.name}…`);
           const ab = await file.arrayBuffer();
           const zFiles = await extractWebZip(ab);
           for (const zf of zFiles) {
@@ -6101,7 +6216,7 @@ jobs:
       $('save-status').textContent = '✓ Enregistré';
       if (!silent) toast('✓ Enregistré sur GitHub', 2000);
     } catch (e) {
-      $('save-status').textContent = '⚠ Non enregistré';
+      $('save-status').textContent = 'Non enregistré';
       if (!silent) toast(`Erreur enregistrement : ${e.message}`, 4500);
     } finally {
       isSaving = false;
@@ -6238,7 +6353,7 @@ jobs:
     for (const file of list) {
       if (!useRelativePath && file.name.toLowerCase().endsWith('.zip')) {
         try {
-          toast(`📦 Extraction de ${file.name}…`);
+          toast(`Extraction de ${file.name}…`);
           const ab = await file.arrayBuffer();
           const zFiles = await extractWebZip(ab);
           for (const zf of zFiles) {
@@ -6739,6 +6854,10 @@ jobs:
       }
       await loadWebSynctex();
       $('pdf-status').textContent = state.synctexData ? '✓ PDF + SyncTeX' : '✓ PDF à jour';
+      if (state.pendingAutoDownloadPdf && state.pdfBlobUrl) {
+        state.pendingAutoDownloadPdf = false;
+        $('btn-dl-pdf').click();
+      }
       return true;
     } catch (e) {
       if (!silent) $('pdf-status').textContent = 'PDF indisponible';
@@ -6792,8 +6911,8 @@ jobs:
         const recent = list.find((r) => new Date(r.created_at).getTime() >= triggerTimeMs - 10000);
         if (recent) {
           if (!silentUpgrade) {
-            if (recent.status === 'queued') $('pdf-status').textContent = `⏳ TeX Live en file (${tries * 4}s)…`;
-            else if (recent.status === 'in_progress') $('pdf-status').textContent = `⚙ Compilation TeX Live + figures (${tries * 4}s)…`;
+            if (recent.status === 'queued') $('pdf-status').textContent = `TeX Live en file (${tries * 4}s)…`;
+            else if (recent.status === 'in_progress') $('pdf-status').textContent = `Compilation TeX Live + figures (${tries * 4}s)…`;
           }
           if (recent.status === 'completed') {
             if (recent.conclusion === 'success') {
@@ -6803,7 +6922,7 @@ jobs:
                 return;
               }
             } else if (!silentUpgrade) {
-              $('pdf-status').textContent = '⚠ Erreur compilation TeX Live';
+              $('pdf-status').textContent = 'Erreur compilation TeX Live';
               await loadCompileErrorLog();
               return;
             } else {
@@ -6811,10 +6930,10 @@ jobs:
             }
           }
         } else if (!silentUpgrade) {
-          $('pdf-status').textContent = `⚙ Compilation TeX Live (${tries * 4}s)…`;
+          $('pdf-status').textContent = `Compilation TeX Live (${tries * 4}s)…`;
         }
       } catch (_) {
-        if (!silentUpgrade) $('pdf-status').textContent = `⚙ Compilation TeX Live (${tries * 4}s)…`;
+        if (!silentUpgrade) $('pdf-status').textContent = `Compilation TeX Live (${tries * 4}s)…`;
       }
       if (tries < 35) {
         state.pdfPollTimer = setTimeout(poll, 4000);
@@ -6912,7 +7031,7 @@ jobs:
     view.innerHTML = `
       <div class="err-banner">
         <div>
-          <strong style="font-size:14.5px;">❌ Échec de la compilation LaTeX (${list.length} erreur${list.length > 1 ? 's' : ''})</strong>
+          <strong style="font-size:14.5px;display:inline-flex;align-items:center;gap:6px;"><svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg><span>Échec de la compilation LaTeX (${list.length} erreur${list.length > 1 ? 's' : ''})</span></strong>
           <div style="font-size:12px;opacity:0.9;">Cliquez sur une erreur ci-dessous pour sauter directement à la ligne concernée dans le code.</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -7106,7 +7225,7 @@ jobs:
     if (!forceBypassPreflight && state.activeFile && state.activeFile.toLowerCase().endsWith('.tex')) {
       const preErrs = checkLatexPreflight(activeText, state.activeFile, state.activeFile === mainFile.path);
       if (preErrs.length) {
-        $('pdf-status').textContent = `❌ ${preErrs.length} erreur(s) LaTeX`;
+        $('pdf-status').textContent = `${preErrs.length} erreur(s) LaTeX`;
         showPdfErrorView(preErrs, '', { allowForce: true });
         return;
       }
@@ -7122,7 +7241,7 @@ jobs:
       const gfxRefs = extractIncludedGraphics(activeText);
       const missingGfx = gfxRefs.filter((p) => !hasProjectFileForGraphic(p));
       if (missingGfx.length) {
-        toast(`⚠ Figure(s) manquante(s) : ${missingGfx.slice(0, 3).join(', ')}${missingGfx.length > 3 ? '…' : ''} (mode brouillon utilisé)`, 6000);
+        toast(`Figure(s) manquante(s) : ${missingGfx.slice(0, 3).join(', ')}${missingGfx.length > 3 ? '…' : ''} (mode brouillon utilisé)`, 6000);
       }
 
       // Build flat-name mapping (supports up to 80 files / 35 MB for instant ~2-4s compile; larger projects route to GitHub Actions TeX Live with NO Overleaf timeout!)
@@ -7256,7 +7375,7 @@ jobs:
             });
           }
           if (disp.status !== 204) {
-            $('pdf-status').textContent = '⚠ Compilateur indisponible';
+            $('pdf-status').textContent = 'Compilateur indisponible';
             toast('Aucun compilateur disponible pour le moment (vérifiez Render ou réessayez dans quelques secondes).', 5500);
             return;
           }
@@ -7381,7 +7500,7 @@ jobs:
                 console.warn(`[LaTeXNC compile] ${ep.url} -> HTTP ${yResp.status}`, logs ? String(logs).slice(0, 300) : '');
                 if (logs && /! |Emergency stop|LaTeX Error|Undefined control sequence/i.test(String(logs))) {
                   const errs = parseLatexLogErrors(String(logs), mainFile.path);
-                  $('pdf-status').textContent = `❌ ${errs.length} erreur(s) LaTeX`;
+                  $('pdf-status').textContent = `${errs.length} erreur(s) LaTeX`;
                   showPdfErrorView(errs, String(logs), { allowForce: false });
                   return;
                 }
@@ -7446,7 +7565,7 @@ jobs:
             const logTxt = new TextDecoder('utf-8').decode(bytes);
             if (logTxt && /! |Fatal error|Emergency stop|LaTeX Error/i.test(logTxt)) {
               const errs = parseLatexLogErrors(logTxt, mainFile.path);
-              $('pdf-status').textContent = `❌ ${errs.length} erreur(s) LaTeX`;
+              $('pdf-status').textContent = `${errs.length} erreur(s) LaTeX`;
               showPdfErrorView(errs, logTxt, { allowForce: false });
               return;
             }
@@ -7483,7 +7602,7 @@ jobs:
         }).catch(() => {});
       }
     } catch (e) {
-      $('pdf-status').textContent = '⚠ Erreur compilation';
+      $('pdf-status').textContent = 'Erreur compilation';
       showPdfErrorView([{ file: state.activeFile || 'main.tex', line: 1, message: e.message || 'Erreur inconnue' }], '', { allowForce: false });
     } finally {
       setTimeout(() => { btn.disabled = false; btn.textContent = '↻ Recompiler'; }, 900);
@@ -8178,7 +8297,7 @@ jobs:
         body: { login: clean, reason: 'Banni par l’administrateur LaTeXNC.' },
       });
       const b = (res.json && res.json.banned) || { login: clean };
-      toast(`🚫 @${b.login}${b.id ? ` (#${b.id})` : ''} banni et sessions révoquées`);
+      toast(`@${b.login}${b.id ? ` (#${b.id})` : ''} banni et sessions révoquées`);
       await loadDirectoryAndBans();
       renderAdminUsers();
     } catch (e) { toast(`Erreur bannissement : ${e.message}`, 4500); }
@@ -8223,10 +8342,10 @@ jobs:
             <strong class="notranslate" translate="no">@${esc(u.login)}</strong>
             ${u.name ? `<span style="font-size:12px;color:var(--text-3);margin-left:6px;">${esc(u.name)}</span>` : ''}
           </div>
-          ${isMe ? '<span class="pill pill-owner">Admin (vous)</span>' : (u.banned ? '<span class="pill" style="background:var(--danger-bg);color:var(--danger);border-color:var(--danger-border);">🚫 Banni</span>' : '<span class="pill pill-write">Actif</span>')}
+          ${isMe ? '<span class="pill pill-owner">Admin (vous)</span>' : (u.banned ? '<span class="pill" style="background:var(--danger-bg);color:var(--danger);border-color:var(--danger-border);">Banni</span>' : '<span class="pill pill-write">Actif</span>')}
         </div>
         <div>
-          ${isMe ? '' : (u.banned ? '<button class="btn" data-act="unban">✓ Débannir</button>' : '<button class="btn btn-danger" data-act="ban">🚫 Bannir</button>')}
+          ${isMe ? '' : (u.banned ? '<button class="btn" data-act="unban">✓ Débannir</button>' : '<button class="btn btn-danger" data-act="ban">Bannir</button>')}
         </div>
       `;
       const bBan = row.querySelector('[data-act="ban"]');
@@ -10033,7 +10152,7 @@ jobs:
       const ph = document.createElement('div');
       ph.className = 'vis-fig-missing notranslate';
       ph.setAttribute('translate', 'no');
-      ph.textContent = `🖼 ${imgPath}`;
+      ph.innerHTML = `<svg class="ui-ico" style="vertical-align:-2px;margin-right:4px;" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg><span>${esc(imgPath)}</span>`;
       box.appendChild(ph);
       if (onEdit && canWrite()) {
         box.title = T('Cliquer pour modifier le chemin de l’image', 'Click to edit image path');
@@ -10138,7 +10257,7 @@ jobs:
             span.setAttribute('translate', 'no');
             span.contentEditable = 'false';
             span.dataset.rawTex = rawCmd;
-            span.textContent = `🖼 ${imgPath}`;
+            span.innerHTML = `<svg class="ui-ico" style="vertical-align:-2px;margin-right:4px;" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg><span>${esc(imgPath)}</span>`;
             span.onclick = (ev) => {
               ev.stopPropagation();
               if (!canWrite()) return;
@@ -10513,7 +10632,7 @@ jobs:
           chip.type = 'button';
           chip.className = 'vis-chip notranslate';
           chip.setAttribute('translate', 'no');
-          chip.textContent = `📄 \\${blk.cmd}{${blk.target}}`;
+          chip.innerHTML = `<svg class="ui-ico" style="vertical-align:-2px;margin-right:4px;" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><span>\\${esc(blk.cmd)}{${esc(blk.target)}}</span>`;
           chip.title = T('Cliquer pour ouvrir ce fichier', 'Click to open this file');
           chip.onclick = () => {
             const want = blk.target.endsWith('.tex') ? blk.target : `${blk.target}.tex`;
@@ -11620,7 +11739,7 @@ jobs:
       const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
       const fname = `capture_${stamp}.${ext}`;
       const destPath = `Pictures/${fname}`;
-      toast(`⬆ Envoi de ${destPath}…`);
+      toast(`Envoi de ${destPath}…`);
       try {
         const b64 = await new Promise((resolve, reject) => {
           const fr = new FileReader();
@@ -12292,9 +12411,18 @@ jobs:
     $('ed-more-menu').addEventListener('click', () => $('ed-more-menu').classList.remove('open'));
   }
   if ($('btn-ed-dl-pdf')) {
-    $('btn-ed-dl-pdf').onclick = () => {
-      if ($('btn-dl-pdf') && $('btn-dl-pdf').style.display !== 'none') $('btn-dl-pdf').click();
-      else toast('Compilez d’abord le projet pour télécharger le PDF.', 3500);
+    $('btn-ed-dl-pdf').onclick = async () => {
+      if ($('btn-dl-pdf') && $('btn-dl-pdf').style.display !== 'none' && state.pdfBlobUrl) {
+        $('btn-dl-pdf').click();
+        return;
+      }
+      toast('Compilation du PDF en cours…', 4000);
+      state.pendingAutoDownloadPdf = true;
+      await runWebRecompile(false);
+      if (state.pendingAutoDownloadPdf && state.pdfBlobUrl && $('btn-dl-pdf')) {
+        state.pendingAutoDownloadPdf = false;
+        $('btn-dl-pdf').click();
+      }
     };
   }
   if ($('btn-compile-menu') && $('compile-opts-menu')) {
@@ -14139,6 +14267,11 @@ jobs:
     '✓ PDF à jour':'✓ PDF up to date','Formule trop longue pour l’aperçu':'Formula too long to preview','Rendu de l’équation…':'Rendering equation…',
     'Nombre de mots et de pages du PDF compilé':'Word and page count of compiled PDF','Nombre de mots estimé depuis le code LaTeX':'Estimated word count from LaTeX source',
     'Saisissez au moins 2 caractères pour rechercher dans tout le projet.':'Type at least 2 characters to search across the project.','Aucun résultat trouvé.':'No results found.',
+    'Non enregistré':'Not saved','Erreur compilation':'Compile error','Erreur compilation TeX Live':'TeX Live compile error','Compilateur indisponible':'Compiler unavailable',
+    'Banni':'Banned','Autoriser la suppression sur GitHub':'Authorize deletion on GitHub','Retirer & archiver maintenant':'Remove & archive now',
+    'Tout le contenu des dossiers sélectionnés sera également supprimé (visible dans l’Historique).':'All contents of the selected folders will also be deleted (still recoverable in History).',
+    'Compilation du PDF en cours…':'Compiling PDF…','Aucun fichier .tex trouvé dans ce projet.':'No .tex file found in this project.',
+    'Erreur de compilation LaTeX — ouvrez le projet pour voir les erreurs.':'LaTeX compile error — open the project to see the errors.',
     'Tout est prêt pour le rendu ! Toutes les citations, références et images sont valides.':'All set to submit! All citations, references, and images are valid.'
   };
   const PAT = [
@@ -14149,7 +14282,7 @@ jobs:
     [/^✓ Invitation envoyée à @(.+)$/, '✓ Invitation sent to @$1'],
     [/^✓ @(.+) retiré du projet$/, '✓ @$1 removed from project'],
     [/^✓ @(.+) débanni$/, '✓ @$1 unbanned'],
-    [/^🚫 @(.+) banni et sessions révoquées$/, '🚫 @$1 banned and sessions revoked'],
+    [/^@(.+) banni et sessions révoquées$/, '@$1 banned and sessions revoked'],
     [/^@(.+) est banni de LaTeXNC\.$/, '@$1 is banned from LaTeXNC.'],
     [/^✓ Connecté : @(.+)$/, '✓ Signed in: @$1'],
     [/^✓ Projet « (.+) » créé !$/, '✓ Project "$1" created!'],
@@ -14163,14 +14296,17 @@ jobs:
     [/^✓ « (.+)\.zip » téléchargé \((\d+) fichier\(s\)\)$/, '✓ "$1.zip" downloaded ($2 file(s))'],
     [/^Création de « (.+) » \((\d+) fichier\(s\)\)…$/, 'Creating "$1" ($2 file(s))…'],
     [/^Import de (\d+) fichier\(s\)\.\.\.$/, 'Uploading $1 file(s)...'],
-    [/^📄 Recherche du PDF de « (.+) »…$/, '📄 Looking for PDF of "$1"…'],
-    [/^📦 Préparation de « (.+)\.zip »…$/, '📦 Preparing "$1.zip"…'],
+    [/^Recherche du PDF de « (.+) »…$/, 'Looking for PDF of "$1"…'],
+    [/^Compilation de « (.+) »…$/, 'Compiling "$1"…'],
+    [/^Compilation de « (.+) » \((\d+)\/(\d+)\)…$/, 'Compiling "$1" ($2/$3)…'],
+    [/^Préparation de « (.+)\.zip »…$/, 'Preparing "$1.zip"…'],
+    [/^Extraction de (.+)…$/, 'Extracting $1…'],
     [/^Le dossier « (.+) » existe déjà\.$/, 'Folder "$1" already exists.'],
     [/^Le fichier « (.+) » existe déjà\.$/, 'File "$1" already exists.'],
     [/^Un élément « (.+) » existe déjà dans (.+)\.$/, 'An item "$1" already exists in $2.'],
     [/^Organisation définie : (.+)$/, 'Organization set: $1'],
-    [/^⚠ Figure\(s\) manquante\(s\) : (.+) \(mode brouillon utilisé\)$/, '⚠ Missing figure(s): $1 (draft mode used)'],
-    [/^⬆ Envoi de (.+)…$/, '⬆ Uploading $1…'],
+    [/^Figure\(s\) manquante\(s\) : (.+) \(mode brouillon utilisé\)$/, 'Missing figure(s): $1 (draft mode used)'],
+    [/^Envoi de (.+)…$/, 'Uploading $1…'],
     [/^✓ Image enregistrée dans (.+)$/, '✓ Image saved to $1'],
     [/^Conversion de « (.+) » en LaTeX…$/, 'Converting "$1" to LaTeX…'],
     [/^✓ Word converti en LaTeX \((\d+) fichier\(s\)\)$/, '✓ Word converted to LaTeX ($1 file(s))'],
@@ -14203,7 +14339,11 @@ jobs:
     [/^Erreur : (.+)$/, 'Error: $1'],
     [/^✓ (\d+) fichier\(s\) prêts \((\d+) \.tex\)$/, '✓ $1 file(s) ready ($2 .tex)'],
     [/^🗑 Supprimer la sélection \((\d+)\)$/, '🗑 Delete selection ($1)'],
-    [/^❌ (\d+) erreur\(s\) LaTeX$/, '❌ $1 LaTeX error(s)'],
+    [/^(\d+) erreur\(s\) LaTeX$/, '$1 LaTeX error(s)'],
+    [/^Échec de la compilation LaTeX \((\d+) erreurs?\)$/, 'LaTeX compilation failed ($1 error(s))'],
+    [/^TeX Live en file \((\d+)s\)…$/, 'TeX Live queued ($1s)…'],
+    [/^Compilation TeX Live \+ figures \((\d+)s\)…$/, 'Compiling TeX Live + figures ($1s)…'],
+    [/^Compilation TeX Live \((\d+)s\)…$/, 'Compiling TeX Live ($1s)…'],
     [/^✓ Compilé en ([\d.]+)s$/, '✓ Compiled in $1s'],
     [/^Aperçu brouillon \(([\d.]+)s\)$/, 'Draft preview ($1s)'],
     [/^(\d+) mots · (\d+) p\.$/, '$1 words · $2 p.'],
@@ -14215,7 +14355,7 @@ jobs:
     [/^Chargement des fichiers (\d+)\/(\d+)…$/, 'Loading files $1/$2…'],
     [/^✓ (\d+) projets déplacés dans la corbeille$/, '✓ $1 projects moved to trash'],
     [/^✓ (\d+) projets restaurés$/, '✓ $1 projects restored'],
-    [/^📦 Préparation de « (.+)\.zip » \((\d+)\/(\d+)\)…$/, '📦 Preparing "$1.zip" ($2/$3)…'],
+    [/^Préparation de « (.+)\.zip » \((\d+)\/(\d+)\)…$/, 'Preparing "$1.zip" ($2/$3)…'],
     [/^Erreur ([^:]+) : (.+)$/, 'Error ($1): $2'],
   ];
   const ATTRS = ['title', 'placeholder', 'aria-label'];
