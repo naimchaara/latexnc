@@ -15921,10 +15921,16 @@ jobs:
         files.push({ path: activeObj.path, content: activeTexContent });
       }
 
+      const recentHistoryText = ai.messages
+        .slice(0, -1)
+        .slice(-4)
+        .map((m) => String(m && m.content || '').slice(0, 600))
+        .join('\n');
       const promptTokSet = new Set(normalizeSearchTokens(promptText));
+      const historyTokSet = new Set(normalizeSearchTokens(recentHistoryText));
       const STOP_TOKS = new Set(['le', 'la', 'les', 'un', 'une', 'des', 'du', 'de', 'mon', 'ma', 'mes', 'ton', 'son', 'est', 'sont', 'il', 'elle', 'et', 'ou', 'en', 'sur', 'dans', 'pour', 'avec', 'par', 'the', 'my', 'is', 'are', 'in', 'of', 'to', 'and', 'or', 'pdf', 'png', 'jpg', 'jpeg', 'webp', 'tex', 'bib']);
-      const scorePathAgainstPrompt = (filePath) => {
-        const lowPrompt = String(promptText || '').toLowerCase();
+      const scorePathAgainstText = (filePath, rawText, tokSet) => {
+        const lowPrompt = String(rawText || '').toLowerCase();
         const lowPath = filePath.toLowerCase();
         const base = lowPath.split('/').pop() || lowPath;
         const stem = base.replace(/\.[^.]+$/, '');
@@ -15933,10 +15939,16 @@ jobs:
         if (!stemToks.length) return 0;
         let hits = 0;
         for (const t of stemToks) {
-          if (promptTokSet.has(t)) hits++;
+          if (tokSet.has(t)) hits++;
         }
         if (hits === 0) return 0;
         return hits === stemToks.length ? 110 + hits * 10 : hits * 35;
+      };
+      const scorePathAgainstPrompt = (filePath) => {
+        const curScore = scorePathAgainstText(filePath, promptText, promptTokSet);
+        if (curScore > 0) return curScore;
+        const histScore = scorePathAgainstText(filePath, recentHistoryText, historyTokSet);
+        return histScore > 0 ? Math.round(histScore * 0.7) : 0;
       };
 
       // Automatically attach ALL text files across ALL folders (including .svg XML, .tex, .bib, .cls, .sty, .csv, .py, etc.)
@@ -15990,7 +16002,7 @@ jobs:
       const maxAutoVisuals = Math.max(0, Math.min(4, 6 - existingAttCount));
       const visualFiles = allSafeFiles.filter((f) => /\.(pdf|png|jpe?g|webp|gif)$/i.test(f.path));
       if (maxAutoVisuals > 0 && visualFiles.length && state.activeRepo) {
-        const normPrompt = String(promptText || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const normPrompt = `${promptText || ''}\n${recentHistoryText}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
         const hasVisualIntent = /\b(figur\w*|imag\w*|schema\w*|graph\w*|courb\w*|diagram\w*|plot\w*|chart\w*|pdf\b|visuel\w*|photo\w*|capture\w*|dessin\w*|coheren\w*|voir|regarde\w*|inspect\w*|verifi\w*|compar\w*|slide\w*|diapo\w*|tout le projet|tous les fichiers|all files)\b/.test(normPrompt);
         const texCorpus = `${activeTexContent}\n${files.map((x) => x.content).join('\n')}`;
         const scoredVisuals = visualFiles.map((f) => {
@@ -16031,8 +16043,15 @@ jobs:
               }
             }
             if (isPdf && pdfBytes) {
-              if (typeof onStep === 'function') onStep('file', T(`Rendu de la figure PDF : ${f.path}`, `Rendering PDF figure: ${f.path}`));
-              const rendered = await renderProjectPdfAssetForAi(pdfBytes, f.path);
+              const cacheEntry = state.fileCache.get(f.path);
+              let rendered = cacheEntry && cacheEntry.sha === f.sha && cacheEntry.aiPdfRender ? cacheEntry.aiPdfRender : null;
+              if (!rendered) {
+                if (typeof onStep === 'function') onStep('file', T(`Rendu de la figure PDF : ${f.path}`, `Rendering PDF figure: ${f.path}`));
+                rendered = await renderProjectPdfAssetForAi(pdfBytes, f.path);
+                if (cacheEntry && cacheEntry.sha === f.sha) cacheEntry.aiPdfRender = rendered;
+              } else if (typeof onStep === 'function') {
+                onStep('file', T(`Figure PDF chargée : ${f.path}`, `Loaded PDF figure: ${f.path}`));
+              }
               if (rendered.image && rendered.image.dataBase64) projectAttachments.push(rendered.image);
               if (rendered.text && budget > 0) {
                 const tChunk = rendered.text.slice(0, Math.min(10_000, budget));
