@@ -25,6 +25,7 @@ import {
   revokedSessions,
   revokedUserBefore,
   kvNegCache,
+  userTagsMirror,
   normalizeAndValidateGhPath,
   isSafePublicHttpsUrl,
   parseBanIssue,
@@ -121,6 +122,7 @@ function installMockGitHub() {
   revokedSessions.clear();
   revokedUserBefore.clear();
   kvNegCache.clear();
+  userTagsMirror.clear();
   mockKv.reset();
 
   globalThis.fetch = async (url, opts = {}) => {
@@ -2273,6 +2275,85 @@ await test('v5.3-redteam-backends-client-mcp: compiler biber --noconf/config blo
   assert.ok(locCompSrc.includes("'-no-shell-escape'") && locCompSrc.includes("'-no-parse-first-line'"), 'local compiler must pass -no-shell-escape and -no-parse-first-line');
   assert.ok(locCompSrc.includes("'--noconf'"), 'local compiler must invoke biber with --noconf');
   assert.ok(locCompSrc.includes("env.openout_any = 'p'"), 'local compiler must restrict openout_any/openin_any');
+});
+
+await test('v5.3-user-tags-sync: GET/PUT /api/user/tags enforces auth, CSRF, per-user isolation, and strict color/schema sanitization', async () => {
+  installMockGitHub();
+  const testIp = '198.51.100.105';
+  // 1) Unauthenticated -> 401
+  const rUnauth = await handleRequest(new Request(`${WORKER_ORIGIN}/api/user/tags`, {
+    method: 'GET',
+    headers: { 'CF-Connecting-IP': testIp },
+  }), MOCK_ENV);
+  assert.equal(rUnauth.status, 401);
+
+  // Sign in Alice and Bob
+  const loginA = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/pat`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: 'tok_owner' }),
+  }), MOCK_ENV);
+  const aliceCookie = extractCookiesFromResp(loginA);
+  const aliceCsrf = (await loginA.json()).csrfToken;
+
+  const loginB = await handleRequest(new Request(`${WORKER_ORIGIN}/auth/pat`, {
+    method: 'POST',
+    headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: 'tok_collab' }),
+  }), MOCK_ENV);
+  const bobCookie = extractCookiesFromResp(loginB);
+
+  // 2) PUT without CSRF -> 403
+  const rNoCsrf = await handleRequest(new Request(`${WORKER_ORIGIN}/api/user/tags`, {
+    method: 'PUT',
+    headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Cookie: aliceCookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tags: [{ id: 'tg_1', name: 'ULB', color: '#3B82F6' }], map: {} }),
+  }), MOCK_ENV);
+  assert.equal(rNoCsrf.status, 403);
+
+  // 3) PUT with CSRF sanitizes bad colors & invalid repo keys and persists in KV
+  const rPut = await handleRequest(new Request(`${WORKER_ORIGIN}/api/user/tags`, {
+    method: 'PUT',
+    headers: { Origin: WORKER_ORIGIN, 'CF-Connecting-IP': testIp, Cookie: aliceCookie, 'X-LaTeXNC-CSRF': aliceCsrf, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      tags: [
+        { id: 'tg_ulb', name: 'ULB', color: '#EC4899' },
+        { id: 'tg_xss', name: 'BadColor', color: 'red;background:url(x)' },
+      ],
+      map: {
+        'alice-owner/thesis-tex': ['tg_ulb', 'tg_unknown'],
+        '../bad/repo': ['tg_ulb'],
+      },
+    }),
+  }), MOCK_ENV);
+  assert.equal(rPut.status, 200);
+  const saved = await rPut.json();
+  assert.equal(saved.tags.length, 2);
+  assert.equal(saved.tags[0].color, '#EC4899');
+  assert.equal(saved.tags[1].color, '#3B82F6', 'Invalid tag color must fall back to safe hex');
+  assert.deepEqual(saved.map, { 'alice-owner/thesis-tex': ['tg_ulb'] }, 'Invalid repo keys and unknown tag IDs must be stripped');
+
+  // 4) Alice reads back from another device (clear mirror to test KV persistence) -> gets exact tags
+  userTagsMirror.clear();
+  const rGetAlice = await handleRequest(new Request(`${WORKER_ORIGIN}/api/user/tags`, {
+    method: 'GET',
+    headers: { 'CF-Connecting-IP': testIp, Cookie: aliceCookie },
+  }), MOCK_ENV);
+  assert.equal(rGetAlice.status, 200);
+  const gotAlice = await rGetAlice.json();
+  assert.equal(gotAlice.tags[0].name, 'ULB');
+  assert.deepEqual(gotAlice.map['alice-owner/thesis-tex'], ['tg_ulb']);
+
+  // 5) Bob sees EMPTY tags (strict per-user isolation)
+  const rGetBob = await handleRequest(new Request(`${WORKER_ORIGIN}/api/user/tags`, {
+    method: 'GET',
+    headers: { 'CF-Connecting-IP': testIp, Cookie: bobCookie },
+  }), MOCK_ENV);
+  assert.equal(rGetBob.status, 200);
+  const gotBob = await rGetBob.json();
+  assert.deepEqual(gotBob.tags, []);
+  assert.deepEqual(gotBob.map, {});
+  globalThis.fetch = origFetch;
 });
 
 await test('Non-regression: all core UI elements remain intact in web/index.html', () => {

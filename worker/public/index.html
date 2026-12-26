@@ -1525,13 +1525,28 @@
     display: flex; gap: 5px; align-items: center; padding-top: 5px; border-top: 1px solid var(--border-1);
   }
   .tag-pop-create input { flex: 1; min-width: 0; height: 26px; font-size: 12px; padding: 0 7px; }
-  .tag-swatches { display: flex; align-items: center; gap: 8px; }
+  .tag-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
   .tag-swatch {
-    width: 22px; height: 22px; border-radius: 6px; border: 2px solid transparent; cursor: pointer;
+    width: 24px; height: 24px; border-radius: 6px; border: 2px solid transparent; cursor: pointer;
     transition: transform var(--tr-fast), border-color var(--tr-fast);
+    flex-shrink: 0;
   }
   .tag-swatch:hover { transform: scale(1.08); }
   .tag-swatch.active { border-color: var(--text-1); box-shadow: 0 0 0 2px var(--bg-surface) inset; }
+  .tag-swatch-custom {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+    background: conic-gradient(#EF4444, #F59E0B, #22C55E, #06B6D4, #3B82F6, #A855F7, #EC4899, #EF4444);
+    overflow: hidden;
+  }
+  .tag-swatch-custom input[type="color"] {
+    position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px);
+    opacity: 0; cursor: pointer; border: none; padding: 0;
+  }
+  .tag-swatch-custom-dot {
+    width: 10px; height: 10px; border-radius: 9999px;
+    border: 1.5px solid #fff; box-shadow: 0 0 2px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+  }
   .proj-tr.is-selected { background: var(--ol-green-soft); }
   .proj-tr.is-selected:hover { background: var(--ol-green-soft); }
   @media (max-width: 780px) {
@@ -3196,7 +3211,6 @@
         <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/>
       </svg>
       <span data-i18n="historyTitle">Historique des versions</span>
-      <button class="btn btn-ghost" id="btn-hist-close" style="margin-left:auto;">✕</button>
     </div>
     <div class="modal-body" id="side-history" style="display:flex;flex-direction:column;gap:8px;max-height:66vh;"></div>
     <div class="modal-foot">

@@ -629,10 +629,13 @@
       box.innerHTML = '<div style="color:var(--text-3);">Chargement de vos projets...</div>';
     }
     try {
-      // Fetch repos, pending invitations & admin orgs via dedicated Worker endpoint
+      // Fetch repos, pending invitations, admin orgs & cloud-synced personal project tags in parallel
       let all = [], invs = [], adminOrgs = [];
       if (state.useWorkerSession) {
-        const pr = await workerApi('/api/projects');
+        const [pr] = await Promise.all([
+          workerApi('/api/projects'),
+          syncTagsFromCloud(),
+        ]);
         all = (pr.json && pr.json.repos) || [];
         invs = (pr.json && pr.json.invitations) || [];
         adminOrgs = (pr.json && pr.json.adminOrgs) || [];
@@ -900,26 +903,139 @@
     } catch (e) { toast(`Erreur PDF : ${e.message}`, 4000); }
   }
 
-  // --- Overleaf-Style Personal Project Tags (per GitHub user, works on owned & shared projects) ---
-  const TAG_PALETTE = ['#3B82F6', '#0EA5E9', '#14B8A6', '#6366F1', '#D97706', '#E11D48', '#64748B'];
+  // --- Overleaf-Style Personal Project Tags (cloud-synced across PC / tablet / mobile per GitHub account) ---
+  const TAG_PALETTE = [
+    '#3B82F6', '#2563EB', '#0EA5E9', '#06B6D4', '#14B8A6', '#10B981',
+    '#22C55E', '#84CC16', '#EAB308', '#F59E0B', '#F97316', '#EF4444',
+    '#E11D48', '#EC4899', '#D946EF', '#A855F7', '#6366F1', '#64748B',
+  ];
   const TAG_ICO_FILLED = (col) => `<svg class="dash-tag-ico" viewBox="0 0 24 24" fill="${safeHexColor(col) || TAG_PALETTE[0]}" stroke="none" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h9.086a2.5 2.5 0 0 1 1.768.732l4.914 4.914a2.5 2.5 0 0 1 0 3.536l-4.914 4.914a2.5 2.5 0 0 1-1.768.732H5.5A2.5 2.5 0 0 1 3 16.5v-10z"/></svg>`;
   const getTagStoreKey = () => `latexnc_proj_tags_v1:${(state.user && state.user.login ? state.user.login : 'anon').toLowerCase()}`;
+  function normalizeTagStoreObj(raw) {
+    if (!raw || !Array.isArray(raw.tags) || !raw.map || typeof raw.map !== 'object') {
+      return { tags: [], map: {}, updatedAt: 0, syncedOnce: false };
+    }
+    const tags = raw.tags
+      .filter((t) => t && typeof t.id === 'string' && typeof t.name === 'string' && t.name.trim())
+      .slice(0, 60)
+      .map((t) => ({ id: t.id.slice(0, 64), name: t.name.trim().slice(0, 32), color: safeHexColor(t.color) || TAG_PALETTE[0] }));
+    const validIds = new Set(tags.map((t) => t.id));
+    const map = {};
+    for (const [k, arr] of Object.entries(raw.map)) {
+      if (!Array.isArray(arr)) continue;
+      const kept = arr.filter((id) => validIds.has(id));
+      if (kept.length) map[k] = Array.from(new Set(kept));
+    }
+    return {
+      tags,
+      map,
+      updatedAt: Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : 0,
+      syncedOnce: Boolean(raw.syncedOnce),
+    };
+  }
   function loadTagStore() {
     try {
       const raw = JSON.parse(localStorage.getItem(getTagStoreKey()) || 'null');
-      if (raw && Array.isArray(raw.tags) && raw.map && typeof raw.map === 'object') {
-        const tags = raw.tags
-          .filter((t) => t && typeof t.id === 'string' && typeof t.name === 'string')
-          .slice(0, 60)
-          .map((t) => ({ id: t.id.slice(0, 64), name: t.name.slice(0, 32), color: safeHexColor(t.color) || TAG_PALETTE[0] }));
-        return { tags, map: raw.map };
+      return normalizeTagStoreObj(raw);
+    } catch (_) {}
+    return { tags: [], map: {}, updatedAt: 0, syncedOnce: false };
+  }
+  let tagSyncTimer = null;
+  let tagPendingSync = null;
+  async function pushTagsToCloudNow(storeObj) {
+    if (!state.useWorkerSession || !state.user) return;
+    tagPendingSync = null;
+    try {
+      const res = await workerApi('/api/user/tags', {
+        method: 'PUT',
+        body: { tags: storeObj.tags, map: storeObj.map },
+      });
+      if (res && res.json && res.json.ok) {
+        const synced = { tags: res.json.tags, map: res.json.map, updatedAt: res.json.updatedAt || Date.now(), syncedOnce: true };
+        try { localStorage.setItem(getTagStoreKey(), JSON.stringify(synced)); } catch (_) {}
       }
     } catch (_) {}
-    return { tags: [], map: {} };
   }
-  function saveTagStore(store) {
-    try { localStorage.setItem(getTagStoreKey(), JSON.stringify(store)); } catch (_) {}
+  function saveTagStore(store, { skipCloud = false } = {}) {
+    const clean = normalizeTagStoreObj(store);
+    if (!skipCloud) clean.updatedAt = Date.now();
+    try { localStorage.setItem(getTagStoreKey(), JSON.stringify(clean)); } catch (_) {}
+    if (!skipCloud && state.useWorkerSession && state.user) {
+      tagPendingSync = clean;
+      clearTimeout(tagSyncTimer);
+      tagSyncTimer = setTimeout(() => {
+        if (tagPendingSync) pushTagsToCloudNow(tagPendingSync);
+      }, 300);
+    }
   }
+  function mergeTagStores(cloud, local) {
+    const tags = cloud.tags.map((t) => ({ ...t }));
+    const idByName = new Map(tags.map((t) => [t.name.toLowerCase(), t.id]));
+    const idRemap = new Map();
+    let changed = false;
+    for (const lt of local.tags) {
+      const existingById = tags.find((t) => t.id === lt.id);
+      if (existingById) { idRemap.set(lt.id, existingById.id); continue; }
+      const existingIdByName = idByName.get(lt.name.toLowerCase());
+      if (existingIdByName) { idRemap.set(lt.id, existingIdByName); continue; }
+      if (tags.length < 60) {
+        tags.push({ ...lt });
+        idByName.set(lt.name.toLowerCase(), lt.id);
+        idRemap.set(lt.id, lt.id);
+        changed = true;
+      }
+    }
+    const map = {};
+    for (const [repo, ids] of Object.entries(cloud.map)) map[repo] = [...ids];
+    for (const [repo, ids] of Object.entries(local.map)) {
+      const set = new Set(map[repo] || []);
+      const before = set.size;
+      for (const lid of ids) {
+        const mapped = idRemap.get(lid);
+        if (mapped) set.add(mapped);
+      }
+      if (set.size > before) changed = true;
+      if (set.size) map[repo] = Array.from(set);
+    }
+    return { store: { tags, map, updatedAt: Math.max(cloud.updatedAt || 0, local.updatedAt || 0, Date.now()), syncedOnce: true }, changed };
+  }
+  async function syncTagsFromCloud() {
+    if (!state.useWorkerSession || !state.user) return;
+    try {
+      const res = await workerApi('/api/user/tags');
+      if (!res || !res.json || !res.json.ok) return;
+      const cloud = normalizeTagStoreObj({ tags: res.json.tags, map: res.json.map, updatedAt: res.json.updatedAt, syncedOnce: true });
+      const local = loadTagStore();
+      if (!cloud.updatedAt && !cloud.tags.length) {
+        // Cloud is empty -> migrate any existing local tags from this device (tablet/PC) up to cloud
+        if (local.tags.length) {
+          local.syncedOnce = true;
+          saveTagStore(local, { skipCloud: true });
+          await pushTagsToCloudNow(local);
+        } else {
+          saveTagStore({ tags: [], map: {}, updatedAt: 0, syncedOnce: true }, { skipCloud: true });
+        }
+        return;
+      }
+      if (!local.syncedOnce && local.tags.length) {
+        // First time this device meets existing cloud tags -> union-merge so nothing created on tablet or PC is lost
+        const { store: merged, changed } = mergeTagStores(cloud, local);
+        saveTagStore(merged, { skipCloud: true });
+        if (changed) await pushTagsToCloudNow(merged);
+      } else if (cloud.updatedAt >= (local.updatedAt || 0)) {
+        saveTagStore(cloud, { skipCloud: true });
+      } else if (local.updatedAt > cloud.updatedAt) {
+        await pushTagsToCloudNow(local);
+      }
+      renderDashTags();
+    } catch (_) {}
+  }
+  window.addEventListener('pagehide', () => {
+    if (tagPendingSync) {
+      clearTimeout(tagSyncTimer);
+      pushTagsToCloudNow(tagPendingSync);
+    }
+  });
   function getProjectTagIds(fullName) {
     const store = loadTagStore();
     const validIds = new Set(store.tags.map((t) => t.id));
@@ -1094,10 +1210,11 @@
     const swBox = $('tag-modal-swatches');
     if (swBox) {
       swBox.innerHTML = '';
+      const isPreset = TAG_PALETTE.some((h) => h.toLowerCase() === selectedTagColor.toLowerCase());
       for (const hex of TAG_PALETTE) {
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = 'tag-swatch' + (hex === selectedTagColor ? ' active' : '');
+        b.className = 'tag-swatch' + (hex.toLowerCase() === selectedTagColor.toLowerCase() ? ' active' : '');
         b.style.background = hex;
         b.title = hex;
         b.onclick = () => {
@@ -1106,6 +1223,26 @@
         };
         swBox.appendChild(b);
       }
+      // Custom hex color picker swatch
+      const customLbl = document.createElement('label');
+      customLbl.className = 'tag-swatch tag-swatch-custom' + (!isPreset ? ' active' : '');
+      customLbl.title = isEn ? 'Custom color' : 'Couleur personnalisée';
+      const dot = document.createElement('span');
+      dot.className = 'tag-swatch-custom-dot';
+      dot.style.background = selectedTagColor;
+      const colInp = document.createElement('input');
+      colInp.type = 'color';
+      colInp.value = safeHexColor(selectedTagColor) || TAG_PALETTE[0];
+      colInp.setAttribute('aria-label', isEn ? 'Custom color' : 'Couleur personnalisée');
+      colInp.oninput = () => {
+        const v = safeHexColor(colInp.value);
+        if (!v) return;
+        selectedTagColor = v;
+        dot.style.background = v;
+        swBox.querySelectorAll('.tag-swatch').forEach((x) => x.classList.toggle('active', x === customLbl));
+      };
+      customLbl.append(dot, colInp);
+      swBox.appendChild(customLbl);
     }
     m.classList.add('open');
     if (inp) setTimeout(() => { inp.focus(); inp.select(); }, 30);
@@ -8477,7 +8614,6 @@ jobs:
       else openHistoryModal();
     };
   }
-  if ($('btn-hist-close')) $('btn-hist-close').onclick = closeHistoryModal;
   if ($('btn-hist-done')) $('btn-hist-done').onclick = closeHistoryModal;
   if ($('btn-hist-refresh')) $('btn-hist-refresh').onclick = loadHistory;
   if ($('history-modal')) $('history-modal').onclick = (e) => { if (e.target === $('history-modal')) closeHistoryModal(); };

@@ -94,6 +94,52 @@ export const KV_CACHE_TTL_SEC = 30;
 export const revokedSessions = new Map();     // write-through local mirror: sid -> expiresAtMs
 export const revokedUserBefore = new Map();   // write-through local mirror: userIdStr -> revokedAtMs
 export const kvNegCache = new Map();          // "rev:<sid>" | "urev:<uid>" -> expiresAtMs
+export const userTagsMirror = new Map();      // write-through local mirror: userIdStr -> { data, expiresAt }
+
+function sanitizeUserTagsPayload(raw) {
+  const tags = [];
+  const seenIds = new Set();
+  if (raw && Array.isArray(raw.tags)) {
+    for (const t of raw.tags) {
+      if (tags.length >= 60) break;
+      if (!t || typeof t !== 'object') continue;
+      const id = String(t.id || '').trim();
+      const name = String(t.name || '').trim().slice(0, 32);
+      const colRaw = String(t.color || '').trim();
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !name || seenIds.has(id)) continue;
+      const color = /^#[0-9a-fA-F]{6}$/.test(colRaw) ? colRaw : '#3B82F6';
+      seenIds.add(id);
+      tags.push({ id, name, color });
+    }
+  }
+  const map = {};
+  if (raw && raw.map && typeof raw.map === 'object' && !Array.isArray(raw.map)) {
+    let repoCount = 0;
+    for (const [fullName, arr] of Object.entries(raw.map)) {
+      if (repoCount >= 300) break;
+      if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(fullName)) continue;
+      if (!Array.isArray(arr)) continue;
+      const cleanIds = [];
+      const seenRepoIds = new Set();
+      for (const tid of arr) {
+        if (cleanIds.length >= 20) break;
+        const s = String(tid || '').trim();
+        if (seenIds.has(s) && !seenRepoIds.has(s)) {
+          seenRepoIds.add(s);
+          cleanIds.push(s);
+        }
+      }
+      if (cleanIds.length) {
+        map[fullName] = cleanIds;
+        repoCount++;
+      }
+    }
+  }
+  const updatedAt = Number.isFinite(Number(raw && raw.updatedAt)) && Number(raw.updatedAt) > 0
+    ? Math.floor(Number(raw.updatedAt))
+    : 0;
+  return { tags, map, updatedAt };
+}
 
 export function hasRevocationKv(env) {
   return Boolean(
@@ -1381,6 +1427,65 @@ export async function handleRequest(request, env) {
     }
 
     return jsonResp({ error: 'NOT_FOUND' }, 404, request, env);
+  }
+
+  // 2c) Cross-device personal Project Tags sync (GET / PUT /api/user/tags -> KV key tags:<numericUserId>)
+  if (url.pathname === '/api/user/tags' && (request.method === 'GET' || request.method === 'PUT')) {
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
+    const auth = await getAuthContext(request, env);
+    if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
+    if (request.method === 'PUT') {
+      const csrf = verifyCsrf(request, auth, env);
+      if (!csrf.ok) return jsonResp({ error: csrf.reason }, 403, request, env);
+    }
+    const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
+    if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
+
+    const uid = String(auth.user.id || '').trim();
+    if (!/^\d+$/.test(uid)) return jsonResp({ error: 'INVALID_USER_ID' }, 400, request, env);
+    const kvKey = `tags:${uid}`;
+
+    if (request.method === 'GET') {
+      if (!checkRateLimit(`tags-get:${uid}`, 60, 60_000)) {
+        return jsonResp({ error: 'RATE_LIMITED' }, 429, request, env);
+      }
+      const mirror = userTagsMirror.get(uid);
+      if (mirror && Date.now() < mirror.expiresAt) {
+        return jsonResp({ ok: true, ...mirror.data }, 200, request, env);
+      }
+      try {
+        const raw = await env.REVOKED_SESSIONS.get(kvKey);
+        const parsed = raw ? sanitizeUserTagsPayload(JSON.parse(raw)) : { tags: [], map: {}, updatedAt: 0 };
+        userTagsMirror.set(uid, { data: parsed, expiresAt: Date.now() + 30_000 });
+        if (userTagsMirror.size > 500) userTagsMirror.delete(userTagsMirror.keys().next().value);
+        return jsonResp({ ok: true, ...parsed }, 200, request, env);
+      } catch (_) {
+        return jsonResp({ ok: true, tags: [], map: {}, updatedAt: 0 }, 200, request, env);
+      }
+    }
+
+    if (!checkRateLimit(`tags-put:${uid}`, 30, 60_000)) {
+      return jsonResp({ error: 'RATE_LIMITED' }, 429, request, env);
+    }
+    const rawBody = await request.text();
+    if (rawBody.length > 32 * 1024) {
+      return jsonResp({ error: 'PAYLOAD_TOO_LARGE' }, 413, request, env);
+    }
+    let parsedBody = null;
+    try { parsedBody = JSON.parse(rawBody || '{}'); } catch (_) {
+      return jsonResp({ error: 'INVALID_JSON' }, 400, request, env);
+    }
+    const clean = sanitizeUserTagsPayload(parsedBody);
+    clean.updatedAt = Date.now();
+    try {
+      await env.REVOKED_SESSIONS.put(kvKey, JSON.stringify(clean));
+      userTagsMirror.set(uid, { data: clean, expiresAt: Date.now() + 60_000 });
+      if (userTagsMirror.size > 500) userTagsMirror.delete(userTagsMirror.keys().next().value);
+      return jsonResp({ ok: true, ...clean }, 200, request, env);
+    } catch (err) {
+      auditLog({ event: 'user_tags_kv_write_failed', userId: uid, message: String(err && err.message || err) });
+      return jsonResp({ error: 'TAGS_STORAGE_UNAVAILABLE' }, 503, request, env);
+    }
   }
 
   // 3a) GET /api/projects -> list user's repos & pending invitations (replaces /api/gh/user/*)
