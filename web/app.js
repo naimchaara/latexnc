@@ -6895,7 +6895,7 @@ jobs:
           <div style="font-size:12px;opacity:0.9;">Cliquez sur une erreur ci-dessous pour sauter directement à la ligne concernée dans le code.</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn" id="btn-err-ai-fix">✨ Corriger avec l’IA</button>
+          <button class="btn" id="btn-err-ai-fix" style="display:inline-flex;align-items:center;gap:5px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg><span>Corriger avec l’IA</span></button>
           ${allowForce ? '<button class="btn" id="btn-err-force">Forcer la compilation</button>' : ''}
           <button class="btn btn-ol" id="btn-err-retry">↻ Recompiler</button>
         </div>
@@ -12488,6 +12488,8 @@ jobs:
     const btnClose = $('btn-ai-close');
     const btnClear = $('btn-ai-clear');
     const btnKeys = $('btn-ai-keys');
+    const btnHistory = $('btn-ai-history');
+    const histPop = $('ai-hist-pop');
     const modelSel = $('ai-model-sel');
     const headSpacer = $('ai-head-spacer');
     const ctxProject = $('ai-ctx-project');
@@ -12498,9 +12500,31 @@ jobs:
     const inp = $('ai-input');
     const btnSend = $('btn-ai-send');
     const hintEl = $('ai-provider-hint');
+    const btnModeReq = $('btn-ai-mode-req');
+    const btnModeTurbo = $('btn-ai-mode-turbo');
+    const rfBar = $('ai-review-float');
+    const rfMsg = $('ai-rf-msg');
+    const rfAccept = $('btn-ai-rf-accept');
+    const rfReject = $('btn-ai-rf-reject');
     const ed = $('code-editor');
     const keysModal = $('ai-keys-modal');
     if (!studio || !aiCol || !btnToggle || !msgBox || !inp || !btnSend) return;
+
+    // Clean monochrome stroke SVG icons (zero colored emojis)
+    const AI_SVG = {
+      folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+      file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
+      scissors: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>',
+      alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+      key: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>',
+      wrench: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+      pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+      sigma: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6H7l6 6-6 6h11"/></svg>',
+      check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+      shield: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+      diff: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>',
+      lock: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+    };
 
     const isEn = () => (typeof window.uiT === 'function' && document.documentElement.lang === 'en');
     const T = (fr, en) => (isEn() ? en : fr);
@@ -12517,6 +12541,7 @@ jobs:
       return false;
     };
 
+    const AI_THREADS_PREFIX = 'lnc_ai_threads_v1:';
     const ai = {
       open: false,
       loadedModels: false,
@@ -12526,13 +12551,212 @@ jobs:
       copilotConfigured: false,
       copilotError: '',
       copilotErrorDetail: '',
-      messages: [], // [{ role, content }]
+      execMode: (() => { try { return localStorage.getItem('latexnc_ai_exec_mode') === 'turbo' ? 'turbo' : 'request'; } catch (_) { return 'request'; } })(),
+      threadId: '',
+      messages: [], // [{ role, content, modelLabel }]
+      pendingProposal: null, // { mode: 'request'|'turbo', segs, backups: Map<path, string> }
       includeSelection: true,
       includeCompileLog: true,
       lastSelectionText: '',
       lastSelectionLines: 0,
       lastCompileLog: '',
     };
+
+    // Per-project saved conversations in localStorage (zero tokens/secrets stored)
+    const getThreadsKey = () => (state.activeRepo ? AI_THREADS_PREFIX + (state.activeRepo.fullName || state.activeRepo.repo) : '');
+    function loadProjectThreads() {
+      const k = getThreadsKey();
+      if (!k) return [];
+      try {
+        const arr = JSON.parse(localStorage.getItem(k) || '[]');
+        return Array.isArray(arr) ? arr : [];
+      } catch (_) { return []; }
+    }
+    function saveProjectThreads(list) {
+      const k = getThreadsKey();
+      if (!k) return;
+      try { localStorage.setItem(k, JSON.stringify(list.slice(0, 15))); } catch (_) {}
+    }
+    function persistCurrentThread() {
+      if (!ai.messages.length || !getThreadsKey()) return;
+      if (!ai.threadId) ai.threadId = `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const firstUser = ai.messages.find((m) => m.role === 'user');
+      const title = firstUser ? firstUser.content.replace(/\s+/g, ' ').trim().slice(0, 56) : T('Discussion', 'Conversation');
+      const list = loadProjectThreads().filter((t) => t.id !== ai.threadId);
+      list.unshift({
+        id: ai.threadId,
+        title,
+        updatedAt: Date.now(),
+        messages: ai.messages.slice(-30).map((m) => ({ role: m.role, content: m.content, modelLabel: m.modelLabel || '' })),
+      });
+      saveProjectThreads(list);
+    }
+
+    function renderHistoryPopover() {
+      if (!histPop) return;
+      histPop.innerHTML = '';
+      const hd = document.createElement('div');
+      hd.className = 'ai-hist-head';
+      hd.textContent = T('Discussions sauvegardées', 'Saved conversations');
+      histPop.appendChild(hd);
+      const list = loadProjectThreads();
+      if (!list.length) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'padding:8px 6px;font-size:11.5px;color:var(--text-3);';
+        empty.textContent = T('Aucune discussion enregistrée pour ce projet.', 'No saved conversations for this project.');
+        histPop.appendChild(empty);
+        return;
+      }
+      for (const th of list) {
+        const row = document.createElement('div');
+        row.className = 'ai-hist-item' + (th.id === ai.threadId ? ' active' : '');
+        const meta = document.createElement('div');
+        meta.className = 'ai-hist-meta';
+        const tEl = document.createElement('div');
+        tEl.className = 'ai-hist-title';
+        tEl.textContent = th.title || T('Discussion', 'Conversation');
+        const timeEl = document.createElement('div');
+        timeEl.className = 'ai-hist-time';
+        try {
+          timeEl.textContent = new Date(th.updatedAt || Date.now()).toLocaleString(isEn() ? 'en-US' : 'fr-FR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        } catch (_) {}
+        meta.append(tEl, timeEl);
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'ai-hist-del';
+        del.title = T('Supprimer cette discussion', 'Delete conversation');
+        del.textContent = '×';
+        del.onclick = (ev) => {
+          ev.stopPropagation();
+          const next = loadProjectThreads().filter((x) => x.id !== th.id);
+          saveProjectThreads(next);
+          if (ai.threadId === th.id) { ai.threadId = ''; ai.messages = []; renderMessages(); }
+          renderHistoryPopover();
+        };
+        row.onclick = () => {
+          if (ai.streaming && ai.abortCtrl) ai.abortCtrl.abort();
+          ai.threadId = th.id;
+          ai.messages = Array.isArray(th.messages) ? th.messages.map((m) => ({ ...m })) : [];
+          histPop.classList.remove('open');
+          hideReviewFloat();
+          renderMessages();
+        };
+        row.append(meta, del);
+        histPop.appendChild(row);
+      }
+    }
+
+    if (btnHistory && histPop) {
+      btnHistory.onclick = (e) => {
+        e.stopPropagation();
+        if (histPop.classList.contains('open')) { histPop.classList.remove('open'); return; }
+        renderHistoryPopover();
+        histPop.classList.add('open');
+      };
+      document.addEventListener('click', (e) => {
+        if (!histPop.contains(e.target) && !btnHistory.contains(e.target)) histPop.classList.remove('open');
+      });
+    }
+
+    // Request vs Turbo execution mode toggle
+    function paintExecMode() {
+      if (btnModeReq) btnModeReq.classList.toggle('active', ai.execMode === 'request');
+      if (btnModeTurbo) btnModeTurbo.classList.toggle('active', ai.execMode === 'turbo');
+      if (hintEl) {
+        hintEl.textContent = ai.execMode === 'turbo'
+          ? T('Auto-application (annulable)', 'Auto-apply (undoable)')
+          : T('Validation avant modification', 'Confirm before edits');
+      }
+    }
+    if (btnModeReq) {
+      btnModeReq.onclick = () => {
+        ai.execMode = 'request';
+        try { localStorage.setItem('latexnc_ai_exec_mode', 'request'); } catch (_) {}
+        paintExecMode();
+      };
+    }
+    if (btnModeTurbo) {
+      btnModeTurbo.onclick = () => {
+        ai.execMode = 'turbo';
+        try { localStorage.setItem('latexnc_ai_exec_mode', 'turbo'); } catch (_) {}
+        paintExecMode();
+      };
+    }
+
+    // VS Code-style floating Accept / Reject (Request) or Keep / Undo (Turbo) popup bar over the editor
+    function hideReviewFloat() {
+      ai.pendingProposal = null;
+      if (rfBar) rfBar.classList.remove('open');
+    }
+    function showReviewFloat(mode, segs, backups = null) {
+      if (!rfBar || !rfMsg || !rfAccept || !rfReject || !segs.length) return;
+      ai.pendingProposal = { mode, segs, backups: backups || new Map() };
+      const files = Array.from(new Set(segs.map((s) => s.file)));
+      const fileTxt = files.length === 1 ? files[0].split('/').pop() : `${files.length} ${T('fichiers', 'files')}`;
+      if (mode === 'turbo') {
+        rfMsg.textContent = T(
+          `Turbo : ${segs.length} modif. appliquée(s) (${fileTxt})`,
+          `Turbo: ${segs.length} edit(s) applied (${fileTxt})`,
+        );
+        rfReject.textContent = T('Annuler', 'Undo');
+        rfAccept.textContent = T('Garder', 'Keep');
+      } else {
+        rfMsg.textContent = T(
+          `L’IA propose ${segs.length} modif. (${fileTxt})`,
+          `AI proposes ${segs.length} edit(s) (${fileTxt})`,
+        );
+        rfReject.textContent = T('Refuser', 'Reject');
+        rfAccept.textContent = T('Accepter', 'Accept');
+      }
+      rfBar.classList.add('open');
+    }
+    if (rfAccept) {
+      rfAccept.onclick = async () => {
+        const prop = ai.pendingProposal;
+        if (!prop) return;
+        if (prop.mode === 'turbo') {
+          hideReviewFloat();
+          toast(T('Modifications conservées', 'Changes kept'), 2000);
+          return;
+        }
+        rfAccept.disabled = true;
+        const backups = new Map();
+        let applied = 0;
+        for (const seg of prop.segs) {
+          if (isProtectedAiPath(seg.file)) continue;
+          const ok = await applyAiEditProposal(seg, backups);
+          if (ok) applied++;
+        }
+        rfAccept.disabled = false;
+        if (applied > 0) {
+          showReviewFloat('turbo', prop.segs, backups);
+        } else {
+          hideReviewFloat();
+        }
+      };
+    }
+    if (rfReject) {
+      rfReject.onclick = async () => {
+        const prop = ai.pendingProposal;
+        if (!prop) return;
+        if (prop.mode === 'turbo' && prop.backups && prop.backups.size) {
+          for (const [fPath, prevContent] of prop.backups.entries()) {
+            if (state.activeFile === fPath && ed) {
+              ed.value = prevContent;
+              ed.dispatchEvent(new Event('input', { bubbles: true }));
+              if (typeof window.lncRefreshVisualIfOpen === 'function') window.lncRefreshVisualIfOpen(true);
+            } else {
+              const c = state.fileCache.get(fPath);
+              if (c) state.fileCache.set(fPath, { ...c, text: prevContent });
+            }
+          }
+          toast(T('Modifications annulées', 'Changes reverted'), 2400);
+        } else {
+          toast(T('Modifications refusées', 'Changes rejected'), 2000);
+        }
+        hideReviewFloat();
+      };
+    }
 
     // Resizable AI splitter (Pointer Events — desktop & tablet touch)
     if (splitAi) {
@@ -12572,8 +12796,8 @@ jobs:
       }
       if ($('ai-byok-info')) {
         $('ai-byok-info').innerHTML = en
-          ? '🔒 <strong>Personal API keys (optional, zero extra server)</strong>: each key entered below is encrypted server-side (AES-256-GCM) in an <code>HttpOnly</code> cookie bound to your GitHub account — never stored in <code>localStorage</code> or shared. Consumer plans (Claude Code, ChatGPT Plus, Gemini Pro) do not offer official third-party OAuth, but you can use your <strong>GitHub Copilot subscription</strong> above or a personal API key below.'
-          : '🔒 <strong>Clés API personnelles (optionnel, zéro serveur supplémentaire)</strong> : chaque clé saisie ci-dessous est chiffrée côté serveur (AES-256-GCM) dans un cookie <code>HttpOnly</code> lié à votre compte GitHub — jamais enregistrée dans <code>localStorage</code> ni partagée. Les forfaits grand public (Claude Code, ChatGPT Plus, Gemini Pro) ne proposent pas d’OAuth tiers officiel, mais vous pouvez utiliser votre <strong>abonnement GitHub Copilot</strong> ci-dessus ou une clé API personnelle ci-dessous.';
+          ? `${AI_SVG.lock}<strong>Personal API keys (optional, zero extra server)</strong>: each key entered below is encrypted server-side (AES-256-GCM) in an <code>HttpOnly</code> cookie bound to your GitHub account — never stored in <code>localStorage</code> or shared. Consumer plans (Claude Code, ChatGPT Plus, Gemini Pro) do not offer official third-party OAuth, but you can use your <strong>GitHub Copilot subscription</strong> above or a personal API key below.`
+          : `${AI_SVG.lock}<strong>Clés API personnelles (optionnel, zéro serveur supplémentaire)</strong> : chaque clé saisie ci-dessous est chiffrée côté serveur (AES-256-GCM) dans un cookie <code>HttpOnly</code> lié à votre compte GitHub — jamais enregistrée dans <code>localStorage</code> ni partagée. Les forfaits grand public (Claude Code, ChatGPT Plus, Gemini Pro) ne proposent pas d’OAuth tiers officiel, mais vous pouvez utiliser votre <strong>abonnement GitHub Copilot</strong> ci-dessus ou une clé API personnelle ci-dessous.`;
       }
       if ($('ai-lbl-gemini-sub')) $('ai-lbl-gemini-sub').textContent = en ? '(AI Studio — free tier)' : '(AI Studio — niveau gratuit)';
       if ($('ai-lbl-ghm-sub')) {
@@ -12581,7 +12805,7 @@ jobs:
           ? '(fine-grained PAT <code>models:read</code>)'
           : '(PAT fine-grained <code>models:read</code>)';
       }
-      if (hintEl) hintEl.textContent = T('Aucune modification n’est appliquée sans votre clic.', 'No edit is applied without your click.');
+      paintExecMode();
       updateSendButton();
       updateKeysModalBadges();
       updateContextStrip();
@@ -12757,14 +12981,15 @@ jobs:
     function updateContextStrip() {
       const totalFiles = (state.files || []).filter((f) => !isProtectedAiPath(f.path)).length;
       if (ctxProject) {
-        ctxProject.textContent = totalFiles
-          ? `📁 ${T('Tout le projet', 'Whole project')} (${totalFiles})`
-          : `📁 ${T('Tout le projet', 'Whole project')}`;
+        const lbl = totalFiles
+          ? `${T('Tout le projet', 'Whole project')} (${totalFiles})`
+          : T('Tout le projet', 'Whole project');
+        ctxProject.innerHTML = `${AI_SVG.folder}<span>${esc(lbl)}</span>`;
       }
       if (ctxActive) {
         if (state.activeFile) {
           ctxActive.style.display = 'inline-flex';
-          ctxActive.textContent = `📄 ${state.activeFile}`;
+          ctxActive.innerHTML = `${AI_SVG.file}<span>${esc(state.activeFile)}</span>`;
           ctxActive.title = state.activeFile;
         } else {
           ctxActive.style.display = 'none';
@@ -12773,7 +12998,8 @@ jobs:
       if (ctxSel) {
         if (ai.lastSelectionText) {
           ctxSel.style.display = 'inline-flex';
-          ctxSel.textContent = `✂ ${ai.lastSelectionLines} ${T(ai.lastSelectionLines > 1 ? 'lignes' : 'ligne', ai.lastSelectionLines > 1 ? 'lines' : 'line')}`;
+          const sLbl = `${ai.lastSelectionLines} ${T(ai.lastSelectionLines > 1 ? 'lignes' : 'ligne', ai.lastSelectionLines > 1 ? 'lines' : 'line')}`;
+          ctxSel.innerHTML = `${AI_SVG.scissors}<span>${esc(sLbl)}</span>`;
           ctxSel.classList.toggle('active', ai.includeSelection);
         } else {
           ctxSel.style.display = 'none';
@@ -12782,6 +13008,7 @@ jobs:
       if (ctxErr) {
         if (ai.lastCompileLog) {
           ctxErr.style.display = 'inline-flex';
+          ctxErr.innerHTML = `${AI_SVG.alert}<span>${esc(T('Log erreur', 'Error log'))}</span>`;
           ctxErr.classList.toggle('err', ai.includeCompileLog);
         } else {
           ctxErr.style.display = 'none';
@@ -12834,7 +13061,10 @@ jobs:
     if (btnClear) {
       btnClear.onclick = () => {
         if (ai.streaming && ai.abortCtrl) ai.abortCtrl.abort();
+        persistCurrentThread();
+        ai.threadId = '';
         ai.messages = [];
+        hideReviewFloat();
         renderMessages();
       };
     }
@@ -12923,7 +13153,7 @@ jobs:
       return { ok: appliedCount === hunks.length && appliedCount > 0, text: cur, firstHitLine };
     }
 
-    async function applyAiEditProposal(seg) {
+    async function applyAiEditProposal(seg, backupsMap = null) {
       if (!canWrite()) {
         toast(T('Projet en lecture seule.', 'Project is read-only.'), 3000);
         return false;
@@ -12960,6 +13190,7 @@ jobs:
 
       // Unfold any folded regions before applying surgical edits so nothing is lost
       const fullCurrent = getEditorFullText();
+      if (backupsMap && !backupsMap.has(targetPath)) backupsMap.set(targetPath, fullCurrent);
       if (typeof state.foldedBlocks !== 'undefined' && state.foldedBlocks && state.foldedBlocks.size) {
         ed.value = fullCurrent;
         state.foldedBlocks.clear();
@@ -13073,7 +13304,8 @@ jobs:
           const head = document.createElement('div');
           head.className = 'ai-edit-head';
           const fileLbl = document.createElement('span');
-          fileLbl.textContent = `📝 ${seg.file}`;
+          fileLbl.style.cssText = 'display:inline-flex;align-items:center;gap:5px;';
+          fileLbl.innerHTML = `${AI_SVG.diff}<span>${esc(seg.file)}</span>`;
           const badge = document.createElement('span');
           badge.className = 'pill pill-priv';
           badge.style.fontSize = '10px';
@@ -13111,7 +13343,8 @@ jobs:
           if (isProtectedAiPath(seg.file)) {
             const blk = document.createElement('div');
             blk.className = 'ai-edit-blocked';
-            blk.textContent = T('🛡 Bloqué : chemin protégé (.github/, déploiement ou clé temps réel)', '🛡 Blocked: protected path (.github/, deployment or realtime key)');
+            blk.style.cssText = 'display:flex;align-items:center;gap:6px;';
+            blk.innerHTML = `${AI_SVG.shield}<span>${esc(T('Bloqué : chemin protégé (.github/, déploiement ou clé temps réel)', 'Blocked: protected path (.github/, deployment or realtime key)'))}</span>`;
             card.appendChild(blk);
           } else {
             const acts = document.createElement('div');
@@ -13165,7 +13398,8 @@ jobs:
           const setupBtn = document.createElement('button');
           setupBtn.type = 'button';
           setupBtn.className = 'btn btn-ol';
-          setupBtn.textContent = T('🔑 Configurer un fournisseur IA', '🔑 Configure an AI provider');
+          setupBtn.style.cssText = 'display:inline-flex;align-items:center;gap:6px;';
+          setupBtn.innerHTML = `${AI_SVG.key}<span>${esc(T('Configurer un fournisseur IA', 'Configure an AI provider'))}</span>`;
           setupBtn.onclick = openKeysModal;
           empty.appendChild(setupBtn);
         }
@@ -13173,27 +13407,31 @@ jobs:
         grid.className = 'ai-quick-grid';
         const quickPrompts = [
           {
-            label: T('🔧 Corriger les erreurs LaTeX', '🔧 Fix LaTeX errors'),
+            ico: AI_SVG.wrench,
+            label: T('Corriger les erreurs LaTeX', 'Fix LaTeX errors'),
             prompt: T('Analyse mon fichier et le log d’erreur LaTeX, explique le problème et propose un bloc latexnc-edit minimal pour le corriger.', 'Analyze my file and LaTeX error log, explain the issue, and propose a minimal latexnc-edit block to fix it.'),
           },
           {
-            label: T('✍ Améliorer la rédaction académique', '✍ Polish academic writing'),
+            ico: AI_SVG.pen,
+            label: T('Améliorer la rédaction académique', 'Polish academic writing'),
             prompt: T('Améliore la clarté et le style scientifique de ma sélection (ou de la section active) sans changer le sens ni les notations mathématiques, via un bloc latexnc-edit.', 'Improve the clarity and scientific style of my selection (or active section) without altering mathematical notation, using a latexnc-edit block.'),
           },
           {
-            label: T('∑ Écrire une équation ou un tableau booktabs', '∑ Write an equation or booktabs table'),
+            ico: AI_SVG.sigma,
+            label: T('Écrire une équation ou un tableau booktabs', 'Write an equation or booktabs table'),
             prompt: T('Aide-moi à rédiger un tableau booktabs propre ou un système d’équations alignées adapté à mon document.', 'Help me write a clean booktabs table or aligned equation system matching my document style.'),
           },
           {
-            label: T('🔍 Vérifier la cohérence du document', '🔍 Check document consistency'),
-            prompt: T('Vérifie la cohérence des notations, références croisées et citations dans les fichiers joints, et liste les améliorations prioritaires.', 'Check consistency of notations, cross-references, and citations across the attached files, and list priority improvements.'),
+            ico: AI_SVG.check,
+            label: T('Vérifier la cohérence du document', 'Check document consistency'),
+            prompt: T('Vérifie la cohérence des notations, références croisées et citations dans les fichiers du projet, et liste les améliorations prioritaires.', 'Check consistency of notations, cross-references, and citations across the project files, and list priority improvements.'),
           },
         ];
         for (const qp of quickPrompts) {
           const b = document.createElement('button');
           b.type = 'button';
           b.className = 'ai-quick-btn';
-          b.textContent = qp.label;
+          b.innerHTML = `${qp.ico}<span>${esc(qp.label)}</span>`;
           b.onclick = () => sendPrompt(qp.prompt);
           grid.appendChild(b);
         }
@@ -13388,13 +13626,29 @@ jobs:
         if (err && err.name === 'AbortError') {
           if (!assistantMsg.content) assistantMsg.content = T('_Génération interrompue._', '_Generation stopped._');
         } else {
-          assistantMsg.content += (assistantMsg.content ? '\n\n' : '') + `⚠ ${T('Erreur IA :', 'AI error:')} ${err && err.message ? err.message : String(err)}`;
+          assistantMsg.content += (assistantMsg.content ? '\n\n' : '') + `${T('Erreur IA :', 'AI error:')} ${err && err.message ? err.message : String(err)}`;
         }
       } finally {
         ai.streaming = false;
         ai.abortCtrl = null;
         updateSendButton();
+        persistCurrentThread();
         renderMessages();
+        // Check for proposed edits: in Turbo mode auto-apply (with Undo popup), in Request mode pop Accept/Reject bar
+        const editSegs = parseAiMarkdownSegments(assistantMsg.content).filter((s) => s.kind === 'edit' && !isProtectedAiPath(s.file));
+        if (editSegs.length && canWrite()) {
+          if (ai.execMode === 'turbo') {
+            const backups = new Map();
+            let applied = 0;
+            for (const seg of editSegs) {
+              const ok = await applyAiEditProposal(seg, backups);
+              if (ok) applied++;
+            }
+            if (applied > 0) showReviewFloat('turbo', editSegs, backups);
+          } else {
+            showReviewFloat('request', editSegs);
+          }
+        }
       }
     }
 
@@ -13411,10 +13665,17 @@ jobs:
     });
 
     window.lncOnAiProjectOpen = () => {
+      ai.threadId = '';
       ai.messages = [];
       ai.lastCompileLog = '';
       ai.lastSelectionText = '';
       ai.lastSelectionLines = 0;
+      hideReviewFloat();
+      const saved = loadProjectThreads();
+      if (saved.length) {
+        ai.threadId = saved[0].id;
+        ai.messages = Array.isArray(saved[0].messages) ? saved[0].messages.map((m) => ({ ...m })) : [];
+      }
       if (ai.open) { updateContextStrip(); renderMessages(); }
     };
     window.lncOnAiFileSwitch = () => {
@@ -13772,9 +14033,10 @@ jobs:
     'ou choisissez depuis votre appareil':'or choose from your device',
     'Fichiers / .zip':'Files / .zip','Dossier':'Folder','Dossier vide.':'Empty folder.','Finalisation du commit…':'Finalizing commit…',
     'Ajouter un commentaire / Révision':'Add comment / Review','Éditeur visuel':'Visual Editor','Équation LaTeX':'LaTeX Equation','Appliquer':'Apply','Mode d\'affichage':'Editor view mode',
-    'IA':'AI','Assistant IA Copilot (Ctrl+Shift+A)':'AI Copilot Assistant (Ctrl+Shift+A)','Fournisseurs IA & clés API personnelles':'AI providers & personal API keys','Nouvelle conversation':'New conversation','Fermer l’assistant IA':'Close AI assistant',
-    '⚠ Log erreur':'⚠ Error log','Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…':'Ask AI to write, fix, or edit your LaTeX…','Envoyer':'Send','Arrêter':'Stop',
-    'Aucune modification n’est appliquée sans votre clic.':'No edit is applied without your click.','✨ Corriger avec l’IA':'✨ Fix with AI','✨ Fournisseurs IA & clés personnelles':'✨ AI Providers & Personal Keys',
+    'IA':'AI','Assistant IA Copilot (Ctrl+Shift+A)':'AI Copilot Assistant (Ctrl+Shift+A)','Fournisseurs IA & clés API personnelles':'AI providers & personal API keys','Historique des discussions':'Saved conversations','Nouvelle discussion':'New chat','Fermer l’assistant IA':'Close AI assistant',
+    'Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…':'Ask AI to write, fix, or edit your LaTeX…','Envoyer':'Send','Arrêter':'Stop',
+    'Corriger avec l’IA':'Fix with AI','Fournisseurs IA & clés personnelles':'AI Providers & Personal Keys',
+    'Demander confirmation avant d’appliquer une modification':'Ask before applying edits','Appliquer automatiquement les modifications (annulable en 1 clic)':'Auto-apply edits (1-click undo)',
     'Enregistrer':'Save','↻ Actualiser les modèles':'↻ Refresh models','Non configuré':'Not configured','Vérification…':'Checking…'
   };
   const PAT = [
