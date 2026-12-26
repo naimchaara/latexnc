@@ -1091,7 +1091,6 @@
   .tok-param { color: var(--syn-param, var(--syn-num)); }
   .tok-escape { color: var(--syn-escape, var(--syn-special)); }
   .tok-str { color: var(--syn-str, var(--syn-opt)); }
-  .tok-invalid { color: var(--syn-invalid); text-decoration: wavy underline var(--syn-invalid); }
   .code-line-active { background: var(--ed-active-line); }
   .ed-theme-dark .code-line-active { box-shadow: inset 0 1px 0 #262626, inset 0 -1px 0 #262626; }
   @keyframes webSyncFade {
@@ -1892,7 +1891,7 @@
   .vis-fig-item {
     display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%;
   }
-  .vis-fig-card img, .vis-fig-card canvas.vis-pdf-canvas, .vis-inline-img {
+  .vis-fig-card img, .vis-inline-img {
     max-width: 100%; max-height: 300px; width: auto; height: auto;
     border-radius: 5px; background: #fff; border: 1px solid var(--vis-border);
     box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);

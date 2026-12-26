@@ -6972,20 +6972,6 @@ jobs:
     };
   }
 
-  async function deleteRepoFile(f) {
-    if (!state.activeRepo || !state.activeRepo.canWrite) return;
-    if (!confirm(`Supprimer définitivement « ${f.path} » ?`)) return;
-    try {
-      await gh(`${repoApi(state.activeRepo)}/contents/${f.path.split('/').map(encodeURIComponent).join('/')}`, {
-        method: 'DELETE',
-        body: { message: `Suppression de ${f.path}`, sha: f.sha },
-      });
-      if (state.activeFile === f.path) state.activeFile = null;
-      await refreshProjectFiles(true);
-      toast(`✓ ${f.path} supprimé`);
-    } catch (e) { toast(`Erreur : ${e.message}`, 4500); }
-  }
-
   // --- Pure-JS SyncTeX Parser (for GitHub Actions preview.synctex.gz) ---
   function parseWebSynctex(text) {
     const inputs = new Map();
@@ -9737,7 +9723,6 @@ jobs:
     let enabled = (() => { try { return localStorage.getItem('latexnc_math_preview') !== '0'; } catch (_) { return true; } })();
     let mjPromise = null;
     let renderSeq = 0;
-    let cursorTimer = null;
     let hoverTimer = null;
     let hideTimer = null;
     let pointerInTip = false;
@@ -10007,7 +9992,7 @@ jobs:
     };
 
     function hideMathTip() {
-      clearTimeout(hoverTimer); clearTimeout(cursorTimer); clearTimeout(hideTimer);
+      clearTimeout(hoverTimer); clearTimeout(hideTimer);
       tip.classList.remove('open');
       activeKey = '';
     }
@@ -10105,18 +10090,6 @@ jobs:
         tip.innerHTML = `<span class="math-err">${esc(I18N.err)} : ${esc(err && err.message ? err.message : '')}</span>`;
         positionMathTip(endLineIdx, startCol);
       }
-    }
-
-    function scheduleCursorPreview(delay = 200) {
-      clearTimeout(cursorTimer);
-      if (!enabled) { hideMathTip(); return; }
-      cursorTimer = setTimeout(() => {
-        if (document.activeElement !== ed) return;
-        const pos = ed.selectionStart || 0;
-        const hit = scanMathRanges(ed.value).find((r) => pos >= r.from && pos <= r.to);
-        if (hit) showMathForRange(hit);
-        else if (!pointerInTip) hideMathTip();
-      }, delay);
     }
 
     function offsetFromMouse(ev) {
