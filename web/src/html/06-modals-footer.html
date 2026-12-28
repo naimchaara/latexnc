@@ -1,0 +1,367 @@
+<!-- PER-PROJECT COLLABORATORS MODAL (ONLY PROJECT COLLABORATORS FOR REMOVE + DIRECTORY FOR ADD) -->
+<div class="modal-bg" id="collab-proj-modal">
+  <div class="modal" style="max-width:600px;">
+    <div class="modal-head">
+      <span style="display:inline-flex;align-items:center;gap:6px;"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Collaborateurs — <span id="cp-proj-name" class="notranslate" translate="no"></span></span>
+      <button class="btn btn-ghost" id="btn-cp-close" style="margin-left:auto;">✕</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:14px;">
+      <div>
+        <div style="font-size:12.5px;font-weight:700;color:var(--text-2);margin-bottom:6px;">Collaborateurs actuels de ce projet</div>
+        <div id="cp-current-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+      <div style="border-top:1px solid var(--border-1);padding-top:12px;display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span style="font-size:12.5px;font-weight:700;color:var(--text-2);">Ajouter un collaborateur</span>
+          <input type="text" id="cp-dir-search" placeholder="Rechercher un profil ou saisir un @login..." style="width:240px;height:28px;padding:0 8px;font-size:12px;" />
+        </div>
+        <div class="profile-grid" id="cp-dir-grid" style="max-height:175px;"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input type="text" id="cp-add-login" placeholder="Login GitHub sélectionné ou saisi (ex: prenom-nom)" style="flex:1;min-width:180px;" />
+          <button class="btn btn-ol" id="btn-cp-add">+ Inviter</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="btn-cp-done">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<!-- HISTORY MODAL (opened from clock-arrow icon next to Undo/Redo) -->
+<div class="modal-bg" id="history-modal">
+  <div class="modal" style="max-width:540px;">
+    <div class="modal-head">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/>
+      </svg>
+      <span data-i18n="historyTitle">Historique des versions</span>
+    </div>
+    <div class="modal-body" id="side-history" style="display:flex;flex-direction:column;gap:8px;max-height:66vh;"></div>
+    <div class="modal-foot">
+      <button class="btn" id="btn-hist-refresh" data-i18n="refresh">↻ Actualiser</button>
+      <button class="btn btn-ol" id="btn-hist-done" data-i18n="close">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<!-- DIFF MODAL -->
+<div class="modal-bg" id="diff-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <span id="diff-title">Comparaison</span>
+      <select id="diff-file-sel" class="notranslate" translate="no" style="margin-left:auto;max-width:220px;"></select>
+      <button class="btn btn-ghost" id="btn-diff-close">✕</button>
+    </div>
+    <div class="modal-body notranslate" translate="no" id="diff-body"></div>
+    <div class="modal-foot">
+      <button class="btn btn-ol" id="btn-diff-restore" data-i18n="restoreVer">↺ Restaurer cette version</button>
+      <button class="btn" id="btn-diff-cancel" data-i18n="close">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<div class="math-preview-tip notranslate" translate="no" id="math-preview-tip" role="tooltip" aria-live="polite"></div>
+<div class="ctx-menu" id="tree-ctx-menu" role="menu"></div>
+<div class="tag-pop" id="proj-tag-pop" role="dialog" aria-label="Étiquettes"></div>
+
+<!-- CREATE / EDIT TAG MODAL -->
+<div class="modal-bg" id="tag-modal">
+  <div class="modal" style="max-width:380px;">
+    <div class="modal-head">
+      <span id="tag-modal-title">Nouvelle étiquette</span>
+      <button class="btn btn-ghost" id="btn-tag-m-close" type="button" style="margin-left:auto;">✕</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        <label style="font-size:12px;font-weight:600;color:var(--text-2);" for="tag-modal-name" id="tag-modal-name-lbl">Nom de l’étiquette</label>
+        <input type="text" id="tag-modal-name" maxlength="32" autocomplete="off" placeholder="Ex: ULB, Mémoire, Cours…" />
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <span style="font-size:12px;font-weight:600;color:var(--text-2);" id="tag-modal-color-lbl">Couleur</span>
+        <div class="tag-swatches" id="tag-modal-swatches"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="btn-tag-m-cancel" type="button">Annuler</button>
+      <button class="btn btn-ol" id="btn-tag-m-save" type="button">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- AI PROVIDERS & PERSONAL KEYS MODAL -->
+<div class="modal-bg" id="ai-keys-modal">
+  <div class="modal" style="max-width:540px;">
+    <div class="modal-head">
+      <span style="display:inline-flex;align-items:center;gap:6px;"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg><span id="ai-keys-modal-title">Fournisseurs IA &amp; clés personnelles</span></span>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+      <div class="ai-key-row">
+        <div class="ai-key-head">
+          <span>GitHub Copilot (Claude, GPT, Gemini)</span>
+          <span class="pill" id="ai-st-copilot">Vérification…</span>
+        </div>
+        <div id="ai-copilot-desc" style="font-size:11.5px;color:var(--text-2);line-height:1.45;">
+          Utilise directement votre compte GitHub déjà connecté via <strong>Microsoft Copilot SDK 2.0</strong> (Copilot Free, GitHub Student/Education, Pro ou Pro+) — aucune clé à saisir.
+        </div>
+        <div id="ai-copilot-err-detail" style="display:none;font-size:11px;color:var(--danger);font-family:var(--font-mono);background:var(--danger-bg);border:1px solid var(--danger-border);border-radius:var(--rad-sm);padding:5px 7px;word-break:break-word;"></div>
+        <div id="ai-copilot-reauth-row" style="display:none;align-items:center;justify-content:flex-start;gap:8px;margin-top:2px;">
+          <button class="btn btn-ol" id="btn-ai-oauth-reauth" type="button" style="height:28px;font-size:12px;">Reconnecter via GitHub OAuth →</button>
+        </div>
+      </div>
+
+      <div id="ai-byok-info" style="font-size:11.5px;color:var(--text-2);line-height:1.45;padding:6px 8px;border-radius:var(--rad-md);background:var(--bg-2);border:1px solid var(--border-1);">
+        <strong>Clés API personnelles (optionnel, zéro serveur supplémentaire)</strong> : chaque clé saisie ci-dessous est chiffrée côté serveur (AES-256-GCM) dans un cookie <code>HttpOnly</code> lié à votre compte GitHub — jamais enregistrée dans <code>localStorage</code> ni partagée. Les forfaits grand public (Claude Code, ChatGPT Plus, Gemini Pro) ne proposent pas d’OAuth tiers officiel, mais vous pouvez utiliser votre <strong>abonnement GitHub Copilot</strong> ci-dessus ou une clé API personnelle ci-dessous.
+      </div>
+
+      <div class="ai-key-row">
+        <div class="ai-key-head">
+          <span>Google Gemini API <span id="ai-lbl-gemini-sub" style="font-weight:400;color:var(--text-3);">(AI Studio — niveau gratuit)</span></span>
+          <span class="pill" id="ai-st-gemini">Non configuré</span>
+        </div>
+        <div class="ai-key-inp-row">
+          <input type="password" id="ai-key-gemini" autocomplete="off" placeholder="AIza..." />
+          <button class="btn btn-ol" id="btn-aik-save-gemini" type="button">Enregistrer</button>
+          <button class="btn btn-ghost" id="btn-aik-clear-gemini" type="button" title="Supprimer la clé">✕</button>
+        </div>
+      </div>
+
+      <div class="ai-key-row">
+        <div class="ai-key-head">
+          <span>OpenAI API <span style="font-weight:400;color:var(--text-3);">(GPT-5, GPT-4.1, o4-mini)</span></span>
+          <span class="pill" id="ai-st-openai">Non configuré</span>
+        </div>
+        <div class="ai-key-inp-row">
+          <input type="password" id="ai-key-openai" autocomplete="off" placeholder="sk-..." />
+          <button class="btn btn-ol" id="btn-aik-save-openai" type="button">Enregistrer</button>
+          <button class="btn btn-ghost" id="btn-aik-clear-openai" type="button" title="Supprimer la clé">✕</button>
+        </div>
+      </div>
+
+      <div class="ai-key-row">
+        <div class="ai-key-head">
+          <span>Anthropic API <span style="font-weight:400;color:var(--text-3);">(Claude Sonnet / Opus / Haiku)</span></span>
+          <span class="pill" id="ai-st-anthropic">Non configuré</span>
+        </div>
+        <div class="ai-key-inp-row">
+          <input type="password" id="ai-key-anthropic" autocomplete="off" placeholder="sk-ant-..." />
+          <button class="btn btn-ol" id="btn-aik-save-anthropic" type="button">Enregistrer</button>
+          <button class="btn btn-ghost" id="btn-aik-clear-anthropic" type="button" title="Supprimer la clé">✕</button>
+        </div>
+      </div>
+
+      <div class="ai-key-row">
+        <div class="ai-key-head">
+          <span>GitHub Models <span id="ai-lbl-ghm-sub" style="font-weight:400;color:var(--text-3);">(PAT fine-grained <code>models:read</code>)</span></span>
+          <span class="pill" id="ai-st-github_models">Non configuré</span>
+        </div>
+        <div class="ai-key-inp-row">
+          <input type="password" id="ai-key-github_models" autocomplete="off" placeholder="github_pat_..." />
+          <button class="btn btn-ol" id="btn-aik-save-github_models" type="button">Enregistrer</button>
+          <button class="btn btn-ghost" id="btn-aik-clear-github_models" type="button" title="Supprimer la clé">✕</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ol" id="btn-aik-done" type="button">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<!-- DELETE CONFIRM MODAL -->
+<div class="modal-bg" id="del-modal">
+  <div class="modal" style="max-width:var(--dim-modal-sm);">
+    <div class="modal-head">
+      <span>Confirmer la suppression</span>
+      <button class="btn btn-ghost" id="btn-del-close" style="margin-left:auto;">✕</button>
+    </div>
+    <div class="modal-body" id="del-modal-body"></div>
+    <div class="modal-foot">
+      <button class="btn" id="btn-del-cancel">Annuler</button>
+      <button class="btn btn-danger" id="btn-del-confirm">Supprimer</button>
+    </div>
+  </div>
+</div>
+
+<!-- PROJECT-WIDE SEARCH MODAL (Ctrl+Shift+F) -->
+<div class="modal-bg" id="proj-search-modal">
+  <div class="modal" style="max-width:600px;">
+    <div class="modal-head">
+      <span>Rechercher dans tout le projet</span>
+      <button class="btn btn-ghost" id="btn-psearch-close" style="margin-left:auto;">✕</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;gap:6px;align-items:center;">
+        <input type="text" id="psearch-input" placeholder="Rechercher dans tous les fichiers (.tex, .bib)..." style="flex:1;" autocomplete="off" />
+        <span id="psearch-count" style="font-size:11.5px;color:var(--text-3);white-space:nowrap;"></span>
+      </div>
+      <div class="psearch-list" id="psearch-results"></div>
+    </div>
+  </div>
+</div>
+
+<!-- PREFLIGHT CHECK MODAL -->
+<div class="modal-bg" id="preflight-modal">
+  <div class="modal" style="max-width:560px;">
+    <div class="modal-head">
+      <span>Vérificateur avant rendu</span>
+      <button class="btn btn-ghost" id="btn-preflight-close" style="margin-left:auto;">✕</button>
+    </div>
+    <div class="modal-body" id="preflight-body" style="display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow-y:auto;"></div>
+    <div class="modal-foot">
+      <button class="btn btn-ol" id="btn-preflight-done">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<!-- DOI IMPORT MODAL -->
+<div class="modal-bg" id="doi-modal">
+  <div class="modal" style="max-width:480px;">
+    <div class="modal-head">
+      <span>Importer une citation par DOI</span>
+      <button class="btn btn-ghost" id="btn-doi-close" style="margin-left:auto;">✕</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+      <label style="font-size:12px;color:var(--text-2);" for="doi-input">Collez un DOI ou un lien doi.org (ex: 10.1016/j.ijthermalsci.2003.10.003)</label>
+      <input type="text" id="doi-input" class="notranslate" translate="no" placeholder="10.1016/..." autocomplete="off" />
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="btn-doi-cancel">Annuler</button>
+      <button class="btn btn-ol" id="btn-doi-fetch">+ Ajouter à la bibliographie</button>
+    </div>
+  </div>
+</div>
+
+<!-- NEW PROJECT MODAL (ZIP / FOLDER / PASTE / TEMPLATES) -->
+<div class="modal-bg" id="new-proj-modal">
+  <div class="modal" style="max-width:620px;">
+    <div class="modal-head">
+      <span>Nouveau projet privé LaTeXNC</span>
+      <button class="btn btn-ghost" id="btn-np-close" style="margin-left:auto;">✕</button>
+    </div>
+    <div class="modal-tabs" id="np-tabs">
+      <button class="modal-tab active" data-nptab="import"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Importer (.zip / dossier / fichiers)</button>
+      <button class="modal-tab" data-nptab="paste"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg> Coller du code</button>
+      <button class="modal-tab" data-nptab="template"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> Nouveau modèle</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
+      <div style="display:flex;flex-direction:column;gap:4px;">
+        <label style="font-size:12px;font-weight:600;color:var(--text-2);">Nom du projet</label>
+        <input type="text" id="np-name" placeholder="Ex: Rapport_Analyse_Numerique" />
+      </div>
+
+      <div id="np-panel-import" style="display:flex;flex-direction:column;gap:10px;">
+        <div id="np-dropzone" style="border:2px dashed var(--border-2);border-radius:var(--rad-lg);padding:22px 16px;text-align:center;cursor:pointer;background:var(--bg-2);color:var(--text-2);">
+          <div style="font-weight:700;color:var(--text-1);margin-bottom:4px;display:inline-flex;align-items:center;gap:6px;"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Glissez une archive <code>.zip</code>, un fichier Word (<code>.docx</code>), un dossier ou des fichiers ici</div>
+          <div style="font-size:12px;">ou cliquez pour sélectionner (<code>.docx</code>, <code>.tex</code>, <code>.bib</code>, <code>.cls</code>, images, <code>.zip</code>)</div>
+        </div>
+        <input type="file" id="np-file-input" multiple style="display:none;" />
+        <div id="np-import-summary" style="display:none;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:var(--rad-md);background:var(--ol-green-soft);color:var(--ol-green-text);font-size:12.5px;">
+          <span id="np-import-info"></span>
+          <button class="btn btn-ghost" id="btn-np-clear-import" style="height:24px;font-size:11.5px;">✕ Vider</button>
+        </div>
+      </div>
+
+      <div id="np-panel-paste" style="display:none;flex-direction:column;gap:6px;">
+        <label style="font-size:12px;font-weight:600;color:var(--text-2);">Code LaTeX (main.tex)</label>
+        <textarea id="np-paste-code" rows="9" style="font-family:var(--font-mono);font-size:12px;resize:vertical;" placeholder="\documentclass{article}&#10;\begin{document}&#10;...&#10;\end{document}"></textarea>
+      </div>
+
+      <div id="np-panel-template" style="display:none;flex-direction:column;gap:8px;">
+        <label style="font-size:12px;font-weight:600;color:var(--text-2);">Modèle de départ</label>
+        <select id="np-template-sel">
+          <option value="ulb">Rapport ULB</option>
+          <option value="beamer_warsaw">Beamer Warsaw</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="btn-np-cancel">Annuler</button>
+      <button class="btn btn-ol" id="btn-np-create">✓ Créer et ouvrir</button>
+    </div>
+  </div>
+</div>
+
+<!-- UNIFIED UPLOAD MODAL (FILES / ZIP / FOLDER) -->
+<div class="modal-bg" id="upload-modal">
+  <div class="modal" style="max-width:440px;">
+    <div class="modal-head">
+      <span style="display:inline-flex;align-items:center;gap:7px;">
+        <svg class="ui-ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Importer</span>
+        <span id="upload-modal-dest" class="pill pill-priv notranslate" translate="no" style="display:none;font-size:11px;padding:1px 7px;"></span>
+      </span>
+      <button class="btn btn-ghost" id="btn-upm-close" style="margin-left:auto;">✕</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
+      <div id="upload-modal-dropzone" style="border:2px dashed var(--border-2);border-radius:var(--rad-lg);padding:24px 16px;text-align:center;background:var(--bg-2);color:var(--text-2);transition:border-color 150ms ease, background 150ms ease;">
+        <div style="font-weight:600;color:var(--text-1);margin-bottom:4px;">Glissez vos fichiers, dossiers ou .zip ici</div>
+        <div style="font-size:12px;margin-bottom:14px;">ou choisissez depuis votre appareil</div>
+        <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-ol" type="button" id="btn-upm-files">
+            <svg class="ui-ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span>Fichiers / .zip</span>
+          </button>
+          <button class="btn" type="button" id="btn-upm-folder">
+            <svg class="ui-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span>Dossier</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- DELETE PROJECT(S) CONFIRM MODAL -->
+<div class="modal-bg" id="del-proj-modal">
+  <div class="modal" style="max-width:460px;">
+    <div class="modal-head">
+      <span id="del-proj-title">Supprimer le(s) projet(s)</span>
+      <button class="btn btn-ghost" id="btn-dp-close" style="margin-left:auto;">✕</button>
+    </div>
+    <div class="modal-body" id="del-proj-body"></div>
+    <div class="modal-foot">
+      <button class="btn" id="btn-dp-cancel">Annuler</button>
+      <button class="btn btn-danger" id="btn-dp-confirm"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg> <span>Supprimer définitivement</span></button>
+    </div>
+  </div>
+</div>
+
+<svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;" aria-hidden="true">
+  <defs>
+    <path id="lnc-gem-shape" d="M20.616 10.835a14.147 14.147 0 0 1-4.45-3.001 14.111 14.111 0 0 1-3.678-6.452.503.503 0 0 0-.975 0 14.134 14.134 0 0 1-3.679 6.452 14.155 14.155 0 0 1-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 0 0 0 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 0 1 4.45 3.001 14.112 14.112 0 0 1 3.679 6.453.502.502 0 0 0 .975 0 14.112 14.112 0 0 1 3.678-6.453 14.147 14.147 0 0 1 4.45-3.001c.65-.28 1.318-.505 2.002-.677a.502.502 0 0 0 0-.975c-.684-.173-1.35-.398-2.002-.678z" />
+    <radialGradient id="lnc-gem-red" cx="26%" cy="18%" r="58%">
+      <stop offset="0%" stop-color="#FC413D" />
+      <stop offset="60%" stop-color="#FC413D" stop-opacity="0.78" />
+      <stop offset="100%" stop-color="#FC413D" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="lnc-gem-yel" cx="8%" cy="62%" r="56%">
+      <stop offset="0%" stop-color="#FBBC04" />
+      <stop offset="56%" stop-color="#FBBC04" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#FBBC04" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="lnc-gem-grn" cx="46%" cy="96%" r="56%">
+      <stop offset="0%" stop-color="#00B95C" />
+      <stop offset="56%" stop-color="#00B95C" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#00B95C" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="lnc-gem-blu" cx="90%" cy="46%" r="54%">
+      <stop offset="0%" stop-color="#3186FF" />
+      <stop offset="65%" stop-color="#3186FF" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#3186FF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="lnc-copilot-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60A5FA" />
+      <stop offset="100%" stop-color="#8B5CF6" />
+    </linearGradient>
+  </defs>
+</svg>
+<div class="ai-comp-pop" id="ai-mode-pop" role="menu"></div>
+<div class="ai-comp-pop" id="ai-model-pop" role="menu"></div>
+
+<div class="toast" id="toast"></div>
+
+<script src="/app.js" defer></script>
+
+</body>
+</html>

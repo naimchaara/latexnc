@@ -1,15 +1,21 @@
 /**
- * Single-source asset sync: copies web/index.html, web/app.js, and ui/tokens.css
- * into worker/public/ automatically before every `wrangler deploy` / `wrangler dev`.
+ * Single-source asset build & sync:
+ *  1. Assembles `web/src/` -> `web/index.html` & `web/app.js` via `web/scripts/build-web.mjs`
+ *  2. Copies `web/index.html`, `web/app.js`, `ui/tokens.css`, templates & icons into `worker/public/`
+ * Runs automatically before every `wrangler deploy` / `wrangler dev`.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildWeb } from '../../web/scripts/build-web.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const workerDir = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(workerDir, '..');
 const publicDir = path.join(workerDir, 'public');
+const checkOnly = process.argv.includes('--check');
+
+buildWeb({ checkOnly });
 
 fs.mkdirSync(publicDir, { recursive: true });
 
@@ -25,12 +31,25 @@ const copies = [
   [path.join(repoRoot, 'assets', 'latexnc-logo-dark.png'), path.join(publicDir, 'favicon.png')],
 ];
 
-for (const [src, dst] of copies) {
-  if (!fs.existsSync(src)) {
-    throw new Error(`Missing source asset: ${src}`);
+if (checkOnly) {
+  const stale = [];
+  for (const [src, dst] of copies) {
+    if (!fs.existsSync(src)) throw new Error(`Missing source asset: ${src}`);
+    if (!fs.existsSync(dst) || !fs.readFileSync(src).equals(fs.readFileSync(dst))) {
+      stale.push(path.relative(repoRoot, dst));
+    }
   }
-  fs.mkdirSync(path.dirname(dst), { recursive: true });
-  fs.copyFileSync(src, dst);
+  if (stale.length) {
+    throw new Error(`[sync-assets] Out of sync: ${stale.join(', ')}. Run: npm run build`);
+  }
+  console.log(`[sync-assets] OK (${copies.length} synced assets verified)`);
+} else {
+  for (const [src, dst] of copies) {
+    if (!fs.existsSync(src)) {
+      throw new Error(`Missing source asset: ${src}`);
+    }
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(src, dst);
+  }
+  console.log(`[sync-assets] Synced ${copies.length} files into worker/public/`);
 }
-
-console.log(`[sync-assets] Synced ${copies.length} files into worker/public/`);

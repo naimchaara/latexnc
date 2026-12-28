@@ -1,0 +1,18 @@
+{
+  "name": "latexnc",
+  "version": "5.3.0",
+  "private": true,
+  "description": "Collaborative browser LaTeX editor backed by private GitHub repositories, Cloudflare Workers, isolated TeX Live compilation, and Microsoft Copilot SDK 2.0.",
+  "license": "MIT",
+  "scripts": {
+    "build:web": "node web/scripts/build-web.mjs",
+    "build": "node worker/scripts/sync-assets.mjs",
+    "check": "node worker/scripts/sync-assets.mjs --check",
+    "test": "node worker/scripts/sync-assets.mjs --check && node tests/security.test.mjs",
+    "dev": "npx --prefix worker wrangler dev",
+    "deploy": "npx --prefix worker wrangler deploy"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

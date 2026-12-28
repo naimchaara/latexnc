@@ -75,15 +75,25 @@ La copie des fichiers de `web/` vers `worker/public/` se fait automatiquement.
 - Compilateur privé : voir [`compiler/README.md`](compiler/README.md).
 - Assistant Copilot : voir [`ai-agent/README.md`](ai-agent/README.md).
 
-Lancer les tests depuis la racine du projet :
+Lancer le build et les tests depuis la racine du projet :
 
 ```bash
-node tests/security.test.mjs
+npm run build
+npm test
 ```
+
+## Structure du projet
+
+- `web/src/` — Interface web modulaire (`styles/`, `html/`, `js/`), assemblée par `web/scripts/build-web.mjs`.
+- `worker/src/` — Passerelle Cloudflare Worker découpée en modules (`config`, `kv`, `crypto`, `github`, `routes/*`).
+- `compiler/` — Serveur isolé de compilation TeX Live (Docker).
+- `ai-agent/` — Serveur isolé Microsoft Copilot SDK 2.0 (Docker).
+- `server/` — Serveur MCP & backend local (LaTeXNC Studio).
+- `tests/` — Suite automatisée de sécurité et non-régression.
 
 ## En savoir plus
 
-[Sécurité](SECURITY.md) · [Architecture](ARCHITECTURE_SECURITY.md) · [Déploiement détaillé](DEPLOY.md)
+[Contribuer](CONTRIBUTING.md) · [Sécurité](SECURITY.md) · [Architecture](ARCHITECTURE_SECURITY.md) · [Déploiement détaillé](DEPLOY.md)
 
 ## Licence
 

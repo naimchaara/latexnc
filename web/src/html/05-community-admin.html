@@ -1,0 +1,57 @@
+  <!-- PANEL: COMMUNITY DIRECTORY & 2-STEP COLLABORATION INVITATIONS (ALL USERS) -->
+  <div class="panel" id="panel-requests">
+    <div class="scroll-pad">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:17px;">Invitations reçues</h2>
+          <div style="font-size:12px;color:var(--text-2);">Décochez les projets que vous ne souhaitez pas rejoindre, puis validez votre choix en 1 clic.</div>
+        </div>
+        <button class="btn" id="btn-refresh-reqs">↻ Actualiser</button>
+      </div>
+      <div id="requests-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+
+      <div class="card" style="margin-top:8px;display:none !important;" hidden aria-hidden="true">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div>
+            <h3 style="margin:0;font-size:15px;display:inline-flex;align-items:center;gap:7px;"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Inviter des membres sur vos projets</h3>
+            <div style="font-size:12px;color:var(--text-2);">1. Sélectionnez un ou plusieurs membres · 2. Cochez les projets à partager · 3. Envoyez l’invitation.</div>
+          </div>
+          <input type="text" id="dir-search" placeholder="Rechercher un profil GitHub..." style="width:230px;height:30px;padding:0 10px;" />
+        </div>
+        <div class="profile-grid" id="dir-profiles-grid"></div>
+        <div style="display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--border-1);">
+          <div style="font-size:12px;font-weight:600;color:var(--text-2);">Vos projets à partager</div>
+          <div id="dir-invite-projects" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto;"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:6px;border-top:1px solid var(--border-1);">
+          <input type="text" id="dir-manual-login" placeholder="Ou saisir un @login GitHub directement..." style="flex:1;min-width:200px;" />
+          <button class="btn btn-ol" id="btn-send-collab-req" disabled><svg class="ui-ico" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg> Inviter (<span id="dir-sel-cnt">0</span>)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL: SITE ADMIN MODERATION (SITE ADMIN ONLY) -->
+  <div class="panel" id="panel-admin">
+    <div class="scroll-pad">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:17px;display:inline-flex;align-items:center;gap:7px;"><svg class="ui-ico" style="width:17px;height:17px;" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Modération LaTeXNC (Administrateur)</h2>
+          <div style="font-size:12px;color:var(--text-2);">Gérez les utilisateurs inscrits et bannissez/débannissez des comptes GitHub en cas d’abus. Vous seul disposez de ces droits.</div>
+        </div>
+        <button class="btn" id="btn-admin-refresh">↻ Actualiser</button>
+      </div>
+      <div class="card">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input type="text" id="admin-search" placeholder="Filtrer les utilisateurs..." style="width:220px;" />
+          <div class="spacer"></div>
+          <input type="text" id="admin-ban-manual" placeholder="Bannir un @login GitHub..." style="width:220px;" />
+          <button class="btn btn-danger" id="btn-admin-ban-manual"><svg class="ui-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg> Bannir</button>
+        </div>
+      </div>
+      <div id="admin-users-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </div>
+  </div>
+</div>
+
