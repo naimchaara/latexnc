@@ -4,77 +4,85 @@
   state.isSiteAdmin = false;
   state.siteAdminIds = new Set();
 
-  async function loadDirectoryAndBans() {
-    state.directory = [];
-    state.bannedLogins = new Set();
+  let dirLastLoadedAt = 0;
+  let dirInFlight = null;
+  async function loadDirectoryAndBans({ force = false } = {}) {
     if (!state.org || !state.hubRepo) return;
-    try {
-      // Full pagination (up to 20 pages = 2000 issues) so bans beyond #100 are never missed
-      const allIssues = await ghPaginate(`${hubApi()}/issues?state=open`).catch(() => []);
-      const issues = allIssues.filter((x) => x && !x.pull_request);
-      const byLogin = new Map();
-      const knownAdminIds = state.siteAdminIds && state.siteAdminIds.size ? state.siteAdminIds : null;
-      for (const iss of issues) {
-        const labels = (iss.labels || []).map((l) => String(l.name || '').toLowerCase());
-        const authorId = iss.user && iss.user.id ? String(iss.user.id) : '';
-        // Sync dynamically with ADMIN_GITHUB_ID returned by Worker (/auth/me, /auth/exchange, /auth/pat)
-        const isAuthorVerifiedAdmin = knownAdminIds ? knownAdminIds.has(authorId) : false;
-        const isBanned = labels.includes('banned') && isAuthorVerifiedAdmin;
-        const profM = String(iss.title || '').match(/^\[PROFILE\]\s*@([a-zA-Z0-9-]+)$/i);
-        const banIdM = String(iss.title || '').match(/^\[BAN\]\s*#(\d+)(?:\s*\(@([a-zA-Z0-9-]+)\))?/i);
-        const banM = String(iss.title || '').match(/^\[BAN\]\s*@([a-zA-Z0-9-]+)$/i);
-        if (profM) {
-          const login = profM[1];
-          const authorL = iss.user ? iss.user.login.toLowerCase() : '';
-          if (authorL !== login.toLowerCase() && !isBanned) continue;
-          let meta = {};
-          try { meta = JSON.parse(iss.body || '{}'); } catch (_) {}
-          const key = login.toLowerCase();
-          const prev = byLogin.get(key);
-          byLogin.set(key, {
-            login,
-            githubId: (iss.user && iss.user.id) || (prev && prev.githubId) || null,
-            name: meta.name || (prev && prev.name) || '',
-            avatar: safeAvatarUrl((iss.user && iss.user.avatar_url) || meta.avatar_url, login),
-            issueNumber: iss.number,
-            banned: isBanned || Boolean(prev && prev.banned),
-            banIssueNumber: prev && prev.banIssueNumber,
-          });
-          if (isBanned) state.bannedLogins.add(key);
-        } else if (banIdM && isBanned) {
-          let meta = {};
-          try { meta = JSON.parse(iss.body || '{}'); } catch (_) {}
-          const gid = String(meta.githubId || banIdM[1] || '');
-          const login = String(meta.loginAtBan || banIdM[2] || `#${gid}`);
-          const key = login.toLowerCase();
-          state.bannedLogins.add(key);
-          const prev = byLogin.get(key);
-          byLogin.set(key, {
-            login,
-            githubId: gid,
-            name: (prev && prev.name) || '',
-            avatar: safeAvatarUrl(prev && prev.avatar, banIdM[2] || ''),
-            issueNumber: prev && prev.issueNumber,
-            banned: true,
-            banIssueNumber: iss.number,
-          });
-        } else if (banM && isBanned) {
-          const login = banM[1];
-          const key = login.toLowerCase();
-          state.bannedLogins.add(key);
-          const prev = byLogin.get(key);
-          byLogin.set(key, {
-            login,
-            name: (prev && prev.name) || '',
-            avatar: safeAvatarUrl(prev && prev.avatar, login),
-            issueNumber: prev && prev.issueNumber,
-            banned: true,
-            banIssueNumber: iss.number,
-          });
+    if (!force && state.directory.length > 0 && Date.now() - dirLastLoadedAt < 45_000) return;
+    if (dirInFlight) return dirInFlight;
+    dirInFlight = (async () => {
+      try {
+        // Full pagination (up to 20 pages = 2000 issues) so bans beyond #100 are never missed
+        const allIssues = await ghPaginate(`${hubApi()}/issues?state=open`).catch(() => []);
+        const issues = allIssues.filter((x) => x && !x.pull_request);
+        const byLogin = new Map();
+        const nextBanned = new Set();
+        const knownAdminIds = state.siteAdminIds && state.siteAdminIds.size ? state.siteAdminIds : null;
+        for (const iss of issues) {
+          const labels = (iss.labels || []).map((l) => String(l.name || '').toLowerCase());
+          const authorId = iss.user && iss.user.id ? String(iss.user.id) : '';
+          // Sync dynamically with ADMIN_GITHUB_ID returned by Worker (/auth/me, /auth/exchange)
+          const isAuthorVerifiedAdmin = knownAdminIds ? knownAdminIds.has(authorId) : false;
+          const isBanned = labels.includes('banned') && isAuthorVerifiedAdmin;
+          const profM = String(iss.title || '').match(/^\[PROFILE\]\s*@([a-zA-Z0-9-]+)$/i);
+          const banIdM = String(iss.title || '').match(/^\[BAN\]\s*#(\d+)(?:\s*\(@([a-zA-Z0-9-]+)\))?/i);
+          const banM = String(iss.title || '').match(/^\[BAN\]\s*@([a-zA-Z0-9-]+)$/i);
+          if (profM) {
+            const login = profM[1];
+            const authorL = iss.user ? iss.user.login.toLowerCase() : '';
+            if (authorL !== login.toLowerCase() && !isBanned) continue;
+            let meta = {};
+            try { meta = JSON.parse(iss.body || '{}'); } catch (_) {}
+            const key = login.toLowerCase();
+            const prev = byLogin.get(key);
+            byLogin.set(key, {
+              login,
+              githubId: (iss.user && iss.user.id) || (prev && prev.githubId) || null,
+              name: meta.name || (prev && prev.name) || '',
+              avatar: safeAvatarUrl((iss.user && iss.user.avatar_url) || meta.avatar_url, login),
+              issueNumber: iss.number,
+              banned: isBanned || Boolean(prev && prev.banned),
+              banIssueNumber: prev && prev.banIssueNumber,
+            });
+            if (isBanned) nextBanned.add(key);
+          } else if (banIdM && isBanned) {
+            let meta = {};
+            try { meta = JSON.parse(iss.body || '{}'); } catch (_) {}
+            const gid = String(meta.githubId || banIdM[1] || '');
+            const login = String(meta.loginAtBan || banIdM[2] || `#${gid}`);
+            const key = login.toLowerCase();
+            nextBanned.add(key);
+            const prev = byLogin.get(key);
+            byLogin.set(key, {
+              login,
+              githubId: gid,
+              name: (prev && prev.name) || '',
+              avatar: safeAvatarUrl(prev && prev.avatar, banIdM[2] || ''),
+              issueNumber: prev && prev.issueNumber,
+              banned: true,
+              banIssueNumber: iss.number,
+            });
+          } else if (banM && isBanned) {
+            const login = banM[1];
+            const key = login.toLowerCase();
+            nextBanned.add(key);
+            const prev = byLogin.get(key);
+            byLogin.set(key, {
+              login,
+              name: (prev && prev.name) || '',
+              avatar: safeAvatarUrl(prev && prev.avatar, login),
+              issueNumber: prev && prev.issueNumber,
+              banned: true,
+              banIssueNumber: iss.number,
+            });
+          }
         }
-      }
-      state.directory = Array.from(byLogin.values()).sort((a, b) => a.login.localeCompare(b.login));
-    } catch (_) {}
+        state.bannedLogins = nextBanned;
+        state.directory = Array.from(byLogin.values()).sort((a, b) => a.login.localeCompare(b.login));
+        dirLastLoadedAt = Date.now();
+      } catch (_) {}
+    })().finally(() => { dirInFlight = null; });
+    return dirInFlight;
   }
 
   async function ensureSelfRegistered() {
@@ -92,7 +100,7 @@
         method: 'POST',
         body: { title: `[PROFILE] @${state.user.login}`, body: payload },
       });
-      await loadDirectoryAndBans();
+      await loadDirectoryAndBans({ force: true });
     } catch (_) {}
   }
 
@@ -148,7 +156,7 @@
     $('btn-new-shared-proj').style.display = 'inline-flex';
     ensureSelfRegistered().catch(() => {});
     setTimeout(() => { if (typeof window.lncPrewarmAi === 'function') window.lncPrewarmAi(); }, 350);
-    loadRepos().then(() => {
+    loadRepos({ force: true }).then(() => {
       loadRequests().catch(() => {});
       try {
         const reopenFull = sessionStorage.getItem('latexnc_post_oauth_repo') || '';
@@ -178,37 +186,9 @@
     state.isSiteAdmin = Boolean(isSiteAdmin);
     state.siteAdminIds = new Set(Array.isArray(adminIds) ? adminIds.map(String) : []);
     state.role = state.isSiteAdmin ? 'owner' : 'member';
-    await loadDirectoryAndBans();
+    await loadDirectoryAndBans({ force: true });
     await finishLoginUi();
   }
-
-  async function loginWithToken(token) {
-    const clean = String(token || '').trim();
-    if (!clean) throw new Error('Collez votre clé d’accès GitHub (commence par ghp_...).');
-    if (!state.org) throw new Error('Indiquez le nom du hub GitHub.');
-    hideBannedBanner();
-
-    // Seal manual PAT inside the Worker's same-origin HttpOnly AES-256-GCM cookie (zero localStorage!)
-    const res = await fetch('/auth/pat', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: clean }),
-    });
-    const d = await res.json().catch(() => ({}));
-    if (!res.ok || !d.ok || !d.user) {
-      if (d && d.error === 'USER_BANNED') showBannedBanner();
-      throw new Error((d && (d.message || d.error)) || `HTTP ${res.status}`);
-    }
-    await loginWithWorkerSession(d.user, d.isSiteAdmin, d.csrfToken, d.adminIds);
-  }
-
-  $('btn-do-login').onclick = async () => {
-    const b = $('btn-do-login'); b.disabled = true; b.textContent = 'Connexion...';
-    try { await loginWithToken($('login-token').value); toast(`✓ Connecté : @${state.user.login}`); }
-    catch (e) { localStorage.removeItem('latexnc_token'); state.token = ''; toast(`Erreur : ${e.message}`, 4500); }
-    finally { b.disabled = false; b.textContent = 'Se connecter →'; }
-  };
 
   $('btn-logout').onclick = () => {
     rtBroadcast({ type: 'leave' });
@@ -221,21 +201,20 @@
     clearTimeout(state.pdfPollTimer);
     $('app-view').style.display = 'none';
     $('landing-view').style.display = 'flex';
-    $('login-token').value = '';
     toast('Déconnecté');
   };
 
   // --- Tabs ---
-  function switchTab(name) {
+  function switchTab(name, { skipReload = false } = {}) {
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
     document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${name}`));
     if ($('app-view')) $('app-view').classList.toggle('in-editor', name === 'editor');
     if (name === 'requests' || name === 'admin') {
       document.querySelectorAll('.dash-nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.dashView === name));
     }
-    if (name === 'projects') loadRepos();
-    if (name === 'requests') { loadDirectoryAndBans().then(() => { renderDirectoryGrid(); loadRequests(); }); }
-    if (name === 'admin' && state.isSiteAdmin) { loadDirectoryAndBans().then(renderAdminUsers); }
+    if (name === 'projects' && !skipReload) loadRepos({ force: false });
+    if (name === 'requests') { loadDirectoryAndBans({ force: false }).then(() => { renderDirectoryGrid(); loadRequests(); }); }
+    if (name === 'admin' && state.isSiteAdmin) { loadDirectoryAndBans({ force: false }).then(renderAdminUsers); }
   }
   document.querySelectorAll('.tab').forEach((b) => b.onclick = () => switchTab(b.dataset.tab));
   if ($('btn-ed-home')) $('btn-ed-home').onclick = () => switchTab('projects');

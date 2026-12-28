@@ -405,77 +405,85 @@
   state.isSiteAdmin = false;
   state.siteAdminIds = new Set();
 
-  async function loadDirectoryAndBans() {
-    state.directory = [];
-    state.bannedLogins = new Set();
+  let dirLastLoadedAt = 0;
+  let dirInFlight = null;
+  async function loadDirectoryAndBans({ force = false } = {}) {
     if (!state.org || !state.hubRepo) return;
-    try {
-      // Full pagination (up to 20 pages = 2000 issues) so bans beyond #100 are never missed
-      const allIssues = await ghPaginate(`${hubApi()}/issues?state=open`).catch(() => []);
-      const issues = allIssues.filter((x) => x && !x.pull_request);
-      const byLogin = new Map();
-      const knownAdminIds = state.siteAdminIds && state.siteAdminIds.size ? state.siteAdminIds : null;
-      for (const iss of issues) {
-        const labels = (iss.labels || []).map((l) => String(l.name || '').toLowerCase());
-        const authorId = iss.user && iss.user.id ? String(iss.user.id) : '';
-        // Sync dynamically with ADMIN_GITHUB_ID returned by Worker (/auth/me, /auth/exchange, /auth/pat)
-        const isAuthorVerifiedAdmin = knownAdminIds ? knownAdminIds.has(authorId) : false;
-        const isBanned = labels.includes('banned') && isAuthorVerifiedAdmin;
-        const profM = String(iss.title || '').match(/^\[PROFILE\]\s*@([a-zA-Z0-9-]+)$/i);
-        const banIdM = String(iss.title || '').match(/^\[BAN\]\s*#(\d+)(?:\s*\(@([a-zA-Z0-9-]+)\))?/i);
-        const banM = String(iss.title || '').match(/^\[BAN\]\s*@([a-zA-Z0-9-]+)$/i);
-        if (profM) {
-          const login = profM[1];
-          const authorL = iss.user ? iss.user.login.toLowerCase() : '';
-          if (authorL !== login.toLowerCase() && !isBanned) continue;
-          let meta = {};
-          try { meta = JSON.parse(iss.body || '{}'); } catch (_) {}
-          const key = login.toLowerCase();
-          const prev = byLogin.get(key);
-          byLogin.set(key, {
-            login,
-            githubId: (iss.user && iss.user.id) || (prev && prev.githubId) || null,
-            name: meta.name || (prev && prev.name) || '',
-            avatar: safeAvatarUrl((iss.user && iss.user.avatar_url) || meta.avatar_url, login),
-            issueNumber: iss.number,
-            banned: isBanned || Boolean(prev && prev.banned),
-            banIssueNumber: prev && prev.banIssueNumber,
-          });
-          if (isBanned) state.bannedLogins.add(key);
-        } else if (banIdM && isBanned) {
-          let meta = {};
-          try { meta = JSON.parse(iss.body || '{}'); } catch (_) {}
-          const gid = String(meta.githubId || banIdM[1] || '');
-          const login = String(meta.loginAtBan || banIdM[2] || `#${gid}`);
-          const key = login.toLowerCase();
-          state.bannedLogins.add(key);
-          const prev = byLogin.get(key);
-          byLogin.set(key, {
-            login,
-            githubId: gid,
-            name: (prev && prev.name) || '',
-            avatar: safeAvatarUrl(prev && prev.avatar, banIdM[2] || ''),
-            issueNumber: prev && prev.issueNumber,
-            banned: true,
-            banIssueNumber: iss.number,
-          });
-        } else if (banM && isBanned) {
-          const login = banM[1];
-          const key = login.toLowerCase();
-          state.bannedLogins.add(key);
-          const prev = byLogin.get(key);
-          byLogin.set(key, {
-            login,
-            name: (prev && prev.name) || '',
-            avatar: safeAvatarUrl(prev && prev.avatar, login),
-            issueNumber: prev && prev.issueNumber,
-            banned: true,
-            banIssueNumber: iss.number,
-          });
+    if (!force && state.directory.length > 0 && Date.now() - dirLastLoadedAt < 45_000) return;
+    if (dirInFlight) return dirInFlight;
+    dirInFlight = (async () => {
+      try {
+        // Full pagination (up to 20 pages = 2000 issues) so bans beyond #100 are never missed
+        const allIssues = await ghPaginate(`${hubApi()}/issues?state=open`).catch(() => []);
+        const issues = allIssues.filter((x) => x && !x.pull_request);
+        const byLogin = new Map();
+        const nextBanned = new Set();
+        const knownAdminIds = state.siteAdminIds && state.siteAdminIds.size ? state.siteAdminIds : null;
+        for (const iss of issues) {
+          const labels = (iss.labels || []).map((l) => String(l.name || '').toLowerCase());
+          const authorId = iss.user && iss.user.id ? String(iss.user.id) : '';
+          // Sync dynamically with ADMIN_GITHUB_ID returned by Worker (/auth/me, /auth/exchange)
+          const isAuthorVerifiedAdmin = knownAdminIds ? knownAdminIds.has(authorId) : false;
+          const isBanned = labels.includes('banned') && isAuthorVerifiedAdmin;
+          const profM = String(iss.title || '').match(/^\[PROFILE\]\s*@([a-zA-Z0-9-]+)$/i);
+          const banIdM = String(iss.title || '').match(/^\[BAN\]\s*#(\d+)(?:\s*\(@([a-zA-Z0-9-]+)\))?/i);
+          const banM = String(iss.title || '').match(/^\[BAN\]\s*@([a-zA-Z0-9-]+)$/i);
+          if (profM) {
+            const login = profM[1];
+            const authorL = iss.user ? iss.user.login.toLowerCase() : '';
+            if (authorL !== login.toLowerCase() && !isBanned) continue;
+            let meta = {};
+            try { meta = JSON.parse(iss.body || '{}'); } catch (_) {}
+            const key = login.toLowerCase();
+            const prev = byLogin.get(key);
+            byLogin.set(key, {
+              login,
+              githubId: (iss.user && iss.user.id) || (prev && prev.githubId) || null,
+              name: meta.name || (prev && prev.name) || '',
+              avatar: safeAvatarUrl((iss.user && iss.user.avatar_url) || meta.avatar_url, login),
+              issueNumber: iss.number,
+              banned: isBanned || Boolean(prev && prev.banned),
+              banIssueNumber: prev && prev.banIssueNumber,
+            });
+            if (isBanned) nextBanned.add(key);
+          } else if (banIdM && isBanned) {
+            let meta = {};
+            try { meta = JSON.parse(iss.body || '{}'); } catch (_) {}
+            const gid = String(meta.githubId || banIdM[1] || '');
+            const login = String(meta.loginAtBan || banIdM[2] || `#${gid}`);
+            const key = login.toLowerCase();
+            nextBanned.add(key);
+            const prev = byLogin.get(key);
+            byLogin.set(key, {
+              login,
+              githubId: gid,
+              name: (prev && prev.name) || '',
+              avatar: safeAvatarUrl(prev && prev.avatar, banIdM[2] || ''),
+              issueNumber: prev && prev.issueNumber,
+              banned: true,
+              banIssueNumber: iss.number,
+            });
+          } else if (banM && isBanned) {
+            const login = banM[1];
+            const key = login.toLowerCase();
+            nextBanned.add(key);
+            const prev = byLogin.get(key);
+            byLogin.set(key, {
+              login,
+              name: (prev && prev.name) || '',
+              avatar: safeAvatarUrl(prev && prev.avatar, login),
+              issueNumber: prev && prev.issueNumber,
+              banned: true,
+              banIssueNumber: iss.number,
+            });
+          }
         }
-      }
-      state.directory = Array.from(byLogin.values()).sort((a, b) => a.login.localeCompare(b.login));
-    } catch (_) {}
+        state.bannedLogins = nextBanned;
+        state.directory = Array.from(byLogin.values()).sort((a, b) => a.login.localeCompare(b.login));
+        dirLastLoadedAt = Date.now();
+      } catch (_) {}
+    })().finally(() => { dirInFlight = null; });
+    return dirInFlight;
   }
 
   async function ensureSelfRegistered() {
@@ -493,7 +501,7 @@
         method: 'POST',
         body: { title: `[PROFILE] @${state.user.login}`, body: payload },
       });
-      await loadDirectoryAndBans();
+      await loadDirectoryAndBans({ force: true });
     } catch (_) {}
   }
 
@@ -549,7 +557,7 @@
     $('btn-new-shared-proj').style.display = 'inline-flex';
     ensureSelfRegistered().catch(() => {});
     setTimeout(() => { if (typeof window.lncPrewarmAi === 'function') window.lncPrewarmAi(); }, 350);
-    loadRepos().then(() => {
+    loadRepos({ force: true }).then(() => {
       loadRequests().catch(() => {});
       try {
         const reopenFull = sessionStorage.getItem('latexnc_post_oauth_repo') || '';
@@ -579,37 +587,9 @@
     state.isSiteAdmin = Boolean(isSiteAdmin);
     state.siteAdminIds = new Set(Array.isArray(adminIds) ? adminIds.map(String) : []);
     state.role = state.isSiteAdmin ? 'owner' : 'member';
-    await loadDirectoryAndBans();
+    await loadDirectoryAndBans({ force: true });
     await finishLoginUi();
   }
-
-  async function loginWithToken(token) {
-    const clean = String(token || '').trim();
-    if (!clean) throw new Error('Collez votre clé d’accès GitHub (commence par ghp_...).');
-    if (!state.org) throw new Error('Indiquez le nom du hub GitHub.');
-    hideBannedBanner();
-
-    // Seal manual PAT inside the Worker's same-origin HttpOnly AES-256-GCM cookie (zero localStorage!)
-    const res = await fetch('/auth/pat', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: clean }),
-    });
-    const d = await res.json().catch(() => ({}));
-    if (!res.ok || !d.ok || !d.user) {
-      if (d && d.error === 'USER_BANNED') showBannedBanner();
-      throw new Error((d && (d.message || d.error)) || `HTTP ${res.status}`);
-    }
-    await loginWithWorkerSession(d.user, d.isSiteAdmin, d.csrfToken, d.adminIds);
-  }
-
-  $('btn-do-login').onclick = async () => {
-    const b = $('btn-do-login'); b.disabled = true; b.textContent = 'Connexion...';
-    try { await loginWithToken($('login-token').value); toast(`✓ Connecté : @${state.user.login}`); }
-    catch (e) { localStorage.removeItem('latexnc_token'); state.token = ''; toast(`Erreur : ${e.message}`, 4500); }
-    finally { b.disabled = false; b.textContent = 'Se connecter →'; }
-  };
 
   $('btn-logout').onclick = () => {
     rtBroadcast({ type: 'leave' });
@@ -622,153 +602,189 @@
     clearTimeout(state.pdfPollTimer);
     $('app-view').style.display = 'none';
     $('landing-view').style.display = 'flex';
-    $('login-token').value = '';
     toast('Déconnecté');
   };
 
   // --- Tabs ---
-  function switchTab(name) {
+  function switchTab(name, { skipReload = false } = {}) {
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
     document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${name}`));
     if ($('app-view')) $('app-view').classList.toggle('in-editor', name === 'editor');
     if (name === 'requests' || name === 'admin') {
       document.querySelectorAll('.dash-nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.dashView === name));
     }
-    if (name === 'projects') loadRepos();
-    if (name === 'requests') { loadDirectoryAndBans().then(() => { renderDirectoryGrid(); loadRequests(); }); }
-    if (name === 'admin' && state.isSiteAdmin) { loadDirectoryAndBans().then(renderAdminUsers); }
+    if (name === 'projects' && !skipReload) loadRepos({ force: false });
+    if (name === 'requests') { loadDirectoryAndBans({ force: false }).then(() => { renderDirectoryGrid(); loadRequests(); }); }
+    if (name === 'admin' && state.isSiteAdmin) { loadDirectoryAndBans({ force: false }).then(renderAdminUsers); }
   }
   document.querySelectorAll('.tab').forEach((b) => b.onclick = () => switchTab(b.dataset.tab));
   if ($('btn-ed-home')) $('btn-ed-home').onclick = () => switchTab('projects');
   if ($('btn-ed-home-collapsed')) $('btn-ed-home-collapsed').onclick = () => switchTab('projects');
 
-  // --- Projects (Private / Owned Shared / Shared With Me — Instant render + background collab sync) ---
-  async function loadRepos() {
+  // --- Projects (Private / Owned Shared / Shared With Me — Instant render + throttled background collab sync) ---
+  let lastReposLoadedAt = 0;
+  let loadReposInFlight = null;
+  const REPOS_TTL_MS = 30_000;
+  const REPO_META_TTL_MS = 5 * 60_000;
+
+  async function loadRepos({ force = false } = {}) {
     const box = $('projects-list');
+    if (!force && state.repos && state.repos.length && Date.now() - lastReposLoadedAt < REPOS_TTL_MS) {
+      renderProjectsList();
+      return;
+    }
+    if (loadReposInFlight) return loadReposInFlight;
     if (!state.repos || !state.repos.length) {
       box.innerHTML = '<div style="color:var(--text-3);">Chargement de vos projets...</div>';
     }
-    try {
-      // Fetch repos, pending invitations, admin orgs & cloud-synced personal project tags in parallel
-      let all = [], invs = [], adminOrgs = [];
-      if (state.useWorkerSession) {
-        const [pr] = await Promise.all([
-          workerApi('/api/projects'),
-          syncTagsFromCloud(),
-        ]);
-        all = (pr.json && pr.json.repos) || [];
-        invs = (pr.json && pr.json.invitations) || [];
-        adminOrgs = (pr.json && pr.json.adminOrgs) || [];
-      } else {
-        [all, invs] = await Promise.all([
-          ghPaginate('/user/repos?affiliation=owner,collaborator,organization_member'),
-          ghPaginate('/user/repository_invitations').catch(() => []),
-        ]);
-      }
-      state.adminOrgs = Array.isArray(adminOrgs) ? adminOrgs : [];
+    loadReposInFlight = (async () => {
+      try {
+        // Fetch repos, pending invitations, admin orgs & cloud-synced personal project tags in parallel
+        let all = [], invs = [], adminOrgs = [];
+        if (state.useWorkerSession) {
+          const [pr] = await Promise.all([
+            workerApi('/api/projects'),
+            syncTagsFromCloud(),
+          ]);
+          all = (pr.json && pr.json.repos) || [];
+          invs = (pr.json && pr.json.invitations) || [];
+          adminOrgs = (pr.json && pr.json.adminOrgs) || [];
+        } else {
+          [all, invs] = await Promise.all([
+            ghPaginate('/user/repos?affiliation=owner,collaborator,organization_member'),
+            ghPaginate('/user/repository_invitations').catch(() => []),
+          ]);
+        }
+        state.adminOrgs = Array.isArray(adminOrgs) ? adminOrgs : [];
 
-      // Show incoming LaTeXNC invitations explicitly so the invited user can Accept / Decline in 1 click!
-      const incomingLatexncInvs = (invs || []).filter((inv) => {
-        if (!inv || !inv.repository) return false;
-        const desc = String(inv.repository.description || '');
-        const topics = Array.isArray(inv.repository.topics) ? inv.repository.topics : [];
-        const own = inv.repository.owner && inv.repository.owner.login;
-        return /^Projet LaTeXNC\s*:/i.test(desc)
-          || topics.includes('latexnc')
-          || (own && own.toLowerCase() === state.org.toLowerCase());
-      });
-      state.pendingInvitations = incomingLatexncInvs;
-      renderPendingInvitations();
+        // Show incoming LaTeXNC invitations explicitly so the invited user can Accept / Decline in 1 click!
+        const incomingLatexncInvs = (invs || []).filter((inv) => {
+          if (!inv || !inv.repository) return false;
+          const desc = String(inv.repository.description || '');
+          const topics = Array.isArray(inv.repository.topics) ? inv.repository.topics : [];
+          const own = inv.repository.owner && inv.repository.owner.login;
+          return /^Projet LaTeXNC\s*:/i.test(desc)
+            || topics.includes('latexnc')
+            || (own && own.toLowerCase() === state.org.toLowerCase());
+        });
+        state.pendingInvitations = incomingLatexncInvs;
+        renderPendingInvitations();
 
-      let cachedCounts = {};
-      let cachedAuthors = {};
-      try { cachedCounts = JSON.parse(localStorage.getItem('latexnc_collab_counts') || '{}'); } catch (_) {}
-      try { cachedAuthors = JSON.parse(localStorage.getItem('latexnc_last_authors') || '{}'); } catch (_) {}
+        let cachedCounts = {};
+        let cachedAuthors = {};
+        let metaSyncMap = {};
+        try { cachedCounts = JSON.parse(localStorage.getItem('latexnc_collab_counts') || '{}'); } catch (_) {}
+        try { cachedAuthors = JSON.parse(localStorage.getItem('latexnc_last_authors') || '{}'); } catch (_) {}
+        try { metaSyncMap = JSON.parse(localStorage.getItem('latexnc_repo_meta_sync') || '{}'); } catch (_) {}
 
-      const orgL = state.org.toLowerCase();
-      const hubL = state.hubRepo.toLowerCase();
-      const myL = state.user ? state.user.login.toLowerCase() : '';
-      const adminOrgSet = new Set((state.adminOrgs || []).map((o) => String(o.login || '').toLowerCase()));
+        const orgL = state.org.toLowerCase();
+        const hubL = state.hubRepo.toLowerCase();
+        const myL = state.user ? state.user.login.toLowerCase() : '';
+        const adminOrgSet = new Set((state.adminOrgs || []).map((o) => String(o.login || '').toLowerCase()));
 
-      state.repos = all
-        .filter((r) => {
-          if (!r || !r.owner || r.archived) return false;
-          const oL = r.owner.login.toLowerCase();
-          if (oL === orgL && r.name.toLowerCase() === hubL) return false;
-          return Array.isArray(r.topics) && r.topics.includes('latexnc');
-        })
-        .map((r) => {
-          const desc = r.description || '';
-          const m = desc.match(/^Projet LaTeXNC\s*:\s*(.+)$/i);
-          const oL = r.owner.login.toLowerCase();
-          const isOwner = oL === myL || adminOrgSet.has(oL) || (state.isSiteAdmin && oL === orgL);
-          const fullName = `${r.owner.login}/${r.name}`;
-          const topics = Array.isArray(r.topics) ? [...r.topics] : ['latexnc'];
-          return {
-            owner: r.owner.login,
-            ownerType: (r.owner && r.owner.type) || (adminOrgSet.has(oL) ? 'Organization' : 'User'),
-            repo: r.name,
-            fullName,
-            displayName: m ? m[1].trim() : r.name,
-            isOwner,
-            isAdmin: Boolean(r.permissions && r.permissions.admin) || isOwner,
-            canWrite: Boolean(r.permissions && r.permissions.push) || isOwner,
-            topics,
-            isTrashed: topics.includes('latexnc-trash'),
-            isArchived: topics.includes('latexnc-archive') && !topics.includes('latexnc-trash'),
-            updatedAt: r.pushed_at || r.updated_at || '',
-            collabCount: typeof cachedCounts[fullName] === 'number' ? cachedCounts[fullName] : 0,
-            lastAuthor: cachedAuthors[fullName] || '',
-          };
-        })
-        .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+        state.repos = all
+          .filter((r) => {
+            if (!r || !r.owner || r.archived) return false;
+            const oL = r.owner.login.toLowerCase();
+            if (oL === orgL && r.name.toLowerCase() === hubL) return false;
+            return Array.isArray(r.topics) && r.topics.includes('latexnc');
+          })
+          .map((r) => {
+            const desc = r.description || '';
+            const m = desc.match(/^Projet LaTeXNC\s*:\s*(.+)$/i);
+            const oL = r.owner.login.toLowerCase();
+            const isOwner = oL === myL || adminOrgSet.has(oL) || (state.isSiteAdmin && oL === orgL);
+            const fullName = `${r.owner.login}/${r.name}`;
+            const topics = Array.isArray(r.topics) ? [...r.topics] : ['latexnc'];
+            return {
+              owner: r.owner.login,
+              ownerType: (r.owner && r.owner.type) || (adminOrgSet.has(oL) ? 'Organization' : 'User'),
+              repo: r.name,
+              fullName,
+              displayName: m ? m[1].trim() : r.name,
+              isOwner,
+              isAdmin: Boolean(r.permissions && r.permissions.admin) || isOwner,
+              canWrite: Boolean(r.permissions && r.permissions.push) || isOwner,
+              topics,
+              isTrashed: topics.includes('latexnc-trash'),
+              isArchived: topics.includes('latexnc-archive') && !topics.includes('latexnc-trash'),
+              updatedAt: r.pushed_at || r.updated_at || '',
+              collabCount: typeof cachedCounts[fullName] === 'number' ? cachedCounts[fullName] : 0,
+              lastAuthor: cachedAuthors[fullName] || '',
+            };
+          })
+          .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
 
-      state.selectedRepos = new Set();
-      // Render IMMEDIATELY without waiting for per-repo collaborator/commit queries!
-      renderProjectsList();
+        lastReposLoadedAt = Date.now();
+        state.selectedRepos = new Set();
+        // Render IMMEDIATELY without waiting for per-repo collaborator/commit queries!
+        renderProjectsList();
 
-      // Refresh collaborator counts & last modifier author in background
-      Promise.all(state.repos.map(async (r) => {
-        let changed = false;
-        try {
-          const jobs = [gh(`${repoApi(r)}/commits?per_page=1`, { okStatuses: [403, 404, 409] })];
-          if (r.isOwner) {
-            jobs.push(gh(`${repoApi(r)}/collaborators?affiliation=direct&per_page=30`, { okStatuses: [403, 404] }));
-            jobs.push(gh(`${repoApi(r)}/invitations?per_page=30`, { okStatuses: [403, 404] }));
-          }
-          const [cmRes, cRes, iRes] = await Promise.all(jobs);
-          if (Array.isArray(cmRes && cmRes.json) && cmRes.json[0]) {
-            const cm = cmRes.json[0];
-            const auth = (cm.author && cm.author.login) || (cm.commit && cm.commit.author && cm.commit.author.name) || '';
-            if (auth && auth !== r.lastAuthor) { r.lastAuthor = auth; cachedAuthors[r.fullName] = auth; changed = true; }
-            const dt = cm.commit && cm.commit.author && cm.commit.author.date;
-            if (dt && dt !== r.updatedAt) { r.updatedAt = dt; changed = true; }
-          }
-          if (r.isOwner) {
-            const oL = r.owner.toLowerCase();
-            const cList = (Array.isArray(cRes && cRes.json) ? cRes.json : []).filter((c) => c.login && c.login.toLowerCase() !== myL && c.login.toLowerCase() !== oL);
-            const iList = (Array.isArray(iRes && iRes.json) ? iRes.json : []).filter((i) => i.invitee);
-            const nextCnt = cList.length + iList.length;
-            if (nextCnt !== r.collabCount) {
-              r.collabCount = nextCnt;
-              cachedCounts[r.fullName] = nextCnt;
-              changed = true;
-              if (state.activeRepo && state.activeRepo.fullName === r.fullName) {
-                state.activeRepo.collabCount = nextCnt;
-                if (typeof updateSidebarWorkspaceLabel === 'function') updateSidebarWorkspaceLabel();
-              }
+        // Refresh collaborator counts & last modifier author ONLY for repos whose timestamp changed or cache expired (> 5 min),
+        // with bounded concurrency (3) so navigating sections never floods the Worker rate limiter!
+        const nowMs = Date.now();
+        const staleRepos = state.repos.filter((r) => {
+          if (r.isTrashed) return false;
+          const prev = metaSyncMap[r.fullName];
+          if (!prev || !prev.ts) return true;
+          if (prev.updatedAt !== r.updatedAt) return true;
+          return force ? (nowMs - prev.ts > 60_000) : (nowMs - prev.ts > REPO_META_TTL_MS);
+        });
+        if (staleRepos.length) {
+          let cursor = 0;
+          let anyChanged = false;
+          const runWorker = async () => {
+            while (cursor < staleRepos.length) {
+              const r = staleRepos[cursor++];
+              try {
+                const jobs = [gh(`${repoApi(r)}/commits?per_page=1`, { okStatuses: [403, 404, 409] })];
+                if (r.isOwner) {
+                  jobs.push(gh(`${repoApi(r)}/collaborators?affiliation=direct&per_page=30`, { okStatuses: [403, 404] }));
+                  jobs.push(gh(`${repoApi(r)}/invitations?per_page=30`, { okStatuses: [403, 404] }));
+                }
+                const [cmRes, cRes, iRes] = await Promise.all(jobs);
+                if (Array.isArray(cmRes && cmRes.json) && cmRes.json[0]) {
+                  const cm = cmRes.json[0];
+                  const auth = (cm.author && cm.author.login) || (cm.commit && cm.commit.author && cm.commit.author.name) || '';
+                  if (auth && auth !== r.lastAuthor) { r.lastAuthor = auth; cachedAuthors[r.fullName] = auth; anyChanged = true; }
+                  const dt = cm.commit && cm.commit.author && cm.commit.author.date;
+                  if (dt && dt !== r.updatedAt) { r.updatedAt = dt; anyChanged = true; }
+                }
+                if (r.isOwner) {
+                  const oL = r.owner.toLowerCase();
+                  const cList = (Array.isArray(cRes && cRes.json) ? cRes.json : []).filter((c) => c.login && c.login.toLowerCase() !== myL && c.login.toLowerCase() !== oL);
+                  const iList = (Array.isArray(iRes && iRes.json) ? iRes.json : []).filter((i) => i.invitee);
+                  const nextCnt = cList.length + iList.length;
+                  if (nextCnt !== r.collabCount) {
+                    r.collabCount = nextCnt;
+                    cachedCounts[r.fullName] = nextCnt;
+                    anyChanged = true;
+                    if (state.activeRepo && state.activeRepo.fullName === r.fullName) {
+                      state.activeRepo.collabCount = nextCnt;
+                      if (typeof updateSidebarWorkspaceLabel === 'function') updateSidebarWorkspaceLabel();
+                    }
+                  }
+                }
+                metaSyncMap[r.fullName] = { ts: Date.now(), updatedAt: r.updatedAt };
+              } catch (_) {}
             }
-          }
-        } catch (_) {}
-        return changed;
-      })).then((flags) => {
-        try { localStorage.setItem('latexnc_collab_counts', JSON.stringify(cachedCounts)); } catch (_) {}
-        try { localStorage.setItem('latexnc_last_authors', JSON.stringify(cachedAuthors)); } catch (_) {}
-        if (flags.some(Boolean)) renderProjectsList();
-      }).catch(() => {});
-    } catch (e) {
-      box.innerHTML = `<div style="color:var(--danger);">Erreur : ${esc(e.message)}</div>`;
-    }
+          };
+          Promise.all(Array.from({ length: Math.min(3, staleRepos.length) }, runWorker)).then(() => {
+            try { localStorage.setItem('latexnc_collab_counts', JSON.stringify(cachedCounts)); } catch (_) {}
+            try { localStorage.setItem('latexnc_last_authors', JSON.stringify(cachedAuthors)); } catch (_) {}
+            try { localStorage.setItem('latexnc_repo_meta_sync', JSON.stringify(metaSyncMap)); } catch (_) {}
+            if (anyChanged) renderProjectsList();
+          }).catch(() => {});
+        }
+      } catch (e) {
+        if (!state.repos || !state.repos.length) {
+          box.innerHTML = `<div style="color:var(--danger);">Erreur : ${esc(e.message)}</div>`;
+        } else {
+          toast(`Actualisation temporairement indisponible : ${e.message}`, 3500);
+        }
+      }
+    })().finally(() => { loadReposInFlight = null; });
+    return loadReposInFlight;
   }
 
   let projSortDir = -1; // -1 = newest first (↓), 1 = oldest first (↑)
@@ -1802,7 +1818,7 @@
         state.activeRepo.displayName = newDisplay;
         $('ed-proj-name').textContent = newDisplay;
       }
-      await loadRepos();
+      await loadRepos({ force: true });
       toast(`✓ Projet renommé en « ${newDisplay} »`);
     } catch (e) { toast(`Erreur renommage : ${e.message}`, 4500); }
   }
@@ -1987,7 +2003,7 @@
       }
       const oauthUrl = oauthClientId
         ? `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(oauthClientId)}&redirect_uri=${encodeURIComponent(location.origin + '/')}&scope=repo%20delete_repo%20read:org%20read:user%20workflow&state=${encodeURIComponent(elevState)}`
-        : 'https://github.com/settings/tokens/new?scopes=repo,delete_repo,read:org,read:user,workflow&description=LaTeXNC+Web';
+        : '';
       $('del-proj-body').innerHTML = `
         <div style="font-size:13px;line-height:1.5;">
           GitHub a refusé la suppression définitive (<code>${esc(permFailed[0].msg)}</code>).<br/>
@@ -1998,7 +2014,7 @@
           </ol>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-          <a class="btn btn-ol" href="${esc(oauthUrl)}" ${oauthClientId ? '' : 'target="_blank" rel="noopener"'}><svg class="ui-ico" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> <span>Autoriser la suppression sur GitHub</span></a>
+          ${oauthUrl ? `<a class="btn btn-ol" href="${esc(oauthUrl)}"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> <span>Autoriser la suppression sur GitHub</span></a>` : ''}
           <button class="btn btn-danger" id="btn-dp-archive"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg> <span>Retirer &amp; archiver maintenant</span></button>
         </div>
       `;
@@ -2030,7 +2046,7 @@
       };
     }
   };
-  $('btn-refresh-projects').onclick = loadRepos;
+  $('btn-refresh-projects').onclick = () => loadRepos({ force: true });
 
   // --- Create New Private Project (Owner) ---
   // Hardened GitHub Actions workflow: SHA-pinned actions, minimal permissions, zero shell injection
@@ -3046,7 +3062,7 @@ jobs:
         if (acc && dec) toast(isEn ? `✓ ${acc} accepted, ${dec} declined` : `✓ ${acc} acceptée(s), ${dec} refusée(s)`);
         else if (acc) toast(isEn ? `✓ ${acc} invitation(s) accepted` : `✓ ${acc} invitation(s) acceptée(s)`);
         else if (dec) toast(isEn ? `${dec} invitation(s) declined` : `${dec} invitation(s) refusée(s)`);
-        await loadRepos();
+        await loadRepos({ force: true });
       };
 
       btnApply.onclick = () => {
@@ -9333,7 +9349,7 @@ jobs:
       renderDirectoryGrid();
       if (sent) {
         toast(`✓ ${sent} invitation(s) envoyée(s) ! L’invité peut maintenant les accepter dans LaTeXNC.`, 4500);
-        loadRepos();
+        loadRepos({ force: true });
       }
     };
   }
@@ -9344,7 +9360,7 @@ jobs:
     renderPendingInvitations();
     renderDirectoryGrid();
   }
-  $('btn-refresh-reqs').onclick = () => Promise.all([loadRepos(), loadDirectoryAndBans()]).then(() => { renderDirectoryGrid(); renderPendingInvitations(); });
+  $('btn-refresh-reqs').onclick = () => Promise.all([loadRepos({ force: true }), loadDirectoryAndBans({ force: true })]).then(() => { renderDirectoryGrid(); renderPendingInvitations(); });
 
   // --- Site Admin Moderation (Numeric-ID Ban / Unban via Worker Admin Routes — Display Only in UI) ---
   async function banGithubUser(login) {
@@ -9359,7 +9375,7 @@ jobs:
       });
       const b = (res.json && res.json.banned) || { login: clean };
       toast(`@${b.login}${b.id ? ` (#${b.id})` : ''} banni et sessions révoquées`);
-      await loadDirectoryAndBans();
+      await loadDirectoryAndBans({ force: true });
       renderAdminUsers();
     } catch (e) { toast(`Erreur bannissement : ${e.message}`, 4500); }
   }
@@ -9376,7 +9392,7 @@ jobs:
         },
       });
       toast(`✓ @${u.login} débanni`);
-      await loadDirectoryAndBans();
+      await loadDirectoryAndBans({ force: true });
       renderAdminUsers();
     } catch (e) { toast(`Erreur débannissement : ${e.message}`, 4500); }
   }
@@ -9418,7 +9434,7 @@ jobs:
     }
   }
   if ($('admin-search')) $('admin-search').oninput = renderAdminUsers;
-  if ($('btn-admin-refresh')) $('btn-admin-refresh').onclick = () => loadDirectoryAndBans().then(renderAdminUsers);
+  if ($('btn-admin-refresh')) $('btn-admin-refresh').onclick = () => loadDirectoryAndBans({ force: true }).then(renderAdminUsers);
   if ($('btn-admin-ban-manual')) {
     $('btn-admin-ban-manual').onclick = async () => {
       const v = ($('admin-ban-manual').value || '').trim().replace(/^@/, '');
@@ -9490,7 +9506,7 @@ jobs:
     document.querySelectorAll('.dash-nav-btn[data-dash-view]').forEach((b) => {
       b.classList.toggle('active', b.dataset.dashView === 'projects' && (b.dataset.dashFilter || 'all') === projFilterMode);
     });
-    switchTab('projects');
+    switchTab('projects', { skipReload: Boolean(state.repos && state.repos.length) });
     renderProjectsList();
   }
   document.querySelectorAll('.dash-nav-btn[data-dash-view]').forEach((btn) => {
@@ -16573,21 +16589,52 @@ jobs:
   if (typeof applyWebTheme === 'function') applyWebTheme(document.documentElement.dataset.theme);
   if (typeof window.refreshSuggestUi === 'function') window.refreshSuggestUi();
 
-  // Boot (Same-origin Workers Static Assets + /auth/me & /auth/exchange)
+  // Boot (Same-origin Workers Static Assets + /auth/me & /auth/exchange — GitHub OAuth only, zero manual PAT UI)
+  try {
+    const cachedCfg = JSON.parse(sessionStorage.getItem('latexnc_pub_cfg_v1') || 'null');
+    if (cachedCfg && typeof cachedCfg === 'object') {
+      if (cachedCfg.org) state.org = cachedCfg.org;
+      if (cachedCfg.hubRepo) state.hubRepo = cachedCfg.hubRepo;
+      if (cachedCfg.clientId && !oauthClientId) oauthClientId = cachedCfg.clientId;
+    }
+  } catch (_) {}
   updateLandingLinks();
   const redirectUri = `${location.origin}/`;
+
+  function showOAuthError(msg) {
+    if ($('oauth-loading-box')) $('oauth-loading-box').style.display = 'none';
+    if (oauthClientId) {
+      setupOAuthButton(oauthClientId);
+      return;
+    }
+    if ($('oauth-oneclick-box')) $('oauth-oneclick-box').style.display = 'none';
+    if ($('oauth-error-msg')) {
+      const isEn = window.getUiLang() === 'en';
+      $('oauth-error-msg').textContent = msg || (isEn
+        ? 'Unable to reach the GitHub OAuth service right now. Please try again in a moment.'
+        : 'Impossible de joindre le service GitHub OAuth pour le moment. Réessayez dans un instant.');
+    }
+    if ($('oauth-error-box')) $('oauth-error-box').style.display = 'flex';
+  }
 
   function applyPublicConfig(cfg) {
     if (!cfg || typeof cfg !== 'object') return;
     if (cfg.org) state.org = cfg.org;
     if (cfg.hubRepo) state.hubRepo = cfg.hubRepo;
     if (cfg.clientId) oauthClientId = cfg.clientId;
+    try {
+      sessionStorage.setItem('latexnc_pub_cfg_v1', JSON.stringify({
+        org: state.org,
+        hubRepo: state.hubRepo,
+        clientId: oauthClientId,
+      }));
+    } catch (_) {}
     updateLandingLinks();
     if ($('oauth-loading-box')) $('oauth-loading-box').style.display = 'none';
     if (oauthClientId) {
       setupOAuthButton(oauthClientId);
-    } else if ($('key-login-box')) {
-      $('key-login-box').style.display = 'flex';
+    } else {
+      showOAuthError();
     }
   }
 
@@ -16607,26 +16654,31 @@ jobs:
       window.lncStartGithubOAuth('repo read:org read:user workflow');
     };
     if ($('oauth-loading-box')) $('oauth-loading-box').style.display = 'none';
+    if ($('oauth-error-box')) $('oauth-error-box').style.display = 'none';
     $('oauth-oneclick-box').style.display = 'flex';
-    $('key-login-box').style.display = 'none';
   }
 
-  function restoreSameOriginSession() {
-    return fetch('/auth/me', { credentials: 'same-origin' })
-      .then((r) => r.json())
-      .then((d) => {
-        if (d && d.config) applyPublicConfig(d.config);
-        else {
-          if ($('oauth-loading-box')) $('oauth-loading-box').style.display = 'none';
-          if (!oauthClientId && $('key-login-box')) $('key-login-box').style.display = 'flex';
-        }
-        if (d && d.authenticated && d.user) return loginWithWorkerSession(d.user, d.isSiteAdmin, d.csrfToken, d.adminIds);
-      })
-      .catch(() => {
-        if ($('oauth-loading-box')) $('oauth-loading-box').style.display = 'none';
-        if (!oauthClientId && $('key-login-box')) $('key-login-box').style.display = 'flex';
-      });
+  async function restoreSameOriginSession() {
+    if (!oauthClientId && $('oauth-loading-box')) $('oauth-loading-box').style.display = 'block';
+    if ($('oauth-error-box')) $('oauth-error-box').style.display = 'none';
+    try {
+      const r = await fetch('/auth/me', { credentials: 'same-origin' });
+      const d = await r.json().catch(() => null);
+      if (d && d.config) {
+        applyPublicConfig(d.config);
+      } else {
+        // Fallback to lightweight /auth/config so OAuth 1-click sign-in stays available even if /auth/me had a transient error
+        const cr = await fetch('/auth/config', { credentials: 'same-origin' }).catch(() => null);
+        const cd = cr ? await cr.json().catch(() => null) : null;
+        if (cd && cd.clientId) applyPublicConfig(cd);
+        else showOAuthError((d && d.message) || '');
+      }
+      if (d && d.authenticated && d.user) return loginWithWorkerSession(d.user, d.isSiteAdmin, d.csrfToken, d.adminIds);
+    } catch (_) {
+      showOAuthError();
+    }
   }
+  if ($('btn-oauth-retry')) $('btn-oauth-retry').onclick = () => restoreSameOriginSession();
 
   if (oauthClientId) setupOAuthButton(oauthClientId);
 

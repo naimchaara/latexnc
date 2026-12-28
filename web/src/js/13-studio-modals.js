@@ -669,7 +669,7 @@
       renderDirectoryGrid();
       if (sent) {
         toast(`✓ ${sent} invitation(s) envoyée(s) ! L’invité peut maintenant les accepter dans LaTeXNC.`, 4500);
-        loadRepos();
+        loadRepos({ force: true });
       }
     };
   }
@@ -680,7 +680,7 @@
     renderPendingInvitations();
     renderDirectoryGrid();
   }
-  $('btn-refresh-reqs').onclick = () => Promise.all([loadRepos(), loadDirectoryAndBans()]).then(() => { renderDirectoryGrid(); renderPendingInvitations(); });
+  $('btn-refresh-reqs').onclick = () => Promise.all([loadRepos({ force: true }), loadDirectoryAndBans({ force: true })]).then(() => { renderDirectoryGrid(); renderPendingInvitations(); });
 
   // --- Site Admin Moderation (Numeric-ID Ban / Unban via Worker Admin Routes — Display Only in UI) ---
   async function banGithubUser(login) {
@@ -695,7 +695,7 @@
       });
       const b = (res.json && res.json.banned) || { login: clean };
       toast(`@${b.login}${b.id ? ` (#${b.id})` : ''} banni et sessions révoquées`);
-      await loadDirectoryAndBans();
+      await loadDirectoryAndBans({ force: true });
       renderAdminUsers();
     } catch (e) { toast(`Erreur bannissement : ${e.message}`, 4500); }
   }
@@ -712,7 +712,7 @@
         },
       });
       toast(`✓ @${u.login} débanni`);
-      await loadDirectoryAndBans();
+      await loadDirectoryAndBans({ force: true });
       renderAdminUsers();
     } catch (e) { toast(`Erreur débannissement : ${e.message}`, 4500); }
   }
@@ -754,7 +754,7 @@
     }
   }
   if ($('admin-search')) $('admin-search').oninput = renderAdminUsers;
-  if ($('btn-admin-refresh')) $('btn-admin-refresh').onclick = () => loadDirectoryAndBans().then(renderAdminUsers);
+  if ($('btn-admin-refresh')) $('btn-admin-refresh').onclick = () => loadDirectoryAndBans({ force: true }).then(renderAdminUsers);
   if ($('btn-admin-ban-manual')) {
     $('btn-admin-ban-manual').onclick = async () => {
       const v = ($('admin-ban-manual').value || '').trim().replace(/^@/, '');
@@ -826,7 +826,7 @@
     document.querySelectorAll('.dash-nav-btn[data-dash-view]').forEach((b) => {
       b.classList.toggle('active', b.dataset.dashView === 'projects' && (b.dataset.dashFilter || 'all') === projFilterMode);
     });
-    switchTab('projects');
+    switchTab('projects', { skipReload: Boolean(state.repos && state.repos.length) });
     renderProjectsList();
   }
   document.querySelectorAll('.dash-nav-btn[data-dash-view]').forEach((btn) => {

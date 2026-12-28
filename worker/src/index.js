@@ -89,7 +89,12 @@ export async function handleRequest(request, env) {
     return new Response(null, { status: 204, headers: getSecurityHeaders(request, env) });
   }
 
-  if (!checkRateLimit(`ip:${ip}`, 180, 60_000)) {
+  const isBootRoute = request.method === 'GET' && (url.pathname === '/auth/me' || url.pathname === '/auth/config');
+  if (isBootRoute) {
+    if (!checkRateLimit(`boot:${ip}`, 90, 60_000)) {
+      return jsonResp({ error: 'RATE_LIMITED', message: 'Trop de requêtes, réessayez dans un instant.' }, 429, request, env);
+    }
+  } else if (!checkRateLimit(`ip:${ip}`, 600, 60_000)) {
     return jsonResp({ error: 'RATE_LIMITED', message: 'Trop de requêtes, réessayez dans un instant.' }, 429, request, env);
   }
 

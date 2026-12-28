@@ -877,7 +877,7 @@
         state.activeRepo.displayName = newDisplay;
         $('ed-proj-name').textContent = newDisplay;
       }
-      await loadRepos();
+      await loadRepos({ force: true });
       toast(`✓ Projet renommé en « ${newDisplay} »`);
     } catch (e) { toast(`Erreur renommage : ${e.message}`, 4500); }
   }
@@ -1062,7 +1062,7 @@
       }
       const oauthUrl = oauthClientId
         ? `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(oauthClientId)}&redirect_uri=${encodeURIComponent(location.origin + '/')}&scope=repo%20delete_repo%20read:org%20read:user%20workflow&state=${encodeURIComponent(elevState)}`
-        : 'https://github.com/settings/tokens/new?scopes=repo,delete_repo,read:org,read:user,workflow&description=LaTeXNC+Web';
+        : '';
       $('del-proj-body').innerHTML = `
         <div style="font-size:13px;line-height:1.5;">
           GitHub a refusé la suppression définitive (<code>${esc(permFailed[0].msg)}</code>).<br/>
@@ -1073,7 +1073,7 @@
           </ol>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-          <a class="btn btn-ol" href="${esc(oauthUrl)}" ${oauthClientId ? '' : 'target="_blank" rel="noopener"'}><svg class="ui-ico" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> <span>Autoriser la suppression sur GitHub</span></a>
+          ${oauthUrl ? `<a class="btn btn-ol" href="${esc(oauthUrl)}"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> <span>Autoriser la suppression sur GitHub</span></a>` : ''}
           <button class="btn btn-danger" id="btn-dp-archive"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg> <span>Retirer &amp; archiver maintenant</span></button>
         </div>
       `;
@@ -1105,5 +1105,5 @@
       };
     }
   };
-  $('btn-refresh-projects').onclick = loadRepos;
+  $('btn-refresh-projects').onclick = () => loadRepos({ force: true });
 

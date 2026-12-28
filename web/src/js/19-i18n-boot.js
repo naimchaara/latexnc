@@ -36,21 +36,52 @@
   if (typeof applyWebTheme === 'function') applyWebTheme(document.documentElement.dataset.theme);
   if (typeof window.refreshSuggestUi === 'function') window.refreshSuggestUi();
 
-  // Boot (Same-origin Workers Static Assets + /auth/me & /auth/exchange)
+  // Boot (Same-origin Workers Static Assets + /auth/me & /auth/exchange — GitHub OAuth only, zero manual PAT UI)
+  try {
+    const cachedCfg = JSON.parse(sessionStorage.getItem('latexnc_pub_cfg_v1') || 'null');
+    if (cachedCfg && typeof cachedCfg === 'object') {
+      if (cachedCfg.org) state.org = cachedCfg.org;
+      if (cachedCfg.hubRepo) state.hubRepo = cachedCfg.hubRepo;
+      if (cachedCfg.clientId && !oauthClientId) oauthClientId = cachedCfg.clientId;
+    }
+  } catch (_) {}
   updateLandingLinks();
   const redirectUri = `${location.origin}/`;
+
+  function showOAuthError(msg) {
+    if ($('oauth-loading-box')) $('oauth-loading-box').style.display = 'none';
+    if (oauthClientId) {
+      setupOAuthButton(oauthClientId);
+      return;
+    }
+    if ($('oauth-oneclick-box')) $('oauth-oneclick-box').style.display = 'none';
+    if ($('oauth-error-msg')) {
+      const isEn = window.getUiLang() === 'en';
+      $('oauth-error-msg').textContent = msg || (isEn
+        ? 'Unable to reach the GitHub OAuth service right now. Please try again in a moment.'
+        : 'Impossible de joindre le service GitHub OAuth pour le moment. Réessayez dans un instant.');
+    }
+    if ($('oauth-error-box')) $('oauth-error-box').style.display = 'flex';
+  }
 
   function applyPublicConfig(cfg) {
     if (!cfg || typeof cfg !== 'object') return;
     if (cfg.org) state.org = cfg.org;
     if (cfg.hubRepo) state.hubRepo = cfg.hubRepo;
     if (cfg.clientId) oauthClientId = cfg.clientId;
+    try {
+      sessionStorage.setItem('latexnc_pub_cfg_v1', JSON.stringify({
+        org: state.org,
+        hubRepo: state.hubRepo,
+        clientId: oauthClientId,
+      }));
+    } catch (_) {}
     updateLandingLinks();
     if ($('oauth-loading-box')) $('oauth-loading-box').style.display = 'none';
     if (oauthClientId) {
       setupOAuthButton(oauthClientId);
-    } else if ($('key-login-box')) {
-      $('key-login-box').style.display = 'flex';
+    } else {
+      showOAuthError();
     }
   }
 
@@ -70,26 +101,31 @@
       window.lncStartGithubOAuth('repo read:org read:user workflow');
     };
     if ($('oauth-loading-box')) $('oauth-loading-box').style.display = 'none';
+    if ($('oauth-error-box')) $('oauth-error-box').style.display = 'none';
     $('oauth-oneclick-box').style.display = 'flex';
-    $('key-login-box').style.display = 'none';
   }
 
-  function restoreSameOriginSession() {
-    return fetch('/auth/me', { credentials: 'same-origin' })
-      .then((r) => r.json())
-      .then((d) => {
-        if (d && d.config) applyPublicConfig(d.config);
-        else {
-          if ($('oauth-loading-box')) $('oauth-loading-box').style.display = 'none';
-          if (!oauthClientId && $('key-login-box')) $('key-login-box').style.display = 'flex';
-        }
-        if (d && d.authenticated && d.user) return loginWithWorkerSession(d.user, d.isSiteAdmin, d.csrfToken, d.adminIds);
-      })
-      .catch(() => {
-        if ($('oauth-loading-box')) $('oauth-loading-box').style.display = 'none';
-        if (!oauthClientId && $('key-login-box')) $('key-login-box').style.display = 'flex';
-      });
+  async function restoreSameOriginSession() {
+    if (!oauthClientId && $('oauth-loading-box')) $('oauth-loading-box').style.display = 'block';
+    if ($('oauth-error-box')) $('oauth-error-box').style.display = 'none';
+    try {
+      const r = await fetch('/auth/me', { credentials: 'same-origin' });
+      const d = await r.json().catch(() => null);
+      if (d && d.config) {
+        applyPublicConfig(d.config);
+      } else {
+        // Fallback to lightweight /auth/config so OAuth 1-click sign-in stays available even if /auth/me had a transient error
+        const cr = await fetch('/auth/config', { credentials: 'same-origin' }).catch(() => null);
+        const cd = cr ? await cr.json().catch(() => null) : null;
+        if (cd && cd.clientId) applyPublicConfig(cd);
+        else showOAuthError((d && d.message) || '');
+      }
+      if (d && d.authenticated && d.user) return loginWithWorkerSession(d.user, d.isSiteAdmin, d.csrfToken, d.adminIds);
+    } catch (_) {
+      showOAuthError();
+    }
   }
+  if ($('btn-oauth-retry')) $('btn-oauth-retry').onclick = () => restoreSameOriginSession();
 
   if (oauthClientId) setupOAuthButton(oauthClientId);
 

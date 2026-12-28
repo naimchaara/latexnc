@@ -1,130 +1,167 @@
-  // --- Projects (Private / Owned Shared / Shared With Me — Instant render + background collab sync) ---
-  async function loadRepos() {
+  // --- Projects (Private / Owned Shared / Shared With Me — Instant render + throttled background collab sync) ---
+  let lastReposLoadedAt = 0;
+  let loadReposInFlight = null;
+  const REPOS_TTL_MS = 30_000;
+  const REPO_META_TTL_MS = 5 * 60_000;
+
+  async function loadRepos({ force = false } = {}) {
     const box = $('projects-list');
+    if (!force && state.repos && state.repos.length && Date.now() - lastReposLoadedAt < REPOS_TTL_MS) {
+      renderProjectsList();
+      return;
+    }
+    if (loadReposInFlight) return loadReposInFlight;
     if (!state.repos || !state.repos.length) {
       box.innerHTML = '<div style="color:var(--text-3);">Chargement de vos projets...</div>';
     }
-    try {
-      // Fetch repos, pending invitations, admin orgs & cloud-synced personal project tags in parallel
-      let all = [], invs = [], adminOrgs = [];
-      if (state.useWorkerSession) {
-        const [pr] = await Promise.all([
-          workerApi('/api/projects'),
-          syncTagsFromCloud(),
-        ]);
-        all = (pr.json && pr.json.repos) || [];
-        invs = (pr.json && pr.json.invitations) || [];
-        adminOrgs = (pr.json && pr.json.adminOrgs) || [];
-      } else {
-        [all, invs] = await Promise.all([
-          ghPaginate('/user/repos?affiliation=owner,collaborator,organization_member'),
-          ghPaginate('/user/repository_invitations').catch(() => []),
-        ]);
-      }
-      state.adminOrgs = Array.isArray(adminOrgs) ? adminOrgs : [];
+    loadReposInFlight = (async () => {
+      try {
+        // Fetch repos, pending invitations, admin orgs & cloud-synced personal project tags in parallel
+        let all = [], invs = [], adminOrgs = [];
+        if (state.useWorkerSession) {
+          const [pr] = await Promise.all([
+            workerApi('/api/projects'),
+            syncTagsFromCloud(),
+          ]);
+          all = (pr.json && pr.json.repos) || [];
+          invs = (pr.json && pr.json.invitations) || [];
+          adminOrgs = (pr.json && pr.json.adminOrgs) || [];
+        } else {
+          [all, invs] = await Promise.all([
+            ghPaginate('/user/repos?affiliation=owner,collaborator,organization_member'),
+            ghPaginate('/user/repository_invitations').catch(() => []),
+          ]);
+        }
+        state.adminOrgs = Array.isArray(adminOrgs) ? adminOrgs : [];
 
-      // Show incoming LaTeXNC invitations explicitly so the invited user can Accept / Decline in 1 click!
-      const incomingLatexncInvs = (invs || []).filter((inv) => {
-        if (!inv || !inv.repository) return false;
-        const desc = String(inv.repository.description || '');
-        const topics = Array.isArray(inv.repository.topics) ? inv.repository.topics : [];
-        const own = inv.repository.owner && inv.repository.owner.login;
-        return /^Projet LaTeXNC\s*:/i.test(desc)
-          || topics.includes('latexnc')
-          || (own && own.toLowerCase() === state.org.toLowerCase());
-      });
-      state.pendingInvitations = incomingLatexncInvs;
-      renderPendingInvitations();
+        // Show incoming LaTeXNC invitations explicitly so the invited user can Accept / Decline in 1 click!
+        const incomingLatexncInvs = (invs || []).filter((inv) => {
+          if (!inv || !inv.repository) return false;
+          const desc = String(inv.repository.description || '');
+          const topics = Array.isArray(inv.repository.topics) ? inv.repository.topics : [];
+          const own = inv.repository.owner && inv.repository.owner.login;
+          return /^Projet LaTeXNC\s*:/i.test(desc)
+            || topics.includes('latexnc')
+            || (own && own.toLowerCase() === state.org.toLowerCase());
+        });
+        state.pendingInvitations = incomingLatexncInvs;
+        renderPendingInvitations();
 
-      let cachedCounts = {};
-      let cachedAuthors = {};
-      try { cachedCounts = JSON.parse(localStorage.getItem('latexnc_collab_counts') || '{}'); } catch (_) {}
-      try { cachedAuthors = JSON.parse(localStorage.getItem('latexnc_last_authors') || '{}'); } catch (_) {}
+        let cachedCounts = {};
+        let cachedAuthors = {};
+        let metaSyncMap = {};
+        try { cachedCounts = JSON.parse(localStorage.getItem('latexnc_collab_counts') || '{}'); } catch (_) {}
+        try { cachedAuthors = JSON.parse(localStorage.getItem('latexnc_last_authors') || '{}'); } catch (_) {}
+        try { metaSyncMap = JSON.parse(localStorage.getItem('latexnc_repo_meta_sync') || '{}'); } catch (_) {}
 
-      const orgL = state.org.toLowerCase();
-      const hubL = state.hubRepo.toLowerCase();
-      const myL = state.user ? state.user.login.toLowerCase() : '';
-      const adminOrgSet = new Set((state.adminOrgs || []).map((o) => String(o.login || '').toLowerCase()));
+        const orgL = state.org.toLowerCase();
+        const hubL = state.hubRepo.toLowerCase();
+        const myL = state.user ? state.user.login.toLowerCase() : '';
+        const adminOrgSet = new Set((state.adminOrgs || []).map((o) => String(o.login || '').toLowerCase()));
 
-      state.repos = all
-        .filter((r) => {
-          if (!r || !r.owner || r.archived) return false;
-          const oL = r.owner.login.toLowerCase();
-          if (oL === orgL && r.name.toLowerCase() === hubL) return false;
-          return Array.isArray(r.topics) && r.topics.includes('latexnc');
-        })
-        .map((r) => {
-          const desc = r.description || '';
-          const m = desc.match(/^Projet LaTeXNC\s*:\s*(.+)$/i);
-          const oL = r.owner.login.toLowerCase();
-          const isOwner = oL === myL || adminOrgSet.has(oL) || (state.isSiteAdmin && oL === orgL);
-          const fullName = `${r.owner.login}/${r.name}`;
-          const topics = Array.isArray(r.topics) ? [...r.topics] : ['latexnc'];
-          return {
-            owner: r.owner.login,
-            ownerType: (r.owner && r.owner.type) || (adminOrgSet.has(oL) ? 'Organization' : 'User'),
-            repo: r.name,
-            fullName,
-            displayName: m ? m[1].trim() : r.name,
-            isOwner,
-            isAdmin: Boolean(r.permissions && r.permissions.admin) || isOwner,
-            canWrite: Boolean(r.permissions && r.permissions.push) || isOwner,
-            topics,
-            isTrashed: topics.includes('latexnc-trash'),
-            isArchived: topics.includes('latexnc-archive') && !topics.includes('latexnc-trash'),
-            updatedAt: r.pushed_at || r.updated_at || '',
-            collabCount: typeof cachedCounts[fullName] === 'number' ? cachedCounts[fullName] : 0,
-            lastAuthor: cachedAuthors[fullName] || '',
-          };
-        })
-        .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+        state.repos = all
+          .filter((r) => {
+            if (!r || !r.owner || r.archived) return false;
+            const oL = r.owner.login.toLowerCase();
+            if (oL === orgL && r.name.toLowerCase() === hubL) return false;
+            return Array.isArray(r.topics) && r.topics.includes('latexnc');
+          })
+          .map((r) => {
+            const desc = r.description || '';
+            const m = desc.match(/^Projet LaTeXNC\s*:\s*(.+)$/i);
+            const oL = r.owner.login.toLowerCase();
+            const isOwner = oL === myL || adminOrgSet.has(oL) || (state.isSiteAdmin && oL === orgL);
+            const fullName = `${r.owner.login}/${r.name}`;
+            const topics = Array.isArray(r.topics) ? [...r.topics] : ['latexnc'];
+            return {
+              owner: r.owner.login,
+              ownerType: (r.owner && r.owner.type) || (adminOrgSet.has(oL) ? 'Organization' : 'User'),
+              repo: r.name,
+              fullName,
+              displayName: m ? m[1].trim() : r.name,
+              isOwner,
+              isAdmin: Boolean(r.permissions && r.permissions.admin) || isOwner,
+              canWrite: Boolean(r.permissions && r.permissions.push) || isOwner,
+              topics,
+              isTrashed: topics.includes('latexnc-trash'),
+              isArchived: topics.includes('latexnc-archive') && !topics.includes('latexnc-trash'),
+              updatedAt: r.pushed_at || r.updated_at || '',
+              collabCount: typeof cachedCounts[fullName] === 'number' ? cachedCounts[fullName] : 0,
+              lastAuthor: cachedAuthors[fullName] || '',
+            };
+          })
+          .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
 
-      state.selectedRepos = new Set();
-      // Render IMMEDIATELY without waiting for per-repo collaborator/commit queries!
-      renderProjectsList();
+        lastReposLoadedAt = Date.now();
+        state.selectedRepos = new Set();
+        // Render IMMEDIATELY without waiting for per-repo collaborator/commit queries!
+        renderProjectsList();
 
-      // Refresh collaborator counts & last modifier author in background
-      Promise.all(state.repos.map(async (r) => {
-        let changed = false;
-        try {
-          const jobs = [gh(`${repoApi(r)}/commits?per_page=1`, { okStatuses: [403, 404, 409] })];
-          if (r.isOwner) {
-            jobs.push(gh(`${repoApi(r)}/collaborators?affiliation=direct&per_page=30`, { okStatuses: [403, 404] }));
-            jobs.push(gh(`${repoApi(r)}/invitations?per_page=30`, { okStatuses: [403, 404] }));
-          }
-          const [cmRes, cRes, iRes] = await Promise.all(jobs);
-          if (Array.isArray(cmRes && cmRes.json) && cmRes.json[0]) {
-            const cm = cmRes.json[0];
-            const auth = (cm.author && cm.author.login) || (cm.commit && cm.commit.author && cm.commit.author.name) || '';
-            if (auth && auth !== r.lastAuthor) { r.lastAuthor = auth; cachedAuthors[r.fullName] = auth; changed = true; }
-            const dt = cm.commit && cm.commit.author && cm.commit.author.date;
-            if (dt && dt !== r.updatedAt) { r.updatedAt = dt; changed = true; }
-          }
-          if (r.isOwner) {
-            const oL = r.owner.toLowerCase();
-            const cList = (Array.isArray(cRes && cRes.json) ? cRes.json : []).filter((c) => c.login && c.login.toLowerCase() !== myL && c.login.toLowerCase() !== oL);
-            const iList = (Array.isArray(iRes && iRes.json) ? iRes.json : []).filter((i) => i.invitee);
-            const nextCnt = cList.length + iList.length;
-            if (nextCnt !== r.collabCount) {
-              r.collabCount = nextCnt;
-              cachedCounts[r.fullName] = nextCnt;
-              changed = true;
-              if (state.activeRepo && state.activeRepo.fullName === r.fullName) {
-                state.activeRepo.collabCount = nextCnt;
-                if (typeof updateSidebarWorkspaceLabel === 'function') updateSidebarWorkspaceLabel();
-              }
+        // Refresh collaborator counts & last modifier author ONLY for repos whose timestamp changed or cache expired (> 5 min),
+        // with bounded concurrency (3) so navigating sections never floods the Worker rate limiter!
+        const nowMs = Date.now();
+        const staleRepos = state.repos.filter((r) => {
+          if (r.isTrashed) return false;
+          const prev = metaSyncMap[r.fullName];
+          if (!prev || !prev.ts) return true;
+          if (prev.updatedAt !== r.updatedAt) return true;
+          return force ? (nowMs - prev.ts > 60_000) : (nowMs - prev.ts > REPO_META_TTL_MS);
+        });
+        if (staleRepos.length) {
+          let cursor = 0;
+          let anyChanged = false;
+          const runWorker = async () => {
+            while (cursor < staleRepos.length) {
+              const r = staleRepos[cursor++];
+              try {
+                const jobs = [gh(`${repoApi(r)}/commits?per_page=1`, { okStatuses: [403, 404, 409] })];
+                if (r.isOwner) {
+                  jobs.push(gh(`${repoApi(r)}/collaborators?affiliation=direct&per_page=30`, { okStatuses: [403, 404] }));
+                  jobs.push(gh(`${repoApi(r)}/invitations?per_page=30`, { okStatuses: [403, 404] }));
+                }
+                const [cmRes, cRes, iRes] = await Promise.all(jobs);
+                if (Array.isArray(cmRes && cmRes.json) && cmRes.json[0]) {
+                  const cm = cmRes.json[0];
+                  const auth = (cm.author && cm.author.login) || (cm.commit && cm.commit.author && cm.commit.author.name) || '';
+                  if (auth && auth !== r.lastAuthor) { r.lastAuthor = auth; cachedAuthors[r.fullName] = auth; anyChanged = true; }
+                  const dt = cm.commit && cm.commit.author && cm.commit.author.date;
+                  if (dt && dt !== r.updatedAt) { r.updatedAt = dt; anyChanged = true; }
+                }
+                if (r.isOwner) {
+                  const oL = r.owner.toLowerCase();
+                  const cList = (Array.isArray(cRes && cRes.json) ? cRes.json : []).filter((c) => c.login && c.login.toLowerCase() !== myL && c.login.toLowerCase() !== oL);
+                  const iList = (Array.isArray(iRes && iRes.json) ? iRes.json : []).filter((i) => i.invitee);
+                  const nextCnt = cList.length + iList.length;
+                  if (nextCnt !== r.collabCount) {
+                    r.collabCount = nextCnt;
+                    cachedCounts[r.fullName] = nextCnt;
+                    anyChanged = true;
+                    if (state.activeRepo && state.activeRepo.fullName === r.fullName) {
+                      state.activeRepo.collabCount = nextCnt;
+                      if (typeof updateSidebarWorkspaceLabel === 'function') updateSidebarWorkspaceLabel();
+                    }
+                  }
+                }
+                metaSyncMap[r.fullName] = { ts: Date.now(), updatedAt: r.updatedAt };
+              } catch (_) {}
             }
-          }
-        } catch (_) {}
-        return changed;
-      })).then((flags) => {
-        try { localStorage.setItem('latexnc_collab_counts', JSON.stringify(cachedCounts)); } catch (_) {}
-        try { localStorage.setItem('latexnc_last_authors', JSON.stringify(cachedAuthors)); } catch (_) {}
-        if (flags.some(Boolean)) renderProjectsList();
-      }).catch(() => {});
-    } catch (e) {
-      box.innerHTML = `<div style="color:var(--danger);">Erreur : ${esc(e.message)}</div>`;
-    }
+          };
+          Promise.all(Array.from({ length: Math.min(3, staleRepos.length) }, runWorker)).then(() => {
+            try { localStorage.setItem('latexnc_collab_counts', JSON.stringify(cachedCounts)); } catch (_) {}
+            try { localStorage.setItem('latexnc_last_authors', JSON.stringify(cachedAuthors)); } catch (_) {}
+            try { localStorage.setItem('latexnc_repo_meta_sync', JSON.stringify(metaSyncMap)); } catch (_) {}
+            if (anyChanged) renderProjectsList();
+          }).catch(() => {});
+        }
+      } catch (e) {
+        if (!state.repos || !state.repos.length) {
+          box.innerHTML = `<div style="color:var(--danger);">Erreur : ${esc(e.message)}</div>`;
+        } else {
+          toast(`Actualisation temporairement indisponible : ${e.message}`, 3500);
+        }
+      }
+    })().finally(() => { loadReposInFlight = null; });
+    return loadReposInFlight;
   }
 
   let projSortDir = -1; // -1 = newest first (↓), 1 = oldest first (↑)

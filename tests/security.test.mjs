@@ -2581,6 +2581,8 @@ await test('V5.4 Security Audit: AI envelope tag breakout neutralization, image 
   assert.ok(builtAppJs.includes('function safeAvatarUrl('), 'web/app.js must define strict safeAvatarUrl()');
   assert.ok(builtAppJs.includes('ALLOWED_MATH_SVG_TAGS'), 'web/app.js must use strict tag allowlist in sanitizeMathSvg()');
   assert.ok(!webHtml.includes('id="gt-popover"'), 'Dead #gt-popover stub must be removed from web/index.html');
+  assert.ok(!webHtml.includes('id="key-login-box"'), 'Manual PAT #key-login-box must be removed from web/index.html');
+  assert.ok(!builtAppJs.includes('settings/tokens/new'), 'Manual PAT token generator link must be removed from web/app.js');
   assert.ok(!webHtml.includes('.tag-pop-create'), 'Dead .tag-pop-create CSS must be removed from web/index.html');
   assert.ok(!webHtml.includes('.ed-theme-monokai'), 'Dead .ed-theme-monokai CSS must be removed from web/index.html');
 });

@@ -1012,7 +1012,7 @@ jobs:
         if (acc && dec) toast(isEn ? `✓ ${acc} accepted, ${dec} declined` : `✓ ${acc} acceptée(s), ${dec} refusée(s)`);
         else if (acc) toast(isEn ? `✓ ${acc} invitation(s) accepted` : `✓ ${acc} invitation(s) acceptée(s)`);
         else if (dec) toast(isEn ? `${dec} invitation(s) declined` : `${dec} invitation(s) refusée(s)`);
-        await loadRepos();
+        await loadRepos({ force: true });
       };
 
       btnApply.onclick = () => {
