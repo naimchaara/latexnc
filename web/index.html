@@ -1326,21 +1326,46 @@
     pointer-events: none; z-index: 6; opacity: 0; transform: translate(-50%, -50%);
     transition: opacity .08s ease;
   }
-  .pdf-pres-stage.laser-on { cursor: none; }
-  .pdf-pres-stage.laser-on.laser-vis .pdf-pres-laser { opacity: 1; }
-  .pdf-pres-stage.hud-idle:not(.laser-on) { cursor: none; }
-  .pdf-pres-hud {
-    position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
-    display: inline-flex; align-items: center; gap: 4px; padding: 5px 8px;
-    border-radius: 999px; background: rgba(15, 19, 27, .86);
-    border: 1px solid rgba(255, 255, 255, .14);
-    box-shadow: 0 8px 28px rgba(0, 0, 0, .48);
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    color: #e6ecf5; z-index: 5;
-    transition: opacity .22s ease, transform .22s ease;
+  .pdf-pres-stage.laser-on:not(.dock-hover) { cursor: none; }
+  .pdf-pres-stage.laser-on.laser-vis:not(.dock-hover) .pdf-pres-laser { opacity: 1; }
+  .pdf-pres-stage.cursor-idle:not(.laser-on):not(.dock-hover) { cursor: none; }
+  .pdf-pres-dock {
+    position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+    padding: 18px 28px 0; z-index: 5; cursor: default;
   }
-  .pdf-pres-stage.hud-idle .pdf-pres-hud {
-    opacity: 0; pointer-events: none; transform: translate(-50%, 8px);
+  .pdf-pres-notch {
+    position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+    width: 54px; height: 13px; border-radius: 10px 10px 0 0;
+    background: rgba(18, 22, 31, .76);
+    border: 1px solid rgba(255, 255, 255, .18); border-bottom: none;
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, .42);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: opacity .18s ease, transform .18s ease;
+  }
+  .pdf-pres-notch span {
+    width: 22px; height: 3px; border-radius: 999px;
+    background: rgba(230, 236, 245, .62);
+  }
+  .pdf-pres-dock:hover .pdf-pres-notch,
+  .pdf-pres-dock.dock-open .pdf-pres-notch {
+    opacity: 0; pointer-events: none; transform: translate(-50%, 6px);
+  }
+  .pdf-pres-hud {
+    position: relative; margin-bottom: 14px;
+    display: inline-flex; align-items: center; gap: 4px; padding: 5px 8px;
+    border-radius: 999px; background: rgba(15, 19, 27, .9);
+    border: 1px solid rgba(255, 255, 255, .15);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .52);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    color: #e6ecf5;
+    opacity: 0; pointer-events: none; transform: translateY(22px) scale(.96);
+    transition: opacity .2s ease, transform .2s cubic-bezier(.22, 1, .36, 1);
+  }
+  .pdf-pres-dock:hover .pdf-pres-hud,
+  .pdf-pres-dock.dock-open .pdf-pres-hud {
+    opacity: 1; pointer-events: auto; transform: translateY(0) scale(1);
   }
   .pdf-pres-btn {
     width: 30px; height: 30px; border: none; border-radius: 999px;
@@ -3211,19 +3236,22 @@
           <canvas class="pdf-pres-canvas" id="pdf-pres-canvas"></canvas>
           <div class="pdf-pres-blank" id="pdf-pres-blank" aria-hidden="true"></div>
           <div class="pdf-pres-laser" id="pdf-pres-laser" aria-hidden="true"></div>
-          <div class="pdf-pres-hud" id="pdf-pres-hud" role="toolbar" aria-label="Contrôles de présentation">
-            <span class="pdf-pres-counter" id="pdf-pres-counter">1 / 1</span>
-            <span class="pdf-pres-sep" aria-hidden="true"></span>
-            <button type="button" class="pdf-pres-btn" id="btn-pres-laser" title="Pointeur laser (L)" aria-label="Pointeur laser">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="8"/></svg>
-            </button>
-            <button type="button" class="pdf-pres-btn" id="btn-pres-black" title="Écran noir (B)" aria-label="Écran noir">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><line x1="4" y1="20" x2="20" y2="4"/></svg>
-            </button>
-            <span class="pdf-pres-sep" aria-hidden="true"></span>
-            <button type="button" class="pdf-pres-btn" id="btn-pres-exit" title="Quitter la présentation (Échap)" aria-label="Quitter la présentation">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
+          <div class="pdf-pres-dock" id="pdf-pres-dock">
+            <div class="pdf-pres-notch" id="pdf-pres-notch" title="Contrôles de présentation" aria-hidden="true"><span></span></div>
+            <div class="pdf-pres-hud" id="pdf-pres-hud" role="toolbar" aria-label="Contrôles de présentation">
+              <span class="pdf-pres-counter" id="pdf-pres-counter">1 / 1</span>
+              <span class="pdf-pres-sep" aria-hidden="true"></span>
+              <button type="button" class="pdf-pres-btn" id="btn-pres-laser" title="Pointeur laser (L)" aria-label="Pointeur laser">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="8"/></svg>
+              </button>
+              <button type="button" class="pdf-pres-btn" id="btn-pres-black" title="Écran noir (B)" aria-label="Écran noir">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><line x1="4" y1="20" x2="20" y2="4"/></svg>
+              </button>
+              <span class="pdf-pres-sep" aria-hidden="true"></span>
+              <button type="button" class="pdf-pres-btn" id="btn-pres-exit" title="Quitter la présentation (Échap)" aria-label="Quitter la présentation">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
           </div>
         </div>
         <form id="latexcgi-form" action="https://texlive.net/cgi-bin/latexcgi" method="POST" target="pdf-frame" enctype="multipart/form-data" style="display:none;"></form>

@@ -13778,6 +13778,8 @@ jobs:
     const presBtn = $('btn-pdf-present');
     const stage = $('pdf-pres-stage');
     const canvas = $('pdf-pres-canvas');
+    const dock = $('pdf-pres-dock');
+    const notch = $('pdf-pres-notch');
     const hud = $('pdf-pres-hud');
     const counterEl = $('pdf-pres-counter');
     const laserBtn = $('btn-pres-laser');
@@ -13791,7 +13793,7 @@ jobs:
     let presPage = 1;
     let presRenderTask = null;
     let presRenderSeq = 0;
-    let hudTimer = null;
+    let cursorTimer = null;
     let wheelLock = 0;
     let touchStartX = 0;
     let touchStartY = 0;
@@ -13808,12 +13810,12 @@ jobs:
       else if (active && presenting) requestAnimationFrame(() => renderPresentationSlide(presPage));
     }
 
-    function wakeHud() {
+    function wakeCursor() {
       if (!stage) return;
-      stage.classList.remove('hud-idle');
-      if (hudTimer) clearTimeout(hudTimer);
-      hudTimer = setTimeout(() => {
-        if (presenting && stage) stage.classList.add('hud-idle');
+      stage.classList.remove('cursor-idle');
+      if (cursorTimer) clearTimeout(cursorTimer);
+      cursorTimer = setTimeout(() => {
+        if (presenting && stage) stage.classList.add('cursor-idle');
       }, 2400);
     }
 
@@ -13883,11 +13885,12 @@ jobs:
       presenting = true;
       col.classList.add('pdf-presenting');
       if (stage) {
-        stage.classList.remove('blank-black', 'laser-on', 'laser-vis', 'hud-idle');
+        stage.classList.remove('blank-black', 'laser-on', 'laser-vis', 'cursor-idle', 'dock-hover');
       }
+      if (dock) dock.classList.remove('dock-open');
       if (laserBtn) laserBtn.classList.remove('active');
       if (blackBtn) blackBtn.classList.remove('active');
-      wakeHud();
+      wakeCursor();
       requestAnimationFrame(() => renderPresentationSlide(cur));
     }
 
@@ -13896,12 +13899,13 @@ jobs:
       presenting = false;
       const shouldCloseFs = closeFs && presEnteredFs;
       presEnteredFs = false;
-      if (hudTimer) { clearTimeout(hudTimer); hudTimer = null; }
+      if (cursorTimer) { clearTimeout(cursorTimer); cursorTimer = null; }
       if (presRenderTask && typeof presRenderTask.cancel === 'function') {
         try { presRenderTask.cancel(); } catch (_) {}
       }
       col.classList.remove('pdf-presenting');
-      if (stage) stage.classList.remove('blank-black', 'laser-on', 'laser-vis', 'hud-idle');
+      if (stage) stage.classList.remove('blank-black', 'laser-on', 'laser-vis', 'cursor-idle', 'dock-hover');
+      if (dock) dock.classList.remove('dock-open');
       if (laserBtn) laserBtn.classList.remove('active');
       if (blackBtn) blackBtn.classList.remove('active');
       if (shouldCloseFs) {
@@ -13964,14 +13968,29 @@ jobs:
     document.addEventListener('webkitfullscreenchange', syncFsClass);
 
     if (presBtn) presBtn.onclick = () => startPresentation();
-    if (laserBtn) laserBtn.onclick = (e) => { e.stopPropagation(); wakeHud(); toggleLaser(); };
-    if (blackBtn) blackBtn.onclick = (e) => { e.stopPropagation(); wakeHud(); toggleBlankBlack(); };
+    if (laserBtn) laserBtn.onclick = (e) => { e.stopPropagation(); toggleLaser(); };
+    if (blackBtn) blackBtn.onclick = (e) => { e.stopPropagation(); toggleBlankBlack(); };
     if (exitBtn) exitBtn.onclick = (e) => { e.stopPropagation(); exitPresentation(true, true); };
+
+    if (dock) {
+      dock.addEventListener('mouseenter', () => {
+        if (stage) stage.classList.add('dock-hover');
+      });
+      dock.addEventListener('mouseleave', () => {
+        if (stage) stage.classList.remove('dock-hover');
+      });
+    }
+    if (notch && dock) {
+      notch.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dock.classList.toggle('dock-open');
+      });
+    }
 
     if (stage) {
       stage.addEventListener('mousemove', (e) => {
         if (!presenting) return;
-        wakeHud();
+        wakeCursor();
         if (stage.classList.contains('laser-on') && laserDot) {
           laserDot.style.left = `${e.clientX}px`;
           laserDot.style.top = `${e.clientY}px`;
@@ -13979,15 +13998,18 @@ jobs:
         }
       });
       stage.addEventListener('mouseleave', () => {
-        if (stage) stage.classList.remove('laser-vis');
+        if (stage) stage.classList.remove('laser-vis', 'dock-hover');
       });
       // PowerPoint-style: left-click anywhere advances to next slide, right-click goes back
       stage.addEventListener('click', (e) => {
         if (!presenting) return;
-        if (hud && hud.contains(e.target)) return;
+        if (dock && dock.contains(e.target)) return;
+        if (dock && dock.classList.contains('dock-open')) {
+          dock.classList.remove('dock-open');
+          return;
+        }
         if (stage.classList.contains('blank-black')) {
           toggleBlankBlack();
-          wakeHud();
           return;
         }
         renderPresentationSlide(presPage + 1);
@@ -13995,10 +14017,9 @@ jobs:
       stage.addEventListener('contextmenu', (e) => {
         if (!presenting) return;
         e.preventDefault();
-        if (hud && hud.contains(e.target)) return;
+        if (dock && dock.contains(e.target)) return;
         if (stage.classList.contains('blank-black')) {
           toggleBlankBlack();
-          wakeHud();
           return;
         }
         renderPresentationSlide(presPage - 1);
@@ -14017,11 +14038,10 @@ jobs:
         if (!presenting || !e.touches || !e.touches[0]) return;
         touchStartX = e.touches[0].clientX;
         touchStartY = e.touches[0].clientY;
-        wakeHud();
       }, { passive: true });
       stage.addEventListener('touchend', (e) => {
         if (!presenting || !e.changedTouches || !e.changedTouches[0]) return;
-        if (hud && hud.contains(e.target)) return;
+        if (dock && dock.contains(e.target)) return;
         const dx = e.changedTouches[0].clientX - touchStartX;
         const dy = e.changedTouches[0].clientY - touchStartY;
         if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
@@ -14056,7 +14076,6 @@ jobs:
         } else if (e.key === 'l' || e.key === 'L') {
           e.preventDefault();
           toggleLaser();
-          wakeHud();
         } else if (e.key === 'b' || e.key === 'B' || e.key === '.') {
           e.preventDefault();
           toggleBlankBlack();
