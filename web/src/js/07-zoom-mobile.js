@@ -201,6 +201,8 @@
   let pdfSettleAnim = null;
 
   function cancelPdfSettleAnim() {
+    const wrap = $('pdf-pages-wrap');
+    if (wrap) wrap.classList.remove('settling');
     if (pdfSettleAnim) {
       try { pdfSettleAnim.cancel(); } catch (_) {}
       pdfSettleAnim = null;
@@ -550,25 +552,51 @@
         card._curScale = curScale;
         if (card._textBuilt) card.style.setProperty('--total-scale-factor', String(curScale));
       }
+      wrap.classList.add('settling');
       wrap.classList.remove('zooming');
+      let startedGlide = false;
       if (beforeRect && anchor && inner && typeof inner.animate === 'function') {
         const afterRect = anchor.getBoundingClientRect();
         const dx = beforeRect.left - afterRect.left;
         const dy = beforeRect.top - afterRect.top;
-        if ((Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) && Math.abs(dx) < 600 && Math.abs(dy) < 400) {
+        const dist = Math.hypot(dx, dy);
+        if (dist > 1.5 && Math.abs(dx) < 600 && Math.abs(dy) < 400) {
           try {
-            pdfSettleAnim = inner.animate(
+            // Keep GPU compositor layer promoted & defer heavy PDF.js canvas/text work until glide finishes (zero frame drops!)
+            const dur = Math.round(Math.min(320, Math.max(200, 180 + dist * 0.45)));
+            const anim = inner.animate(
               [
-                { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)` },
+                { transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0)` },
                 { transform: 'translate3d(0, 0, 0)' },
               ],
-              { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+              { duration: dur, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', composite: 'replace' },
             );
-            pdfSettleAnim.onfinish = () => { pdfSettleAnim = null; };
-            pdfSettleAnim.oncancel = () => { pdfSettleAnim = null; };
-          } catch (_) {}
+            pdfSettleAnim = anim;
+            startedGlide = true;
+            anim.onfinish = () => {
+              if (pdfSettleAnim === anim) pdfSettleAnim = null;
+              wrap.classList.remove('settling');
+              if (!pdfIsZooming) renderVisiblePdfPages(true);
+            };
+            anim.oncancel = () => {
+              if (pdfSettleAnim === anim) pdfSettleAnim = null;
+              wrap.classList.remove('settling');
+            };
+          } catch (_) {
+            wrap.classList.remove('settling');
+          }
         }
       }
+      pdfIsZooming = false;
+      pdfZoomUseGpu = false;
+      pdfZoomAnchorX = null;
+      pdfZoomAnchorY = null;
+      if (typeof updateCurrentPdfPageIndicator === 'function') updateCurrentPdfPageIndicator();
+      if (!startedGlide) {
+        wrap.classList.remove('settling');
+        renderVisiblePdfPages(true);
+      }
+      return;
     }
     pdfIsZooming = false;
     pdfZoomUseGpu = false;
