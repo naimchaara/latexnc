@@ -401,7 +401,14 @@
     'Tout le contenu des dossiers sélectionnés sera également supprimé (visible dans l’Historique).':'All contents of the selected folders will also be deleted (still recoverable in History).',
     'Compilation du PDF en cours…':'Compiling PDF…','Aucun fichier .tex trouvé dans ce projet.':'No .tex file found in this project.',
     'Erreur de compilation LaTeX — ouvrez le projet pour voir les erreurs.':'LaTeX compile error — open the project to see the errors.',
-    'Tout est prêt pour le rendu ! Toutes les citations, références et images sont valides.':'All set to submit! All citations, references, and images are valid.'
+    'Tout est prêt pour le rendu ! Toutes les citations, références et images sont valides.':'All set to submit! All citations, references, and images are valid.',
+    'Mode présentation':'Presentation mode','Mode présentation (diaporama)':'Presentation mode (slideshow)','Présentation':'Present',
+    'Contrôles de présentation':'Presentation controls','Diapositive précédente':'Previous slide','Diapositive précédente (←)':'Previous slide (←)',
+    'Diapositive suivante':'Next slide','Diapositive suivante (→ / Espace)':'Next slide (→ / Space)',
+    'Pointeur laser':'Laser pointer','Pointeur laser (L)':'Laser pointer (L)',
+    'Écran noir':'Black screen','Écran noir (B)':'Black screen (B)',
+    'Quitter la présentation':'Exit presentation','Quitter la présentation (P)':'Exit presentation (P)',
+    'Compilez d’abord le PDF pour lancer le mode présentation.':'Compile the PDF first to start presentation mode.'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],

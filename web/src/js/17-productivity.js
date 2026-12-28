@@ -1333,37 +1333,279 @@
     $('pdf-page-inp').onblur = () => jumpToPdfPage($('pdf-page-inp').value);
   }
 
-  // PDF Fullscreen Mode (Cross-browser: Chrome, Firefox, macOS Safari)
-  if ($('btn-pdf-fullscreen')) {
-    $('btn-pdf-fullscreen').onclick = async () => {
-      const col = $('ed-pdf-col');
-      if (!col) return;
+  // PDF Fullscreen & Presentation Mode (Cross-browser: Chrome, Firefox, macOS Safari)
+  (() => {
+    const col = $('ed-pdf-col');
+    const fsBtn = $('btn-pdf-fullscreen');
+    const presBtn = $('btn-pdf-present');
+    const stage = $('pdf-pres-stage');
+    const canvas = $('pdf-pres-canvas');
+    const hud = $('pdf-pres-hud');
+    const counterEl = $('pdf-pres-counter');
+    const prevBtn = $('btn-pres-prev');
+    const nextBtn = $('btn-pres-next');
+    const laserBtn = $('btn-pres-laser');
+    const blackBtn = $('btn-pres-black');
+    const exitBtn = $('btn-pres-exit');
+    const laserDot = $('pdf-pres-laser');
+    if (!col) return;
+
+    let presenting = false;
+    let presPage = 1;
+    let presRenderTask = null;
+    let presRenderSeq = 0;
+    let hudTimer = null;
+    let wheelLock = 0;
+    let touchStartX = 0;
+    let touchStartY = 0;
+
+    function isPdfFullscreen() {
       const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-      if (fsEl === col) {
-        try {
-          if (document.exitFullscreen) await document.exitFullscreen();
-          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-        } catch (_) {}
-        col.classList.remove('pdf-fullscreen');
-        return;
-      }
-      if (col.classList.contains('pdf-fullscreen')) {
-        col.classList.remove('pdf-fullscreen');
-        return;
-      }
-      if (col.requestFullscreen) {
-        try { await col.requestFullscreen(); return; } catch (_) {}
-      } else if (col.webkitRequestFullscreen) {
-        try { col.webkitRequestFullscreen(); return; } catch (_) {}
-      }
-      col.classList.add('pdf-fullscreen');
-    };
-  }
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && $('ed-pdf-col') && $('ed-pdf-col').classList.contains('pdf-fullscreen')) {
-      $('ed-pdf-col').classList.remove('pdf-fullscreen');
+      return fsEl === col || col.classList.contains('pdf-fullscreen');
     }
-  });
+
+    function syncFsClass() {
+      const active = isPdfFullscreen();
+      col.classList.toggle('is-fs', active);
+      if (!active && presenting) exitPresentation(false);
+    }
+
+    function wakeHud() {
+      if (!stage) return;
+      stage.classList.remove('hud-idle');
+      if (hudTimer) clearTimeout(hudTimer);
+      hudTimer = setTimeout(() => {
+        if (presenting && stage) stage.classList.add('hud-idle');
+      }, 2400);
+    }
+
+    function updatePresControls() {
+      const total = state.pdfNumPages || 0;
+      if (counterEl) counterEl.textContent = `${presPage} / ${total}`;
+      if (prevBtn) prevBtn.disabled = presPage <= 1;
+      if (nextBtn) nextBtn.disabled = presPage >= total;
+    }
+
+    async function renderPresentationSlide(num) {
+      if (!presenting || !state.pdfDoc || !canvas || !stage) return;
+      const total = state.pdfNumPages || state.pdfDoc.numPages || 0;
+      if (!total) return;
+      presPage = Math.max(1, Math.min(total, num));
+      updatePresControls();
+      const seq = ++presRenderSeq;
+      if (presRenderTask && typeof presRenderTask.cancel === 'function') {
+        try { presRenderTask.cancel(); } catch (_) {}
+      }
+      try {
+        const page = await state.pdfDoc.getPage(presPage);
+        if (!presenting || seq !== presRenderSeq) return;
+        const baseVp = page.getViewport({ scale: 1 });
+        const stageW = Math.max(320, stage.clientWidth || window.innerWidth);
+        const stageH = Math.max(240, stage.clientHeight || window.innerHeight);
+        const cssScale = Math.min(stageW / baseVp.width, stageH / baseVp.height);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const vp = page.getViewport({ scale: cssScale * dpr });
+        const off = document.createElement('canvas');
+        off.width = Math.max(1, Math.round(vp.width));
+        off.height = Math.max(1, Math.round(vp.height));
+        const offCtx = off.getContext('2d', { alpha: false });
+        offCtx.fillStyle = '#ffffff';
+        offCtx.fillRect(0, 0, off.width, off.height);
+        const task = page.render({ canvasContext: offCtx, viewport: vp });
+        presRenderTask = task;
+        await task.promise;
+        if (!presenting || seq !== presRenderSeq) return;
+        canvas.width = off.width;
+        canvas.height = off.height;
+        canvas.style.width = `${Math.round(baseVp.width * cssScale)}px`;
+        canvas.style.height = `${Math.round(baseVp.height * cssScale)}px`;
+        const ctx = canvas.getContext('2d', { alpha: false });
+        ctx.drawImage(off, 0, 0);
+      } catch (err) {
+        if (err && err.name === 'RenderingCancelledException') return;
+      }
+    }
+
+    function startPresentation() {
+      if (!state.pdfDoc || !state.pdfNumPages) {
+        toast('Compilez d’abord le PDF pour lancer le mode présentation.');
+        return;
+      }
+      const cur = parseInt(($('pdf-page-inp') && $('pdf-page-inp').value) || '1', 10) || 1;
+      presenting = true;
+      col.classList.add('pdf-presenting');
+      if (stage) {
+        stage.classList.remove('blank-black', 'laser-on', 'laser-vis', 'hud-idle');
+      }
+      if (laserBtn) laserBtn.classList.remove('active');
+      if (blackBtn) blackBtn.classList.remove('active');
+      wakeHud();
+      requestAnimationFrame(() => renderPresentationSlide(cur));
+    }
+
+    function exitPresentation(syncPage = true) {
+      if (!presenting) return;
+      presenting = false;
+      if (hudTimer) { clearTimeout(hudTimer); hudTimer = null; }
+      if (presRenderTask && typeof presRenderTask.cancel === 'function') {
+        try { presRenderTask.cancel(); } catch (_) {}
+      }
+      col.classList.remove('pdf-presenting');
+      if (stage) stage.classList.remove('blank-black', 'laser-on', 'laser-vis', 'hud-idle');
+      if (laserBtn) laserBtn.classList.remove('active');
+      if (blackBtn) blackBtn.classList.remove('active');
+      if (syncPage && presPage >= 1) jumpToPdfPage(presPage);
+    }
+
+    function toggleLaser() {
+      if (!stage || !laserBtn) return;
+      const on = stage.classList.toggle('laser-on');
+      laserBtn.classList.toggle('active', on);
+      if (!on) stage.classList.remove('laser-vis');
+    }
+
+    function toggleBlankBlack() {
+      if (!stage || !blackBtn) return;
+      const on = stage.classList.toggle('blank-black');
+      blackBtn.classList.toggle('active', on);
+    }
+
+    if (fsBtn) {
+      fsBtn.onclick = async () => {
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (fsEl === col) {
+          exitPresentation(true);
+          try {
+            if (document.exitFullscreen) await document.exitFullscreen();
+            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+          } catch (_) {}
+          col.classList.remove('pdf-fullscreen');
+          syncFsClass();
+          return;
+        }
+        if (col.classList.contains('pdf-fullscreen')) {
+          exitPresentation(true);
+          col.classList.remove('pdf-fullscreen');
+          syncFsClass();
+          return;
+        }
+        if (col.requestFullscreen) {
+          try { await col.requestFullscreen(); syncFsClass(); return; } catch (_) {}
+        } else if (col.webkitRequestFullscreen) {
+          try { col.webkitRequestFullscreen(); syncFsClass(); return; } catch (_) {}
+        }
+        col.classList.add('pdf-fullscreen');
+        syncFsClass();
+      };
+    }
+
+    document.addEventListener('fullscreenchange', syncFsClass);
+    document.addEventListener('webkitfullscreenchange', syncFsClass);
+
+    if (presBtn) presBtn.onclick = () => startPresentation();
+    if (prevBtn) prevBtn.onclick = (e) => { e.stopPropagation(); wakeHud(); renderPresentationSlide(presPage - 1); };
+    if (nextBtn) nextBtn.onclick = (e) => { e.stopPropagation(); wakeHud(); renderPresentationSlide(presPage + 1); };
+    if (laserBtn) laserBtn.onclick = (e) => { e.stopPropagation(); wakeHud(); toggleLaser(); };
+    if (blackBtn) blackBtn.onclick = (e) => { e.stopPropagation(); wakeHud(); toggleBlankBlack(); };
+    if (exitBtn) exitBtn.onclick = (e) => { e.stopPropagation(); exitPresentation(true); };
+
+    if (stage) {
+      stage.addEventListener('mousemove', (e) => {
+        if (!presenting) return;
+        wakeHud();
+        if (stage.classList.contains('laser-on') && laserDot) {
+          laserDot.style.left = `${e.clientX}px`;
+          laserDot.style.top = `${e.clientY}px`;
+          stage.classList.add('laser-vis');
+        }
+      });
+      stage.addEventListener('mouseleave', () => {
+        if (stage) stage.classList.remove('laser-vis');
+      });
+      stage.addEventListener('click', (e) => {
+        if (!presenting) return;
+        if (hud && hud.contains(e.target)) return;
+        if (stage.classList.contains('blank-black')) {
+          toggleBlankBlack();
+          wakeHud();
+          return;
+        }
+        const rect = stage.getBoundingClientRect();
+        const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+        if (relX < 0.25) renderPresentationSlide(presPage - 1);
+        else renderPresentationSlide(presPage + 1);
+      });
+      stage.addEventListener('wheel', (e) => {
+        if (!presenting) return;
+        e.preventDefault();
+        const now = Date.now();
+        if (now - wheelLock < 220) return;
+        if (Math.abs(e.deltaY) < 12 && Math.abs(e.deltaX) < 12) return;
+        wheelLock = now;
+        const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+        renderPresentationSlide(delta > 0 ? presPage + 1 : presPage - 1);
+      }, { passive: false });
+      stage.addEventListener('touchstart', (e) => {
+        if (!presenting || !e.touches || !e.touches[0]) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        wakeHud();
+      }, { passive: true });
+      stage.addEventListener('touchend', (e) => {
+        if (!presenting || !e.changedTouches || !e.changedTouches[0]) return;
+        if (hud && hud.contains(e.target)) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          renderPresentationSlide(dx < 0 ? presPage + 1 : presPage - 1);
+        }
+      }, { passive: true });
+    }
+
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      if (!presenting) return;
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => renderPresentationSlide(presPage), 90);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (presenting) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ' || e.key === 'Enter') {
+          e.preventDefault();
+          if (stage && stage.classList.contains('blank-black')) toggleBlankBlack();
+          else renderPresentationSlide(presPage + 1);
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'Backspace') {
+          e.preventDefault();
+          if (stage && stage.classList.contains('blank-black')) toggleBlankBlack();
+          else renderPresentationSlide(presPage - 1);
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          renderPresentationSlide(1);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          renderPresentationSlide(state.pdfNumPages || 1);
+        } else if (e.key === 'l' || e.key === 'L') {
+          e.preventDefault();
+          toggleLaser();
+          wakeHud();
+        } else if (e.key === 'b' || e.key === 'B' || e.key === '.') {
+          e.preventDefault();
+          toggleBlankBlack();
+        } else if (e.key === 'p' || e.key === 'P') {
+          e.preventDefault();
+          exitPresentation(true);
+        } else if (e.key === 'Escape') {
+          exitPresentation(true);
+        }
+        return;
+      }
+      if (e.key === 'Escape' && col.classList.contains('pdf-fullscreen')) {
+        col.classList.remove('pdf-fullscreen');
+        syncFsClass();
+      }
+    });
+  })();
 
   // --- Overleaf-style editing assists: auto-close pairs, \begin{x} -> \end{x}, skip-over, pair delete ---
   (() => {
