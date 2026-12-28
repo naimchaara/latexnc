@@ -13696,8 +13696,6 @@ jobs:
     const canvas = $('pdf-pres-canvas');
     const hud = $('pdf-pres-hud');
     const counterEl = $('pdf-pres-counter');
-    const prevBtn = $('btn-pres-prev');
-    const nextBtn = $('btn-pres-next');
     const laserBtn = $('btn-pres-laser');
     const blackBtn = $('btn-pres-black');
     const exitBtn = $('btn-pres-exit');
@@ -13705,6 +13703,7 @@ jobs:
     if (!col) return;
 
     let presenting = false;
+    let presEnteredFs = false;
     let presPage = 1;
     let presRenderTask = null;
     let presRenderSeq = 0;
@@ -13721,7 +13720,8 @@ jobs:
     function syncFsClass() {
       const active = isPdfFullscreen();
       col.classList.toggle('is-fs', active);
-      if (!active && presenting) exitPresentation(false);
+      if (!active && presenting) exitPresentation(true, false);
+      else if (active && presenting) requestAnimationFrame(() => renderPresentationSlide(presPage));
     }
 
     function wakeHud() {
@@ -13736,8 +13736,6 @@ jobs:
     function updatePresControls() {
       const total = state.pdfNumPages || 0;
       if (counterEl) counterEl.textContent = `${presPage} / ${total}`;
-      if (prevBtn) prevBtn.disabled = presPage <= 1;
-      if (nextBtn) nextBtn.disabled = presPage >= total;
     }
 
     async function renderPresentationSlide(num) {
@@ -13780,12 +13778,24 @@ jobs:
       }
     }
 
-    function startPresentation() {
+    async function startPresentation() {
       if (!state.pdfDoc || !state.pdfNumPages) {
         toast('Compilez d’abord le PDF pour lancer le mode présentation.');
         return;
       }
       const cur = parseInt(($('pdf-page-inp') && $('pdf-page-inp').value) || '1', 10) || 1;
+      const wasFs = isPdfFullscreen();
+      presEnteredFs = !wasFs;
+      if (!wasFs) {
+        let enteredNative = false;
+        if (col.requestFullscreen) {
+          try { await col.requestFullscreen(); enteredNative = true; } catch (_) {}
+        } else if (col.webkitRequestFullscreen) {
+          try { col.webkitRequestFullscreen(); enteredNative = true; } catch (_) {}
+        }
+        if (!enteredNative) col.classList.add('pdf-fullscreen');
+        syncFsClass();
+      }
       presenting = true;
       col.classList.add('pdf-presenting');
       if (stage) {
@@ -13797,9 +13807,11 @@ jobs:
       requestAnimationFrame(() => renderPresentationSlide(cur));
     }
 
-    function exitPresentation(syncPage = true) {
+    async function exitPresentation(syncPage = true, closeFs = true) {
       if (!presenting) return;
       presenting = false;
+      const shouldCloseFs = closeFs && presEnteredFs;
+      presEnteredFs = false;
       if (hudTimer) { clearTimeout(hudTimer); hudTimer = null; }
       if (presRenderTask && typeof presRenderTask.cancel === 'function') {
         try { presRenderTask.cancel(); } catch (_) {}
@@ -13808,6 +13820,17 @@ jobs:
       if (stage) stage.classList.remove('blank-black', 'laser-on', 'laser-vis', 'hud-idle');
       if (laserBtn) laserBtn.classList.remove('active');
       if (blackBtn) blackBtn.classList.remove('active');
+      if (shouldCloseFs) {
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (fsEl === col) {
+          try {
+            if (document.exitFullscreen) await document.exitFullscreen();
+            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+          } catch (_) {}
+        }
+        col.classList.remove('pdf-fullscreen');
+        syncFsClass();
+      }
       if (syncPage && presPage >= 1) jumpToPdfPage(presPage);
     }
 
@@ -13857,11 +13880,9 @@ jobs:
     document.addEventListener('webkitfullscreenchange', syncFsClass);
 
     if (presBtn) presBtn.onclick = () => startPresentation();
-    if (prevBtn) prevBtn.onclick = (e) => { e.stopPropagation(); wakeHud(); renderPresentationSlide(presPage - 1); };
-    if (nextBtn) nextBtn.onclick = (e) => { e.stopPropagation(); wakeHud(); renderPresentationSlide(presPage + 1); };
     if (laserBtn) laserBtn.onclick = (e) => { e.stopPropagation(); wakeHud(); toggleLaser(); };
     if (blackBtn) blackBtn.onclick = (e) => { e.stopPropagation(); wakeHud(); toggleBlankBlack(); };
-    if (exitBtn) exitBtn.onclick = (e) => { e.stopPropagation(); exitPresentation(true); };
+    if (exitBtn) exitBtn.onclick = (e) => { e.stopPropagation(); exitPresentation(true, true); };
 
     if (stage) {
       stage.addEventListener('mousemove', (e) => {
@@ -13876,6 +13897,7 @@ jobs:
       stage.addEventListener('mouseleave', () => {
         if (stage) stage.classList.remove('laser-vis');
       });
+      // PowerPoint-style: left-click anywhere advances to next slide, right-click goes back
       stage.addEventListener('click', (e) => {
         if (!presenting) return;
         if (hud && hud.contains(e.target)) return;
@@ -13884,10 +13906,18 @@ jobs:
           wakeHud();
           return;
         }
-        const rect = stage.getBoundingClientRect();
-        const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-        if (relX < 0.25) renderPresentationSlide(presPage - 1);
-        else renderPresentationSlide(presPage + 1);
+        renderPresentationSlide(presPage + 1);
+      });
+      stage.addEventListener('contextmenu', (e) => {
+        if (!presenting) return;
+        e.preventDefault();
+        if (hud && hud.contains(e.target)) return;
+        if (stage.classList.contains('blank-black')) {
+          toggleBlankBlack();
+          wakeHud();
+          return;
+        }
+        renderPresentationSlide(presPage - 1);
       });
       stage.addEventListener('wheel', (e) => {
         if (!presenting) return;
@@ -17202,7 +17232,7 @@ jobs:
     'Diapositive suivante':'Next slide','Diapositive suivante (→ / Espace)':'Next slide (→ / Space)',
     'Pointeur laser':'Laser pointer','Pointeur laser (L)':'Laser pointer (L)',
     'Écran noir':'Black screen','Écran noir (B)':'Black screen (B)',
-    'Quitter la présentation':'Exit presentation','Quitter la présentation (P)':'Exit presentation (P)',
+    'Quitter la présentation':'Exit presentation','Quitter la présentation (Échap)':'Exit presentation (Esc)',
     'Compilez d’abord le PDF pour lancer le mode présentation.':'Compile the PDF first to start presentation mode.'
   };
   const PAT = [

@@ -407,7 +407,7 @@
     'Diapositive suivante':'Next slide','Diapositive suivante (→ / Espace)':'Next slide (→ / Space)',
     'Pointeur laser':'Laser pointer','Pointeur laser (L)':'Laser pointer (L)',
     'Écran noir':'Black screen','Écran noir (B)':'Black screen (B)',
-    'Quitter la présentation':'Exit presentation','Quitter la présentation (P)':'Exit presentation (P)',
+    'Quitter la présentation':'Exit presentation','Quitter la présentation (Échap)':'Exit presentation (Esc)',
     'Compilez d’abord le PDF pour lancer le mode présentation.':'Compile the PDF first to start presentation mode.'
   };
   const PAT = [
