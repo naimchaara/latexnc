@@ -31,6 +31,7 @@
     document.documentElement.lang = savedLang === 'en' ? 'en' : 'fr';
   } catch (_) {}
   window.getUiLang = () => (document.documentElement.lang === 'en' ? 'en' : 'fr');
+  const T = (fr, en) => (window.getUiLang() === 'en' ? en : fr);
 
   const state = {
     org: detectOrg(),
