@@ -288,6 +288,90 @@ function transformProviderSse(upstreamResp, provider, request, env) {
   return new Response(readable, { status: 200, headers: hdrs });
 }
 
+async function fetchLiveByokModels(provider, apiKey, userId, forceRefresh = false) {
+  const fallback = AI_CURATED_MODELS[provider] || [];
+  if (!apiKey) return fallback;
+  const cacheKey = await aiModelsCacheKey([`byok:${provider}`], userId, apiKey);
+  const cached = !forceRefresh ? aiModelsCache.get(cacheKey) : null;
+  if (cached && Date.now() < cached.expiresAt && Array.isArray(cached.models) && cached.models.length) {
+    return cached.models;
+  }
+  try {
+    let models = [];
+    if (provider === 'gemini') {
+      const r = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', {
+        method: 'GET',
+        headers: { 'x-goog-api-key': apiKey },
+      }, 5_000);
+      const j = r && r.ok ? await r.json().catch(() => null) : null;
+      const raw = (j && Array.isArray(j.models)) ? j.models : [];
+      models = raw
+        .filter((m) => m && typeof m.name === 'string'
+          && /^models\/gemini-/i.test(m.name)
+          && Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent')
+          && !/(?:embedding|aqa|imagen|veo|tts|audio|robotics|live|decision|vision-only)/i.test(m.name))
+        .map((m) => ({
+          id: m.name.replace(/^models\//, ''),
+          name: String(m.displayName || m.name.replace(/^models\//, '')).trim(),
+          vendor: 'Google',
+        }))
+        .slice(0, 25);
+    } else if (provider === 'openai') {
+      const r = await fetchWithTimeout('https://api.openai.com/v1/models', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${apiKey}` },
+      }, 5_000);
+      const j = r && r.ok ? await r.json().catch(() => null) : null;
+      const raw = (j && Array.isArray(j.data)) ? j.data : [];
+      models = raw
+        .filter((m) => m && typeof m.id === 'string'
+          && /^(?:gpt-|o[1-9]|chatgpt-)/i.test(m.id)
+          && !/(?:realtime|audio|transcribe|tts|whisper|dall-e|embedding|moderation|search|sora|image|instruct|babbage|davinci)/i.test(m.id))
+        .sort((a, b) => (Number(b.created) || 0) - (Number(a.created) || 0))
+        .slice(0, 25)
+        .map((m) => ({ id: m.id, name: m.id, vendor: 'OpenAI' }));
+    } else if (provider === 'anthropic') {
+      const r = await fetchWithTimeout('https://api.anthropic.com/v1/models?limit=50', {
+        method: 'GET',
+        headers: {
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+        },
+      }, 5_000);
+      const j = r && r.ok ? await r.json().catch(() => null) : null;
+      const raw = (j && Array.isArray(j.data)) ? j.data : [];
+      models = raw
+        .filter((m) => m && typeof m.id === 'string' && /^claude-/i.test(m.id))
+        .slice(0, 25)
+        .map((m) => ({ id: m.id, name: String(m.display_name || m.id).trim(), vendor: 'Anthropic' }));
+    } else if (provider === 'github_models') {
+      const r = await fetchWithTimeout('https://models.github.ai/catalog/models', {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          Accept: 'application/vnd.github+json',
+        },
+      }, 5_000);
+      const j = r && r.ok ? await r.json().catch(() => null) : null;
+      const raw = Array.isArray(j) ? j : (j && Array.isArray(j.data) ? j.data : []);
+      models = raw
+        .filter((m) => m && typeof m.id === 'string' && (!Array.isArray(m.supported_output_modalities) || m.supported_output_modalities.includes('text')))
+        .slice(0, 30)
+        .map((m) => ({
+          id: m.id,
+          name: String(m.name || m.id).trim(),
+          vendor: String(m.publisher || 'GitHub').trim(),
+        }));
+    }
+    if (models.length) {
+      if (aiModelsCache.size >= 250) aiModelsCache.delete(aiModelsCache.keys().next().value);
+      aiModelsCache.set(cacheKey, { models, expiresAt: Date.now() + AI_MODELS_CACHE_TTL_MS });
+      return models;
+    }
+  } catch (_) {}
+  return fallback;
+}
+
 export async function handleAiRoutes(request, url, env, ip) {
   if (!url.pathname.startsWith('/api/ai/')) return null;
 
@@ -415,6 +499,12 @@ export async function handleAiRoutes(request, url, env, ip) {
         }
       }
     }
+    const [geminiModels, openaiModels, anthropicModels, ghModels] = await Promise.all([
+      fetchLiveByokModels('gemini', userKeys.gemini, auth.user.id, forceRefresh),
+      fetchLiveByokModels('openai', userKeys.openai, auth.user.id, forceRefresh),
+      fetchLiveByokModels('anthropic', userKeys.anthropic, auth.user.id, forceRefresh),
+      fetchLiveByokModels('github_models', userKeys.github_models, auth.user.id, forceRefresh),
+    ]);
     return jsonResp({
       ok: true,
       copilotConfigured,
@@ -425,10 +515,10 @@ export async function handleAiRoutes(request, url, env, ip) {
           available: copilotConfigured && !copilotError,
           models: copilotModels.length ? copilotModels : [{ id: 'auto', name: 'Auto (GitHub Copilot)', vendor: 'GitHub' }],
         },
-        gemini: { available: Boolean(userKeys.gemini), models: AI_CURATED_MODELS.gemini },
-        openai: { available: Boolean(userKeys.openai), models: AI_CURATED_MODELS.openai },
-        anthropic: { available: Boolean(userKeys.anthropic), models: AI_CURATED_MODELS.anthropic },
-        github_models: { available: Boolean(userKeys.github_models), models: AI_CURATED_MODELS.github_models },
+        gemini: { available: Boolean(userKeys.gemini), models: geminiModels },
+        openai: { available: Boolean(userKeys.openai), models: openaiModels },
+        anthropic: { available: Boolean(userKeys.anthropic), models: anthropicModels },
+        github_models: { available: Boolean(userKeys.github_models), models: ghModels },
       },
     }, 200, request, env);
   }
@@ -529,7 +619,7 @@ export async function handleAiRoutes(request, url, env, ip) {
     try {
       let upResp = null;
       if (provider === 'gemini') {
-        const gemModel = model || 'gemini-2.5-flash';
+        const gemModel = model || 'gemini-4-hydrogen';
         const gemContents = enrichedMsgs.map((m, idx) => {
           const parts = [{ text: m.content }];
           if (idx === enrichedMsgs.length - 1 && m.role === 'user' && imageAttachments.length) {
@@ -539,7 +629,7 @@ export async function handleAiRoutes(request, url, env, ip) {
           }
           return { role: m.role === 'assistant' ? 'model' : 'user', parts };
         });
-        const gemSupportsThoughts = /gemini-(?:2\.5|3)|thinking/i.test(gemModel);
+        const gemSupportsThoughts = /gemini-(?:2\.5|3|4|helium)|thinking/i.test(gemModel);
         const gemUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(gemModel)}:streamGenerateContent?alt=sse`;
         const gemFetch = (withThoughts) => fetchWithTimeout(gemUrl, {
           method: 'POST',
@@ -563,7 +653,7 @@ export async function handleAiRoutes(request, url, env, ip) {
         const endpoint = provider === 'github_models'
           ? 'https://models.github.ai/inference/chat/completions'
           : 'https://api.openai.com/v1/chat/completions';
-        const defaultM = provider === 'github_models' ? 'openai/gpt-4.1' : 'gpt-4.1';
+        const defaultM = provider === 'github_models' ? 'openai/gpt-6.2-sol' : 'gpt-6.2-sol';
         const oaiMsgs = enrichedMsgs.map((m, idx) => {
           if (idx === enrichedMsgs.length - 1 && m.role === 'user' && imageAttachments.length) {
             return {
@@ -589,7 +679,7 @@ export async function handleAiRoutes(request, url, env, ip) {
           }),
         }, 90_000);
       } else if (provider === 'anthropic') {
-        const antModel = model || 'claude-sonnet-4-5';
+        const antModel = model || 'claude-sonnet-5-6';
         const antMsgs = enrichedMsgs.map((m, idx) => {
           if (idx === enrichedMsgs.length - 1 && m.role === 'user' && imageAttachments.length) {
             return {
@@ -602,7 +692,7 @@ export async function handleAiRoutes(request, url, env, ip) {
           }
           return m;
         });
-        const antSupportsThinking = /claude-(?:3-7|sonnet-4|opus-4|haiku-4)/i.test(antModel);
+        const antSupportsThinking = /claude-(?:3-7|(?:sonnet|opus|haiku|fable)-[45])/i.test(antModel);
         const antFetch = (withThinking) => fetchWithTimeout('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: {

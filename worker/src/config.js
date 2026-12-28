@@ -12,25 +12,28 @@ export const AI_BYOK_PROVIDERS = new Set(['gemini', 'openai', 'anthropic', 'gith
 export const AI_ALL_PROVIDERS = new Set(['copilot', 'gemini', 'openai', 'anthropic', 'github_models']);
 export const AI_CURATED_MODELS = {
   gemini: [
-    { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', vendor: 'Google' },
-    { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', vendor: 'Google' },
-    { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', vendor: 'Google' },
+    { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', vendor: 'Google' },
+    { id: 'gemini-4-neon', name: 'Gemini 4 Neon', vendor: 'Google' },
+    { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', vendor: 'Google' },
+    { id: 'gemini-helium', name: 'Gemini Helium', vendor: 'Google' },
+    { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', vendor: 'Google' },
   ],
   openai: [
-    { id: 'gpt-5', name: 'GPT-5', vendor: 'OpenAI' },
-    { id: 'gpt-4.1', name: 'GPT-4.1', vendor: 'OpenAI' },
-    { id: 'gpt-4.1-mini', name: 'GPT-4.1 Mini', vendor: 'OpenAI' },
-    { id: 'o4-mini', name: 'o4-mini', vendor: 'OpenAI' },
+    { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', vendor: 'OpenAI' },
+    { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', vendor: 'OpenAI' },
+    { id: 'gpt-6-luna', name: 'GPT-6 Luna', vendor: 'OpenAI' },
+    { id: 'gpt-5.3-codex', name: 'GPT-5.3 Codex', vendor: 'OpenAI' },
   ],
   anthropic: [
-    { id: 'claude-sonnet-4-5', name: 'Claude Sonnet 4.5', vendor: 'Anthropic' },
-    { id: 'claude-opus-4-1', name: 'Claude Opus 4.1', vendor: 'Anthropic' },
-    { id: 'claude-3-5-haiku-latest', name: 'Claude 3.5 Haiku', vendor: 'Anthropic' },
+    { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', vendor: 'Anthropic' },
+    { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', vendor: 'Anthropic' },
+    { id: 'claude-fable-5-2', name: 'Claude Fable 5.2', vendor: 'Anthropic' },
+    { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', vendor: 'Anthropic' },
   ],
   github_models: [
-    { id: 'openai/gpt-4.1', name: 'GPT-4.1 (GitHub Models)', vendor: 'GitHub' },
-    { id: 'openai/gpt-4.1-mini', name: 'GPT-4.1 Mini (GitHub Models)', vendor: 'GitHub' },
-    { id: 'openai/o4-mini', name: 'o4-mini (GitHub Models)', vendor: 'GitHub' },
+    { id: 'openai/gpt-6.2-sol', name: 'GPT-6.2 Sol (GitHub Models)', vendor: 'GitHub' },
+    { id: 'openai/gpt-6-luna', name: 'GPT-6 Luna (GitHub Models)', vendor: 'GitHub' },
+    { id: 'openai/gpt-5.3-codex', name: 'GPT-5.3 Codex (GitHub Models)', vendor: 'GitHub' },
     { id: 'deepseek/DeepSeek-R1', name: 'DeepSeek R1 (GitHub Models)', vendor: 'GitHub' },
   ],
 };
