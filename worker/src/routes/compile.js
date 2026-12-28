@@ -216,7 +216,7 @@ export async function handleCompileRoutes(request, url, env) {
             const vStart = i;
             while (i < n && body[i] !== ',' && body[i] !== '}') i++;
             const bare = body.slice(vStart, i).trim();
-            val = /^\d+$/.test(bare) ? `{${bare}}` : `{${bare}}`;
+            val = `{${bare}}`;
           }
           if (key === 'pages') val = val.replace(/[\u2013\u2014]/g, '--');
           if (val && val !== '{}') fields.push(`  ${key} = ${val}`);

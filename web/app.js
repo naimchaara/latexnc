@@ -87,6 +87,22 @@
   function safeHexColor(c) {
     return /^#[0-9a-fA-F]{6}$/.test(String(c || '')) ? c : '#2B7DE9';
   }
+  function safeAvatarUrl(rawUrl, fallbackLogin = '') {
+    const s = String(rawUrl || '').trim();
+    if (s) {
+      try {
+        const u = new URL(s);
+        if (u.protocol === 'https:' && u.hostname === 'avatars.githubusercontent.com' && !u.username && !u.password) {
+          return u.href;
+        }
+      } catch (_) {}
+    }
+    const cleanLogin = String(fallbackLogin || '').trim().replace(/^@/, '');
+    if (/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,38})$/.test(cleanLogin)) {
+      return `https://github.com/${encodeURIComponent(cleanLogin)}.png?size=64`;
+    }
+    return '';
+  }
 
   function b64ToUtf8(b64) {
     const bin = atob(String(b64 || '').replace(/\s+/g, ''));
@@ -420,7 +436,7 @@
             login,
             githubId: (iss.user && iss.user.id) || (prev && prev.githubId) || null,
             name: meta.name || (prev && prev.name) || '',
-            avatar: meta.avatar_url || (iss.user && iss.user.avatar_url) || `https://github.com/${encodeURIComponent(login)}.png?size=64`,
+            avatar: safeAvatarUrl((iss.user && iss.user.avatar_url) || meta.avatar_url, login),
             issueNumber: iss.number,
             banned: isBanned || Boolean(prev && prev.banned),
             banIssueNumber: prev && prev.banIssueNumber,
@@ -438,7 +454,7 @@
             login,
             githubId: gid,
             name: (prev && prev.name) || '',
-            avatar: (prev && prev.avatar) || (banIdM[2] ? `https://github.com/${encodeURIComponent(banIdM[2])}.png?size=64` : ''),
+            avatar: safeAvatarUrl(prev && prev.avatar, banIdM[2] || ''),
             issueNumber: prev && prev.issueNumber,
             banned: true,
             banIssueNumber: iss.number,
@@ -451,7 +467,7 @@
           byLogin.set(key, {
             login,
             name: (prev && prev.name) || '',
-            avatar: (prev && prev.avatar) || `https://github.com/${encodeURIComponent(login)}.png?size=64`,
+            avatar: safeAvatarUrl(prev && prev.avatar, login),
             issueNumber: prev && prev.issueNumber,
             banned: true,
             banIssueNumber: iss.number,
@@ -523,7 +539,8 @@
     $('app-view').style.display = 'flex';
     $('user-login').textContent = `@${state.user.login}`;
     if ($('acct-menu-login')) $('acct-menu-login').textContent = `@${state.user.login}`;
-    if (state.user.avatar_url) { $('user-avatar').src = state.user.avatar_url; $('user-avatar').style.display = 'inline-block'; if ($('user-avatar-fallback')) $('user-avatar-fallback').style.display = 'none'; }
+    const safeUserAvatar = safeAvatarUrl(state.user.avatar_url, state.user.login);
+    if (safeUserAvatar) { $('user-avatar').src = safeUserAvatar; $('user-avatar').style.display = 'inline-block'; if ($('user-avatar-fallback')) $('user-avatar-fallback').style.display = 'none'; }
     $('user-role-pill').className = 'pill ' + (state.isSiteAdmin ? 'pill-owner' : 'pill-write');
     $('user-role-pill').textContent = state.isSiteAdmin ? 'Admin' : 'Membre';
     $('tab-btn-requests').style.display = 'inline-flex';
@@ -2936,10 +2953,11 @@ jobs:
         `;
       }).join('');
 
+      const safeGrpAvatar = safeAvatarUrl(grp.avatar, grp.inviter);
       box.innerHTML = `
         <div style="display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;">
           <div style="display:flex;align-items:center;gap:8px;">
-            ${grp.avatar ? `<img class="avatar" src="${esc(grp.avatar)}" alt="" />` : ''}
+            ${safeGrpAvatar ? `<img class="avatar" src="${esc(safeGrpAvatar)}" alt="" />` : ''}
             <div>
               <strong class="notranslate" translate="no">@${esc(grp.inviter)}</strong>
               <div style="font-size:11.5px;color:var(--text-2);">${isEn ? `invited you to ${grp.items.length} project(s) — uncheck any you wish to decline` : `vous invite sur ${grp.items.length} projet(s) — décochez ceux que vous ne voulez pas rejoindre`}</div>
@@ -8865,7 +8883,7 @@ jobs:
         const card = document.createElement('div');
         card.className = 'ver-card';
         const author = (c.author && c.author.login) || (c.commit && c.commit.author && c.commit.author.name) || 'équipe';
-        const avatar = (c.author && c.author.avatar_url) || '';
+        const avatar = safeAvatarUrl(c.author && c.author.avatar_url, (c.author && c.author.login) || '');
         const dt = c.commit && c.commit.author && c.commit.author.date ? new Date(c.commit.author.date).toLocaleString() : '';
         card.innerHTML = `
           <div style="display:flex;align-items:center;gap:6px;">
@@ -9002,8 +9020,9 @@ jobs:
     for (const u of candidates) {
       const card = document.createElement('div');
       card.className = 'profile-card' + (selVal === u.login.toLowerCase() ? ' selected' : '');
+      const uAvatar = safeAvatarUrl(u.avatar, u.login);
       card.innerHTML = `
-        <img class="avatar" src="${esc(u.avatar)}" alt="" />
+        ${uAvatar ? `<img class="avatar" src="${esc(uAvatar)}" alt="" />` : ''}
         <div class="pinfo">
           <div class="plogin notranslate" translate="no">@${esc(u.login)}</div>
           ${u.name ? `<div class="pname notranslate" translate="no">${esc(u.name)}</div>` : ''}
@@ -9054,9 +9073,10 @@ jobs:
         const row = document.createElement('div');
         row.className = 'row-item';
         row.style.padding = '7px 10px';
+        const aAvatar = safeAvatarUrl(a.avatar, a.login);
         row.innerHTML = `
           <div style="display:flex;align-items:center;gap:8px;">
-            <img class="avatar" src="${esc(a.avatar)}" alt="" />
+            ${aAvatar ? `<img class="avatar" src="${esc(aAvatar)}" alt="" />` : ''}
             <strong class="notranslate" translate="no">@${esc(a.login)}</strong>
             ${a.pending ? '<span class="pill pill-read">En attente</span>' : '<span class="pill pill-write">Actif</span>'}
           </div>
@@ -9167,8 +9187,9 @@ jobs:
         const isSel = selectedDirUsers.has(u.login);
         const card = document.createElement('div');
         card.className = 'profile-card' + (isSel ? ' selected' : '');
+        const uAvatar = safeAvatarUrl(u.avatar, u.login);
         card.innerHTML = `
-          <img class="avatar" src="${esc(u.avatar)}" alt="" />
+          ${uAvatar ? `<img class="avatar" src="${esc(uAvatar)}" alt="" />` : ''}
           <div class="pinfo">
             <div class="plogin notranslate" translate="no">@${esc(u.login)}</div>
             ${u.name ? `<div class="pname notranslate" translate="no">${esc(u.name)}</div>` : ''}
@@ -9286,9 +9307,10 @@ jobs:
       const isMe = u.login.toLowerCase() === myL;
       const row = document.createElement('div');
       row.className = 'row-item';
+      const uAvatar = safeAvatarUrl(u.avatar, u.login);
       row.innerHTML = `
         <div style="display:flex;align-items:center;gap:10px;">
-          <img class="avatar" src="${esc(u.avatar)}" alt="" />
+          ${uAvatar ? `<img class="avatar" src="${esc(uAvatar)}" alt="" />` : ''}
           <div>
             <strong class="notranslate" translate="no">@${esc(u.login)}</strong>
             ${u.name ? `<span style="font-size:12px;color:var(--text-3);margin-left:6px;">${esc(u.name)}</span>` : ''}
@@ -10324,19 +10346,36 @@ jobs:
       return out;
     }
 
-    // Defense-in-depth SVG sanitizer for MathJax output (blocks malicious \href{javascript:...}, <script>, <foreignObject>, on* attrs)
+    // Strict allowlist SVG sanitizer for MathJax output (blocks <script>, <foreignObject>, <animate>, <set>, <style>, <a>, <image>, on*, external href, CSS url())
+    const ALLOWED_MATH_SVG_TAGS = new Set([
+      'svg', 'g', 'path', 'rect', 'line', 'circle', 'ellipse', 'polygon', 'polyline',
+      'defs', 'use', 'text', 'tspan', 'clippath', 'mask', 'symbol', 'title', 'desc',
+    ]);
     function sanitizeMathSvg(svgEl) {
       if (!svgEl || !svgEl.cloneNode) return '';
       const clone = svgEl.cloneNode(true);
-      clone.querySelectorAll('script, foreignObject, iframe, object, embed').forEach((n) => n.remove());
+      if (String(clone.tagName || '').toLowerCase() !== 'svg') return '';
+      const allNodes = Array.from(clone.querySelectorAll('*'));
+      for (const el of allNodes) {
+        const tag = String(el.tagName || '').toLowerCase();
+        if (!ALLOWED_MATH_SVG_TAGS.has(tag)) {
+          el.remove();
+        }
+      }
       const walk = [clone, ...clone.querySelectorAll('*')];
       for (const el of walk) {
+        const tag = String(el.tagName || '').toLowerCase();
         for (const attr of Array.from(el.attributes || [])) {
           const name = attr.name.toLowerCase();
-          if (name.startsWith('on')) {
+          const val = String(attr.value || '').trim();
+          if (name.startsWith('on') || name === 'src' || name === 'srcdoc' || name === 'formaction' || name === 'action') {
             el.removeAttribute(attr.name);
           } else if (name === 'href' || name === 'xlink:href') {
-            if (!String(attr.value || '').trim().startsWith('#')) {
+            if (tag !== 'use' || !/^#[A-Za-z0-9_.:-]+$/.test(val)) {
+              el.removeAttribute(attr.name);
+            }
+          } else if (name === 'style') {
+            if (/url\s*\(|expression\s*\(|@import|javascript:|data:/i.test(val)) {
               el.removeAttribute(attr.name);
             }
           }
@@ -13714,22 +13753,23 @@ jobs:
     }
     const getVendorSvg = (provider, modelId = '') => AI_VENDOR_SVG[getModelVendorKey(provider, modelId)] || AI_VENDOR_SVG.generic;
 
-    const isEn = () => {
-      if (document.documentElement.lang === 'en') return true;
-      if (typeof window.uiT === 'function') return document.documentElement.lang === 'en';
-      try { return localStorage.getItem('latexnc_ui_lang') === 'en'; } catch (_) { return false; }
-    };
+    const isEn = () => window.getUiLang() === 'en';
     const T = (fr, en) => (isEn() ? en : fr);
     const canWrite = () => Boolean(state.activeRepo && state.activeRepo.canWrite);
 
     // Hard client-side guard matching Worker protected paths (defense-in-depth against prompt injection)
     const isProtectedAiPath = (rawPath) => {
-      const s = String(rawPath || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '').replace(/^\.\//, '');
+      let s = String(rawPath || '').replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/+/, '').replace(/\/+$/, '').replace(/^\.\//, '');
+      try { s = decodeURIComponent(s); } catch (_) {}
+      s = s.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/+/, '').replace(/\/+$/, '').replace(/^\.\//, '');
       const p = s.toLowerCase();
-      if (!p || p.includes('\0') || p.split('/').some((seg) => !seg || seg === '.' || seg === '..')) return true;
+      if (!p || p.length > 200 || /[\x00-\x1f\x7f]/.test(p) || p.split('/').some((seg) => !seg || seg === '.' || seg === '..')) return true;
       if (p === '.github' || p.startsWith('.github/') || p === '.latexnc-rt-key.json') return true;
-      if (/(^|\/)(wrangler\.(toml|jsonc?)|_headers|_redirects|deploy\.sh|\.gitlab-ci\.yml)$/i.test(p)) return true;
-      if (/^worker\/(src\/index\.js|wrangler\.toml|public\/_headers|scripts\/sync-assets\.mjs)$/i.test(p)) return true;
+      if (/(^|\/)(wrangler\.(toml|jsonc?)|_headers|_redirects|deploy\.sh|\.gitlab-ci\.yml|dockerfile)$/i.test(p)) return true;
+      if (/^worker\/(src\/.+|wrangler\.(toml|jsonc?)|public\/(?:_headers|_redirects)|scripts\/.+|package\.json)$/i.test(p)) return true;
+      if (/^web\/scripts\/.+$/i.test(p)) return true;
+      if (/^(?:compiler|ai-agent)\/(?:server\.mjs|dockerfile|package\.json)$/i.test(p)) return true;
+      if (p === 'package.json') return true;
       return false;
     };
 

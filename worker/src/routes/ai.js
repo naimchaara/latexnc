@@ -40,6 +40,39 @@ import {
 
 const AI_ALLOWED_IMG_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 
+function hasValidImageMagicBytes(b64, mimeType) {
+  try {
+    const head = atob(String(b64 || '').slice(0, 24));
+    if (head.length < 4) return false;
+    const b = (i) => head.charCodeAt(i);
+    if (mimeType === 'image/png') return b(0) === 0x89 && b(1) === 0x50 && b(2) === 0x4e && b(3) === 0x47;
+    if (mimeType === 'image/jpeg') return b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff;
+    if (mimeType === 'image/gif') return b(0) === 0x47 && b(1) === 0x49 && b(2) === 0x46 && b(3) === 0x38;
+    if (mimeType === 'image/webp') {
+      return head.length >= 12
+        && b(0) === 0x52 && b(1) === 0x49 && b(2) === 0x46 && b(3) === 0x46
+        && b(8) === 0x57 && b(9) === 0x45 && b(10) === 0x42 && b(11) === 0x50;
+    }
+    return false;
+  } catch (_) {
+    return false;
+  }
+}
+
+const AI_BOUNDARY_CLOSE_RE = /<\/\s*(project_file|project_tree|selection|cursor|compile_log|attached_file|attached_project_figures)\b/gi;
+function sanitizeContextAttr(s, maxLen = 180) {
+  return String(s || '').replace(/[\r\n\0"<>]/g, '').trim().slice(0, maxLen);
+}
+function neutralizeBoundaryTags(s) {
+  return String(s || '').replace(AI_BOUNDARY_CLOSE_RE, '<\\/$1');
+}
+function sanitizeAiErrorMsg(raw) {
+  return String(raw || '')
+    .replace(/\b(?:gh[a-z]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|sk-(?:ant-)?[A-Za-z0-9_-]{12,}|AIza[0-9A-Za-z_-]{20,})\b/g, '[REDACTED]')
+    .replace(/\/tmp\/lnc-[A-Za-z0-9_.-]+/g, '<sandbox>')
+    .slice(0, 300);
+}
+
 function buildLatexSystemPrompt(lang = 'fr', mode = 'agent') {
   const isEn = String(lang || '').toLowerCase() === 'en';
   const isAsk = String(mode || 'agent').toLowerCase() === 'ask';
@@ -86,7 +119,7 @@ function buildContextUserEnvelope(rawMessages, ctx, rawAttachments = []) {
   const parts = [];
   const imageAttachments = [];
   if (ctx && typeof ctx === 'object') {
-    const activePath = ctx.activeFile ? String(ctx.activeFile).slice(0, 180) : '';
+    const activePath = ctx.activeFile ? sanitizeContextAttr(ctx.activeFile, 180) : '';
     const cursorLine = Number.isInteger(ctx.cursorLine) && ctx.cursorLine > 0 ? ctx.cursorLine : 0;
     const selStartLine = Number.isInteger(ctx.selectionStartLine) && ctx.selectionStartLine > 0 ? ctx.selectionStartLine : 0;
     const selEndLine = Number.isInteger(ctx.selectionEndLine) && ctx.selectionEndLine >= selStartLine ? ctx.selectionEndLine : selStartLine;
@@ -101,7 +134,7 @@ function buildContextUserEnvelope(rawMessages, ctx, rawAttachments = []) {
     }
     if (Array.isArray(ctx.projectTree) && ctx.projectTree.length) {
       const safePaths = ctx.projectTree
-        .map((p) => String(p || '').trim().slice(0, 180))
+        .map((p) => sanitizeContextAttr(p, 180))
         .filter((p) => p && !isProtectedRepoPath(p))
         .slice(0, 450);
       if (safePaths.length) {
@@ -110,22 +143,24 @@ function buildContextUserEnvelope(rawMessages, ctx, rawAttachments = []) {
     }
     if (ctx.selection && String(ctx.selection).trim()) {
       const lineAttr = selStartLine > 0 ? ` lines="${selStartLine}${selEndLine > selStartLine ? `-${selEndLine}` : ''}"` : '';
-      parts.push(`<selection file="${activePath}"${lineAttr}>\n${String(ctx.selection).slice(0, 16000)}\n</selection>`);
+      parts.push(`<selection file="${activePath}"${lineAttr}>\n${neutralizeBoundaryTags(String(ctx.selection).slice(0, 16000))}\n</selection>`);
     } else if (cursorLine > 0 && ctx.currentLineText && String(ctx.currentLineText).trim()) {
-      parts.push(`<cursor file="${activePath}" line="${cursorLine}">\n${String(ctx.currentLineText).slice(0, 500)}\n</cursor>`);
+      parts.push(`<cursor file="${activePath}" line="${cursorLine}">\n${neutralizeBoundaryTags(String(ctx.currentLineText).slice(0, 500))}\n</cursor>`);
     }
     if (ctx.compileLog && String(ctx.compileLog).trim()) {
-      parts.push(`<compile_log>\n${String(ctx.compileLog).slice(-12000)}\n</compile_log>`);
+      parts.push(`<compile_log>\n${neutralizeBoundaryTags(String(ctx.compileLog).slice(-12000))}\n</compile_log>`);
     }
     const files = Array.isArray(ctx.files) ? ctx.files.slice(0, 55) : [];
     let budget = 260_000;
     for (const f of files) {
       if (!f || typeof f.path !== 'string' || typeof f.content !== 'string') continue;
       if (isProtectedRepoPath(f.path)) continue;
-      const chunk = f.content.slice(0, Math.min(60_000, budget));
+      const safePath = sanitizeContextAttr(f.path, 180);
+      if (!safePath) continue;
+      const chunk = neutralizeBoundaryTags(f.content.slice(0, Math.min(60_000, budget)));
       if (!chunk) continue;
       budget -= chunk.length;
-      parts.push(`<project_file path="${f.path.slice(0, 180)}">\n${chunk}\n</project_file>`);
+      parts.push(`<project_file path="${safePath}">\n${chunk}\n</project_file>`);
       if (budget <= 0) break;
     }
   }
@@ -134,19 +169,20 @@ function buildContextUserEnvelope(rawMessages, ctx, rawAttachments = []) {
     const figureNotes = [];
     for (const att of rawAttachments.slice(0, 6)) {
       if (!att || typeof att !== 'object') continue;
-      const name = String(att.name || 'file').replace(/[\r\n"<>]/g, '').slice(0, 140) || 'file';
+      const name = sanitizeContextAttr(att.name || 'file', 140) || 'file';
       const projectPath = typeof att.projectPath === 'string'
-        ? att.projectPath.replace(/[\r\n"<>]/g, '').slice(0, 180)
+        ? sanitizeContextAttr(att.projectPath, 180)
         : '';
       if (att.kind === 'image' && typeof att.dataBase64 === 'string') {
         const mimeType = String(att.mimeType || 'image/png').toLowerCase();
         const b64 = att.dataBase64.replace(/\s+/g, '');
         if (!AI_ALLOWED_IMG_MIMES.has(mimeType) || !b64 || b64.length > imgBudget || !/^[A-Za-z0-9+/=]+$/.test(b64)) continue;
+        if (!hasValidImageMagicBytes(b64, mimeType)) continue;
         imgBudget -= b64.length;
         imageAttachments.push({ name, mimeType, dataBase64: b64 });
         figureNotes.push(`Image #${imageAttachments.length}: ${projectPath || name}${projectPath && name !== projectPath ? ` (${name})` : ''}`);
       } else if (typeof att.content === 'string' && att.content.trim()) {
-        const txt = att.content.slice(0, 60_000);
+        const txt = neutralizeBoundaryTags(att.content.slice(0, 60_000));
         parts.push(`<attached_file name="${name}">\n${txt}\n</attached_file>`);
       }
     }
@@ -246,6 +282,7 @@ function transformProviderSse(upstreamResp, provider, request, env) {
   const hdrs = new Headers({
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-store, no-transform',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
     ...getSecurityHeaders(request, env),
   });
   return new Response(readable, { status: 200, headers: hdrs });
@@ -369,7 +406,7 @@ export async function handleAiRoutes(request, url, env, ip) {
               break;
             }
             copilotError = (j && j.error) || `HTTP_${r.status}`;
-            copilotErrorDetail = (j && j.message) ? String(j.message).slice(0, 600) : '';
+            copilotErrorDetail = (j && j.message) ? sanitizeAiErrorMsg(j.message) : '';
             if (r.status < 500) break;
           } catch (_) {
             copilotError = 'AI_AGENT_UNREACHABLE';
@@ -459,11 +496,19 @@ export async function handleAiRoutes(request, url, env, ip) {
           if (up.status >= 500 && agentUrls.length > 1) continue;
           if (!up.ok) {
             const errTxt = await up.text().catch(() => '');
-            return jsonResp({ error: 'COPILOT_UPSTREAM_ERROR', status: up.status, message: errTxt.slice(0, 300) }, up.status, request, env);
+            let errMsg = '';
+            try {
+              const errJson = JSON.parse(errTxt);
+              errMsg = (errJson && (errJson.message || errJson.error)) || '';
+            } catch (_) {
+              errMsg = errTxt;
+            }
+            return jsonResp({ error: 'COPILOT_UPSTREAM_ERROR', status: up.status, message: sanitizeAiErrorMsg(errMsg) }, up.status, request, env);
           }
           const hdrs = new Headers({
             'Content-Type': 'text/event-stream; charset=utf-8',
             'Cache-Control': 'no-store, no-transform',
+            'Content-Security-Policy': "default-src 'none'; sandbox",
             ...getSecurityHeaders(request, env),
           });
           return new Response(up.body, { status: 200, headers: hdrs });

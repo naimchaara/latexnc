@@ -219,19 +219,36 @@
       return out;
     }
 
-    // Defense-in-depth SVG sanitizer for MathJax output (blocks malicious \href{javascript:...}, <script>, <foreignObject>, on* attrs)
+    // Strict allowlist SVG sanitizer for MathJax output (blocks <script>, <foreignObject>, <animate>, <set>, <style>, <a>, <image>, on*, external href, CSS url())
+    const ALLOWED_MATH_SVG_TAGS = new Set([
+      'svg', 'g', 'path', 'rect', 'line', 'circle', 'ellipse', 'polygon', 'polyline',
+      'defs', 'use', 'text', 'tspan', 'clippath', 'mask', 'symbol', 'title', 'desc',
+    ]);
     function sanitizeMathSvg(svgEl) {
       if (!svgEl || !svgEl.cloneNode) return '';
       const clone = svgEl.cloneNode(true);
-      clone.querySelectorAll('script, foreignObject, iframe, object, embed').forEach((n) => n.remove());
+      if (String(clone.tagName || '').toLowerCase() !== 'svg') return '';
+      const allNodes = Array.from(clone.querySelectorAll('*'));
+      for (const el of allNodes) {
+        const tag = String(el.tagName || '').toLowerCase();
+        if (!ALLOWED_MATH_SVG_TAGS.has(tag)) {
+          el.remove();
+        }
+      }
       const walk = [clone, ...clone.querySelectorAll('*')];
       for (const el of walk) {
+        const tag = String(el.tagName || '').toLowerCase();
         for (const attr of Array.from(el.attributes || [])) {
           const name = attr.name.toLowerCase();
-          if (name.startsWith('on')) {
+          const val = String(attr.value || '').trim();
+          if (name.startsWith('on') || name === 'src' || name === 'srcdoc' || name === 'formaction' || name === 'action') {
             el.removeAttribute(attr.name);
           } else if (name === 'href' || name === 'xlink:href') {
-            if (!String(attr.value || '').trim().startsWith('#')) {
+            if (tag !== 'use' || !/^#[A-Za-z0-9_.:-]+$/.test(val)) {
+              el.removeAttribute(attr.name);
+            }
+          } else if (name === 'style') {
+            if (/url\s*\(|expression\s*\(|@import|javascript:|data:/i.test(val)) {
               el.removeAttribute(attr.name);
             }
           }

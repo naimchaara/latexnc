@@ -741,11 +741,7 @@
     -webkit-text-fill-color: transparent; outline: none;
     overflow: hidden;
   }
-  .ed-theme-dark .code-area,
-  .ed-theme-monokai .code-area,
-  .ed-theme-solarized .code-area,
-  .ed-theme-nord .code-area,
-  .ed-theme-dracula .code-area { caret-color: #FFFFFF; }
+  .ed-theme-dark .code-area { caret-color: #FFFFFF; }
   .code-shell.has-custom-caret:not(.ime-composing) .code-area { caret-color: transparent !important; }
   @keyframes lncCaretBlinkA {
     0%, 48% { opacity: 1; }
@@ -768,13 +764,7 @@
   }
   .code-caret.visible { display: block; }
   .code-caret.blink-alt { animation-name: lncCaretBlinkB; }
-  .ed-theme-dark .code-caret,
-  .ed-theme-monokai .code-caret,
-  .ed-theme-solarized .code-caret,
-  .ed-theme-nord .code-caret,
-  .ed-theme-dracula .code-caret {
-    background: #FFFFFF;
-  }
+  .ed-theme-dark .code-caret { background: #FFFFFF; }
   ::selection { background: rgba(10, 115, 255, 0.28); }
   .code-area:focus, .code-area:focus-visible { outline: none !important; box-shadow: none !important; border: none !important; }
   .code-area::selection { background: var(--ed-selection); color: transparent; }

@@ -295,21 +295,25 @@ export function isGhRouteWhitelisted(method, decodedPath, env) {
 
 // Phase 3: Protected repository paths (only the verified repo owner may create/modify/delete these)
 export function isProtectedRepoPath(rawPath) {
-  let s = String(rawPath || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+  let s = String(rawPath || '').replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
   try { s = decodeURIComponent(s); } catch (_) {}
+  s = s.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
   const p = s.toLowerCase();
   if (!p) return false;
   if (p === '.github' || p.startsWith('.github/')) return true;
   if (p === '.latexnc-rt-key.json') return true;
-  if (/(^|\/)(wrangler\.(toml|jsonc?)|_headers|_redirects|deploy\.sh|\.gitlab-ci\.yml)$/i.test(p)) return true;
-  if (/^worker\/(src\/index\.js|wrangler\.toml|public\/_headers|scripts\/sync-assets\.mjs)$/i.test(p)) return true;
+  if (/(^|\/)(wrangler\.(toml|jsonc?)|_headers|_redirects|deploy\.sh|\.gitlab-ci\.yml|dockerfile)$/i.test(p)) return true;
+  if (/^worker\/(src\/.+|wrangler\.(toml|jsonc?)|public\/(?:_headers|_redirects)|scripts\/.+|package\.json)$/i.test(p)) return true;
+  if (/^web\/scripts\/.+$/i.test(p)) return true;
+  if (/^(?:compiler|ai-agent)\/(?:server\.mjs|dockerfile|package\.json)$/i.test(p)) return true;
+  if (p === 'package.json') return true;
   return false;
 }
 
 export function isRealtimeKeyPath(rawPath) {
-  let s = String(rawPath || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+  let s = String(rawPath || '').replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
   try { s = decodeURIComponent(s); } catch (_) {}
-  return s.toLowerCase() === '.latexnc-rt-key.json';
+  return s.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/+/, '').replace(/^\.\//, '').toLowerCase() === '.latexnc-rt-key.json';
 }
 
 export function collectProtectedMapFromTree(treeArr) {
@@ -333,7 +337,14 @@ export function collectProtectedMapFromTree(treeArr) {
 export function verifyProtectedMapTransition(currentProtMap, nextProtMap, { allowRtKeyCreate = false } = {}) {
   for (const [k, cur] of currentProtMap.entries()) {
     const nxt = nextProtMap.get(k);
-    if (!nxt || !nxt.sha || nxt.sha !== cur.sha || nxt.hasContentOverride || (nxt.mode && nxt.mode !== cur.mode)) {
+    if (
+      !nxt
+      || !nxt.sha
+      || nxt.sha !== cur.sha
+      || nxt.hasContentOverride
+      || (nxt.path && cur.path && nxt.path !== cur.path)
+      || (nxt.mode && nxt.mode !== cur.mode)
+    ) {
       return false;
     }
   }

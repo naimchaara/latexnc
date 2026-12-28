@@ -58,6 +58,26 @@ function timingSafeStrEq(a, b) {
   return crypto.timingSafeEqual(ba, bb);
 }
 
+function hasValidImageMagic(buf, mime) {
+  if (!buf || buf.length < 4) return false;
+  if (mime === 'image/png') return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  if (mime === 'image/jpeg') return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  if (mime === 'image/gif') return buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38;
+  if (mime === 'image/webp') {
+    return buf.length >= 12
+      && buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46
+      && buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50;
+  }
+  return false;
+}
+
+function sanitizeAgentErr(raw, maxLen = 320) {
+  return String(raw || '')
+    .replace(/\b(?:gh[a-z]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|sk-(?:ant-)?[A-Za-z0-9_-]{12,}|AIza[0-9A-Za-z_-]{20,})\b/g, '[REDACTED]')
+    .replace(/\/tmp\/lnc-cp-[A-Za-z0-9_.-]+/g, '<sandbox>')
+    .slice(0, maxLen);
+}
+
 function sendJson(res, status, obj) {
   if (res.writableEnded || res.destroyed) return;
   const body = JSON.stringify(obj);
@@ -224,7 +244,7 @@ const server = http.createServer(async (req, res) => {
         const models = await existingInFlight;
         return sendJson(res, 200, { ok: true, models, cached: true });
       } catch (err) {
-        const msg = String(err && err.message || 'COPILOT_MODELS_FAILED').slice(0, 600);
+        const msg = sanitizeAgentErr(err && err.message || 'COPILOT_MODELS_FAILED', 400);
         const isNoSub = /no active.*subscription|not enabled.*copilot|entitlement|copilot.*plan|403|forbidden/i.test(msg);
         const isAuthErr = /401|unauthorized|bad credentials|not authenticated/i.test(msg);
         return sendJson(res, isNoSub || isAuthErr ? 403 : 502, {
@@ -294,7 +314,7 @@ const server = http.createServer(async (req, res) => {
       const models = await fetchPromise;
       return sendJson(res, 200, { ok: true, models });
     } catch (err) {
-      const msg = String(err && err.message || 'COPILOT_MODELS_FAILED').slice(0, 600);
+      const msg = sanitizeAgentErr(err && err.message || 'COPILOT_MODELS_FAILED', 400);
       console.error(`[ai-agent] /ai/models failed (uid=${auth.userId}, tokPrefix=${tokPrefix}):`, msg);
       const isNoSub = /no active.*subscription|not enabled.*copilot|entitlement|copilot.*plan|403|forbidden/i.test(msg);
       const isAuthErr = /401|unauthorized|bad credentials|not authenticated/i.test(msg);
@@ -355,6 +375,9 @@ const server = http.createServer(async (req, res) => {
     };
     req.on('close', () => {
       if (!res.writableEnded) abortActiveRun('CLIENT_DISCONNECTED');
+    });
+    res.on('error', () => {
+      abortActiveRun('RES_ERROR');
     });
 
     res.writeHead(200, {
@@ -494,6 +517,7 @@ const server = http.createServer(async (req, res) => {
               if (!b64 || b64.length > 3 * 1024 * 1024 || !/^[A-Za-z0-9+/=]+$/.test(b64)) return;
               const buf = Buffer.from(b64, 'base64');
               if (!buf.length || buf.length > MAX_IMG_BYTES || totalImgBytes + buf.length > MAX_TOTAL_IMG_BYTES) return;
+              if (!hasValidImageMagic(buf, mime)) return;
               totalImgBytes += buf.length;
               const safeBase = String(a.name || `img_${idx}`).replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '').slice(0, 50) || `img_${idx}`;
               const fname = safeBase.toLowerCase().endsWith(ext) ? `${idx}_${safeBase}` : `${idx}_${safeBase}${ext}`;
@@ -566,7 +590,7 @@ const server = http.createServer(async (req, res) => {
       });
     } catch (err) {
       if (!closed) {
-        const msg = String(err && err.message || 'COPILOT_CHAT_FAILED').slice(0, 320);
+        const msg = sanitizeAgentErr(err && err.message || 'COPILOT_CHAT_FAILED', 320);
         console.error(`[ai-agent] /ai/chat failed (uid=${auth.userId}, tokPrefix=${auth.userToken.slice(0, 4)}):`, msg);
         emit({ error: 'COPILOT_CHAT_FAILED', message: msg });
       }

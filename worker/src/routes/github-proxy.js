@@ -158,22 +158,35 @@ export async function handleGithubProxyRoutes(request, url, env, ip) {
     let touchesStrictProtected = false;
     let hasNonBlobOrSpecialMode = false;
     const rtKeyEntries = [];
+    const seenTreePaths = new Set();
     const incomingProtMap = new Map();
     for (const entry of treeBody.tree) {
       if (!entry || typeof entry.path !== 'string' || !entry.path.trim()) {
         return jsonResp({ error: 'INVALID_TREE_PATH' }, 400, request, env);
       }
       const ep = entry.path;
-      if (ep.startsWith('/') || ep.includes('\\') || ep.split('/').some((seg) => seg === '.' || seg === '..')) {
+      if (
+        ep.startsWith('/')
+        || ep.endsWith('/')
+        || ep.includes('\\')
+        || /[\x00-\x1f\x7f]/.test(ep)
+        || ep.split('/').some((seg) => !seg || seg === '.' || seg === '..')
+      ) {
         return jsonResp({ error: 'INVALID_TREE_PATH' }, 400, request, env);
       }
+      const normKey = ep.replace(/^\/+/, '').replace(/^\.\//, '').toLowerCase();
+      if (seenTreePaths.has(normKey)) {
+        // Block duplicate or case-colliding entries (prevents masking malicious protected path with a second valid entry)
+        auditLog({ event: 'git_tree_duplicate_path_denied', caller: auth.user.login, userId: auth.user.id, repo: `${tOwner}/${tRepo}`, path: ep, ip });
+        return jsonResp({ error: isProtectedRepoPath(ep) ? 'FORBIDDEN_PROTECTED_PATH' : 'DUPLICATE_TREE_PATH' }, isProtectedRepoPath(ep) ? 403 : 400, request, env);
+      }
+      seenTreePaths.add(normKey);
       const eType = entry.type ? String(entry.type) : 'blob';
       const eMode = entry.mode ? String(entry.mode) : '100644';
       if (eType !== 'blob' || !['100644', '100755'].includes(eMode)) {
         hasNonBlobOrSpecialMode = true;
       }
       if (isProtectedRepoPath(ep)) {
-        const normKey = ep.replace(/^\/+/, '').replace(/^\.\//, '').toLowerCase();
         incomingProtMap.set(normKey, {
           path: ep,
           sha: entry.sha === null ? null : String(entry.sha || ''),
@@ -283,12 +296,38 @@ export async function handleGithubProxyRoutes(request, url, env, ip) {
         return jsonResp({ error: 'PROTECTED_TREE_CHECK_UNAVAILABLE' }, 503, request, env);
       }
       const nextProtMap = collectProtectedMapFromTree(nextTreeRes.json.tree);
-      const okBranchTransition = verifyProtectedMapTransition(curState.protMap, nextProtMap, {
+      const hasSpecialProtectedItem = nextTreeRes.json.tree.some((item) => (
+        item
+        && typeof item.path === 'string'
+        && isProtectedRepoPath(item.path)
+        && ((item.type && item.type !== 'blob') || (item.mode && !['100644', '100755'].includes(String(item.mode))))
+      ));
+      const okBranchTransition = !hasSpecialProtectedItem && verifyProtectedMapTransition(curState.protMap, nextProtMap, {
         allowRtKeyCreate: Boolean(own.canWrite && !curState.protMap.has('.latexnc-rt-key.json')),
       });
       if (!okBranchTransition) {
         auditLog({ event: 'git_ref_protected_denied', caller: auth.user.login, userId: auth.user.id, repo: `${rOwner}/${rRepo}`, branch: rBranch, ip });
         return jsonResp({ error: 'FORBIDDEN_PROTECTED_PATH', message: 'Ce commit modifie ou supprime un fichier protégé (.github/, .latexnc-rt-key.json ou déploiement).' }, 403, request, env);
+      }
+    }
+  }
+
+  // Workflow dispatch guard: non-owners may ONLY trigger compile.yml (with no arbitrary inputs)
+  const wfDispatchM = request.method === 'POST'
+    ? norm.decoded.match(new RegExp(`^/repos/(${SEG})/(${SEG})/actions/workflows/(${SEG})/dispatches$`))
+    : null;
+  if (wfDispatchM) {
+    const [, wfOwner, wfRepo, wfId] = wfDispatchM;
+    const own = await verifyRepoOwner(wfOwner, wfRepo, auth);
+    if (!own.ok) {
+      let wfBody = null;
+      try { wfBody = JSON.parse(reqBody || '{}'); } catch (_) {
+        return jsonResp({ error: 'INVALID_JSON' }, 400, request, env);
+      }
+      const hasInputs = Boolean(wfBody && wfBody.inputs && typeof wfBody.inputs === 'object' && Object.keys(wfBody.inputs).length > 0);
+      if (String(wfId).toLowerCase() !== 'compile.yml' || hasInputs) {
+        auditLog({ event: 'workflow_dispatch_denied', caller: auth.user.login, userId: auth.user.id, repo: `${wfOwner}/${wfRepo}`, workflow: wfId, ip });
+        return jsonResp({ error: 'FORBIDDEN_WORKFLOW_DISPATCH', message: 'Seul le workflow compile.yml peut être déclenché par un collaborateur.' }, 403, request, env);
       }
     }
   }
@@ -304,9 +343,12 @@ export async function handleGithubProxyRoutes(request, url, env, ip) {
     },
     body: reqBody,
   });
-  const outBody = await ghRes.arrayBuffer();
+  const isNullBodyStatus = ghRes.status === 204 || ghRes.status === 205 || ghRes.status === 304;
+  const outBody = isNullBodyStatus ? null : await ghRes.arrayBuffer();
   const respHeaders = new Headers(getSecurityHeaders(request, env));
-  respHeaders.set('Content-Type', sanitizeProxyContentType(ghRes.headers.get('Content-Type'), ['application/json'], 'application/json; charset=utf-8'));
+  if (!isNullBodyStatus) {
+    respHeaders.set('Content-Type', sanitizeProxyContentType(ghRes.headers.get('Content-Type'), ['application/json'], 'application/json; charset=utf-8'));
+  }
   respHeaders.set('Cache-Control', 'no-store');
   respHeaders.set('Content-Security-Policy', "default-src 'none'; sandbox");
   if (ghRes.headers.get('Link')) respHeaders.set('Link', ghRes.headers.get('Link'));

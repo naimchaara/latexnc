@@ -35,7 +35,7 @@
             login,
             githubId: (iss.user && iss.user.id) || (prev && prev.githubId) || null,
             name: meta.name || (prev && prev.name) || '',
-            avatar: meta.avatar_url || (iss.user && iss.user.avatar_url) || `https://github.com/${encodeURIComponent(login)}.png?size=64`,
+            avatar: safeAvatarUrl((iss.user && iss.user.avatar_url) || meta.avatar_url, login),
             issueNumber: iss.number,
             banned: isBanned || Boolean(prev && prev.banned),
             banIssueNumber: prev && prev.banIssueNumber,
@@ -53,7 +53,7 @@
             login,
             githubId: gid,
             name: (prev && prev.name) || '',
-            avatar: (prev && prev.avatar) || (banIdM[2] ? `https://github.com/${encodeURIComponent(banIdM[2])}.png?size=64` : ''),
+            avatar: safeAvatarUrl(prev && prev.avatar, banIdM[2] || ''),
             issueNumber: prev && prev.issueNumber,
             banned: true,
             banIssueNumber: iss.number,
@@ -66,7 +66,7 @@
           byLogin.set(key, {
             login,
             name: (prev && prev.name) || '',
-            avatar: (prev && prev.avatar) || `https://github.com/${encodeURIComponent(login)}.png?size=64`,
+            avatar: safeAvatarUrl(prev && prev.avatar, login),
             issueNumber: prev && prev.issueNumber,
             banned: true,
             banIssueNumber: iss.number,
@@ -138,7 +138,8 @@
     $('app-view').style.display = 'flex';
     $('user-login').textContent = `@${state.user.login}`;
     if ($('acct-menu-login')) $('acct-menu-login').textContent = `@${state.user.login}`;
-    if (state.user.avatar_url) { $('user-avatar').src = state.user.avatar_url; $('user-avatar').style.display = 'inline-block'; if ($('user-avatar-fallback')) $('user-avatar-fallback').style.display = 'none'; }
+    const safeUserAvatar = safeAvatarUrl(state.user.avatar_url, state.user.login);
+    if (safeUserAvatar) { $('user-avatar').src = safeUserAvatar; $('user-avatar').style.display = 'inline-block'; if ($('user-avatar-fallback')) $('user-avatar-fallback').style.display = 'none'; }
     $('user-role-pill').className = 'pill ' + (state.isSiteAdmin ? 'pill-owner' : 'pill-write');
     $('user-role-pill').textContent = state.isSiteAdmin ? 'Admin' : 'Membre';
     $('tab-btn-requests').style.display = 'inline-flex';

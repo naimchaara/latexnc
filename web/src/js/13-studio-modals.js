@@ -300,7 +300,7 @@
         const card = document.createElement('div');
         card.className = 'ver-card';
         const author = (c.author && c.author.login) || (c.commit && c.commit.author && c.commit.author.name) || 'équipe';
-        const avatar = (c.author && c.author.avatar_url) || '';
+        const avatar = safeAvatarUrl(c.author && c.author.avatar_url, (c.author && c.author.login) || '');
         const dt = c.commit && c.commit.author && c.commit.author.date ? new Date(c.commit.author.date).toLocaleString() : '';
         card.innerHTML = `
           <div style="display:flex;align-items:center;gap:6px;">
@@ -437,8 +437,9 @@
     for (const u of candidates) {
       const card = document.createElement('div');
       card.className = 'profile-card' + (selVal === u.login.toLowerCase() ? ' selected' : '');
+      const uAvatar = safeAvatarUrl(u.avatar, u.login);
       card.innerHTML = `
-        <img class="avatar" src="${esc(u.avatar)}" alt="" />
+        ${uAvatar ? `<img class="avatar" src="${esc(uAvatar)}" alt="" />` : ''}
         <div class="pinfo">
           <div class="plogin notranslate" translate="no">@${esc(u.login)}</div>
           ${u.name ? `<div class="pname notranslate" translate="no">${esc(u.name)}</div>` : ''}
@@ -489,9 +490,10 @@
         const row = document.createElement('div');
         row.className = 'row-item';
         row.style.padding = '7px 10px';
+        const aAvatar = safeAvatarUrl(a.avatar, a.login);
         row.innerHTML = `
           <div style="display:flex;align-items:center;gap:8px;">
-            <img class="avatar" src="${esc(a.avatar)}" alt="" />
+            ${aAvatar ? `<img class="avatar" src="${esc(aAvatar)}" alt="" />` : ''}
             <strong class="notranslate" translate="no">@${esc(a.login)}</strong>
             ${a.pending ? '<span class="pill pill-read">En attente</span>' : '<span class="pill pill-write">Actif</span>'}
           </div>
@@ -602,8 +604,9 @@
         const isSel = selectedDirUsers.has(u.login);
         const card = document.createElement('div');
         card.className = 'profile-card' + (isSel ? ' selected' : '');
+        const uAvatar = safeAvatarUrl(u.avatar, u.login);
         card.innerHTML = `
-          <img class="avatar" src="${esc(u.avatar)}" alt="" />
+          ${uAvatar ? `<img class="avatar" src="${esc(uAvatar)}" alt="" />` : ''}
           <div class="pinfo">
             <div class="plogin notranslate" translate="no">@${esc(u.login)}</div>
             ${u.name ? `<div class="pname notranslate" translate="no">${esc(u.name)}</div>` : ''}
@@ -721,9 +724,10 @@
       const isMe = u.login.toLowerCase() === myL;
       const row = document.createElement('div');
       row.className = 'row-item';
+      const uAvatar = safeAvatarUrl(u.avatar, u.login);
       row.innerHTML = `
         <div style="display:flex;align-items:center;gap:10px;">
-          <img class="avatar" src="${esc(u.avatar)}" alt="" />
+          ${uAvatar ? `<img class="avatar" src="${esc(uAvatar)}" alt="" />` : ''}
           <div>
             <strong class="notranslate" translate="no">@${esc(u.login)}</strong>
             ${u.name ? `<span style="font-size:12px;color:var(--text-3);margin-left:6px;">${esc(u.name)}</span>` : ''}

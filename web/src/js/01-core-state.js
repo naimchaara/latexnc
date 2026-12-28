@@ -87,6 +87,22 @@
   function safeHexColor(c) {
     return /^#[0-9a-fA-F]{6}$/.test(String(c || '')) ? c : '#2B7DE9';
   }
+  function safeAvatarUrl(rawUrl, fallbackLogin = '') {
+    const s = String(rawUrl || '').trim();
+    if (s) {
+      try {
+        const u = new URL(s);
+        if (u.protocol === 'https:' && u.hostname === 'avatars.githubusercontent.com' && !u.username && !u.password) {
+          return u.href;
+        }
+      } catch (_) {}
+    }
+    const cleanLogin = String(fallbackLogin || '').trim().replace(/^@/, '');
+    if (/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,38})$/.test(cleanLogin)) {
+      return `https://github.com/${encodeURIComponent(cleanLogin)}.png?size=64`;
+    }
+    return '';
+  }
 
   function b64ToUtf8(b64) {
     const bin = atob(String(b64 || '').replace(/\s+/g, ''));

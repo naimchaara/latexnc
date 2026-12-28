@@ -606,9 +606,11 @@ class CollabManager {
         try { fs.rmSync(stageDir, { recursive: true, force: true }); } catch (_) {}
       };
       if (process.platform === 'win32') {
-        const esc = (s) => String(s).replace(/'/g, "''");
-        const ps = `$ProgressPreference='SilentlyContinue'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory('${esc(stageDir)}', '${esc(destZip)}')`;
-        const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true });
+        const ps = "$ProgressPreference='SilentlyContinue'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory($env:LNC_PS_SRC, $env:LNC_PS_DEST)";
+        const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+          windowsHide: true,
+          env: { ...process.env, LNC_PS_SRC: stageDir, LNC_PS_DEST: destZip },
+        });
         let errOut = '';
         child.stderr.on('data', (d) => { errOut += d.toString('utf8'); });
         child.on('close', (code) => {

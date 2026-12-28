@@ -122,7 +122,7 @@ async function readBody(req) {
 }
 
 const DISALLOWED_UPLOAD_EXT_RE = /\.(?:bcf|aux|bbl|blg|log|fls|fdb_latexmk|synctex(?:\.gz)?|toc|out|nav|snm|idx|ilg|ind|lof|lot|ini|cnf)$/i;
-const DISALLOWED_UPLOAD_BASENAME_RE = /^(?:biber\.conf|texmf\.cnf|pdflatex\.ini|\.latexmkrc|latexmkrc)$/i;
+const DISALLOWED_UPLOAD_BASENAME_RE = /^(?:\.?biber\.conf|texmf\.cnf|texmfcnf\.lua|(?:pdf|xe|lua)(?:la)?tex\.ini|\.latexmkrc|latexmkrc)$/i;
 
 function isDisallowedUploadPath(relPath) {
   const base = path.basename(String(relPath || '')).toLowerCase();
@@ -141,15 +141,30 @@ function isSafeLocalRelRef(rawRef, cwd) {
 }
 
 function validateBcfDatasources(bcfTxt, cwd) {
-  const re = /<bcf:datasource\b[^>]*>([\s\S]*?)<\/bcf:datasource>/gi;
+  const src = String(bcfTxt || '');
+  // Block XML XXE / DOCTYPE / ENTITY injection and dangerous biber directory/glob control options
+  if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(src)) return false;
+  if (/<bcf:key\b[^>]*>\s*(?:input_directory|output_directory|glob)\s*<\/bcf:key>/i.test(src)) return false;
+  const re = /<bcf:datasource\b([^>]*)>([\s\S]*?)<\/bcf:datasource>/gi;
   let m;
-  while ((m = re.exec(String(bcfTxt || ''))) !== null) {
-    const val = m[1].trim();
+  while ((m = re.exec(src)) !== null) {
+    const attrs = m[1] || '';
+    const val = m[2].trim();
+    if (/\bremote\s*=/i.test(attrs)) return false;
+    const typeM = attrs.match(/\btype\s*=\s*["']([^"']*)["']/i);
+    if (typeM && typeM[1].trim().toLowerCase() !== 'file') return false;
+    // Reject XML character/entity references (&...;) inside datasource path so encoded traversal cannot slip past path check
+    if (/&(?:#\d+|#x[0-9a-f]+|[a-zA-Z][a-zA-Z0-9._-]*);/i.test(val)) return false;
     if (!isSafeLocalRelRef(val, cwd)) return false;
   }
-  // Also reject any remote= or absolute path attribute inside <bcf:datasource ...>
-  if (/<bcf:datasource\b[^>]*\bremote\s*=/i.test(String(bcfTxt || ''))) return false;
   return true;
+}
+
+function sanitizeCompilerLogs(rawLogs, workDir) {
+  let out = String(rawLogs || '');
+  if (workDir) out = out.split(workDir).join('.');
+  out = out.split(CACHE_ROOT).join('<cache>').split(SHARED_TEXMFVAR).join('<texmf>');
+  return out;
 }
 
 function validateAuxBibRefs(auxTxt, cwd) {
@@ -459,7 +474,7 @@ const server = http.createServer(async (req, res) => {
         projectCache.delete(cacheId);
         await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
       }
-      return sendJson(res, 422, { error: 'COMPILE_FAILED', logs: logTxt || 'No output PDF generated.' });
+      return sendJson(res, 422, { error: 'COMPILE_FAILED', logs: sanitizeCompilerLogs(logTxt || 'No output PDF generated.', workDir) });
     } finally {
       releaseCompileSlot();
       if (!useCache && workDir) {

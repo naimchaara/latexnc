@@ -971,10 +971,11 @@ jobs:
         `;
       }).join('');
 
+      const safeGrpAvatar = safeAvatarUrl(grp.avatar, grp.inviter);
       box.innerHTML = `
         <div style="display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;">
           <div style="display:flex;align-items:center;gap:8px;">
-            ${grp.avatar ? `<img class="avatar" src="${esc(grp.avatar)}" alt="" />` : ''}
+            ${safeGrpAvatar ? `<img class="avatar" src="${esc(safeGrpAvatar)}" alt="" />` : ''}
             <div>
               <strong class="notranslate" translate="no">@${esc(grp.inviter)}</strong>
               <div style="font-size:11.5px;color:var(--text-2);">${isEn ? `invited you to ${grp.items.length} project(s) — uncheck any you wish to decline` : `vous invite sur ${grp.items.length} projet(s) — décochez ceux que vous ne voulez pas rejoindre`}</div>

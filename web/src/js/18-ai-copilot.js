@@ -90,22 +90,23 @@
     }
     const getVendorSvg = (provider, modelId = '') => AI_VENDOR_SVG[getModelVendorKey(provider, modelId)] || AI_VENDOR_SVG.generic;
 
-    const isEn = () => {
-      if (document.documentElement.lang === 'en') return true;
-      if (typeof window.uiT === 'function') return document.documentElement.lang === 'en';
-      try { return localStorage.getItem('latexnc_ui_lang') === 'en'; } catch (_) { return false; }
-    };
+    const isEn = () => window.getUiLang() === 'en';
     const T = (fr, en) => (isEn() ? en : fr);
     const canWrite = () => Boolean(state.activeRepo && state.activeRepo.canWrite);
 
     // Hard client-side guard matching Worker protected paths (defense-in-depth against prompt injection)
     const isProtectedAiPath = (rawPath) => {
-      const s = String(rawPath || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '').replace(/^\.\//, '');
+      let s = String(rawPath || '').replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/+/, '').replace(/\/+$/, '').replace(/^\.\//, '');
+      try { s = decodeURIComponent(s); } catch (_) {}
+      s = s.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/+/, '').replace(/\/+$/, '').replace(/^\.\//, '');
       const p = s.toLowerCase();
-      if (!p || p.includes('\0') || p.split('/').some((seg) => !seg || seg === '.' || seg === '..')) return true;
+      if (!p || p.length > 200 || /[\x00-\x1f\x7f]/.test(p) || p.split('/').some((seg) => !seg || seg === '.' || seg === '..')) return true;
       if (p === '.github' || p.startsWith('.github/') || p === '.latexnc-rt-key.json') return true;
-      if (/(^|\/)(wrangler\.(toml|jsonc?)|_headers|_redirects|deploy\.sh|\.gitlab-ci\.yml)$/i.test(p)) return true;
-      if (/^worker\/(src\/index\.js|wrangler\.toml|public\/_headers|scripts\/sync-assets\.mjs)$/i.test(p)) return true;
+      if (/(^|\/)(wrangler\.(toml|jsonc?)|_headers|_redirects|deploy\.sh|\.gitlab-ci\.yml|dockerfile)$/i.test(p)) return true;
+      if (/^worker\/(src\/.+|wrangler\.(toml|jsonc?)|public\/(?:_headers|_redirects)|scripts\/.+|package\.json)$/i.test(p)) return true;
+      if (/^web\/scripts\/.+$/i.test(p)) return true;
+      if (/^(?:compiler|ai-agent)\/(?:server\.mjs|dockerfile|package\.json)$/i.test(p)) return true;
+      if (p === 'package.json') return true;
       return false;
     };
 
