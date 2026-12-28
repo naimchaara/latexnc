@@ -4064,7 +4064,7 @@ jobs:
           { transform: `translate3d(${finalX}px, ${snapPx(finalY + glideShiftY)}px, 0)` },
           { transform: `translate3d(${finalX}px, ${finalY}px, 0)` },
         ],
-        { duration: 60, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+        { duration: 45, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
       );
       caretGlideAnim.onfinish = () => { caretGlideAnim = null; };
     }
@@ -4163,7 +4163,7 @@ jobs:
     const shell = $('code-shell');
     if (!ed || !shell) return 0;
     const lineH = parseFloat(getComputedStyle(ed).lineHeight) || (codeFontSize * 1.52);
-    // Ultra-subtle, fast micro-glide (~20% of line height, max 4px, 60ms) strictly on rows BELOW the split
+    // Ultra-subtle, fast micro-glide (~20% of line height, max 4px, 45ms) strictly on rows BELOW the split
     const dist = Math.min(4, Math.max(2.5, Math.round(lineH * 0.20 * 2) / 2));
     const shiftY = deltaLines > 0 ? -dist : dist;
     const startIdx = deltaLines > 0 ? Math.max(0, activeLn - 1) : Math.max(0, activeLn);
@@ -4177,7 +4177,7 @@ jobs:
       { transform: `translate3d(0, ${shiftY}px, 0)` },
       { transform: 'translate3d(0, 0, 0)' },
     ];
-    const animOpts = { duration: 60, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
+    const animOpts = { duration: 45, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
     let animated = 0;
     for (let i = startIdx; i < total && animated < 55; i++) {
       const hlRow = hl.children[i];
