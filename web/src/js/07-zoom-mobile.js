@@ -293,6 +293,12 @@
           viewport: vp,
         });
         await tl.render();
+        if (!card.isConnected) return;
+        const eoc = document.createElement('div');
+        eoc.className = 'endOfContent';
+        card._textLayer.appendChild(eoc);
+        card._textLayerInst = tl;
+        card._textScale = vp.scale;
       }
       card._textBuilt = true;
     } catch (_) {}
@@ -323,14 +329,24 @@
       for (const idx of order) {
         if (seq !== pdfCrispSeq || pdfIsZooming || wrap.classList.contains('zooming')) return;
         const card = cards[idx];
-        if (!card || card._textBuilt || !card._pageNum) continue;
+        if (!card || !card._pageNum) continue;
+        const curScale = (card._fitBase || 1) * state.pdfZoom;
+        const needsUpdate = card._textBuilt && card._textLayerInst
+          && typeof card._textLayerInst.update === 'function'
+          && Math.abs((card._textScale || 0) - curScale) / Math.max(0.01, curScale) > 0.02;
+        if (card._textBuilt && !needsUpdate) continue;
         try {
           const page = await pdf.getPage(card._pageNum);
           if (seq !== pdfCrispSeq || pdfIsZooming || wrap.classList.contains('zooming')) return;
-          const curScale = (card._fitBase || 1) * state.pdfZoom;
           card._curScale = curScale;
           const vp = page.getViewport({ scale: curScale });
-          await ensurePdfCardTextLayer(card, page, vp);
+          if (needsUpdate) {
+            card.style.setProperty('--total-scale-factor', String(curScale));
+            card._textLayerInst.update({ viewport: vp });
+            card._textScale = curScale;
+          } else {
+            await ensurePdfCardTextLayer(card, page, vp);
+          }
         } catch (_) {}
         if (seq !== pdfCrispSeq || pdfIsZooming) return;
         await new Promise((r) => setTimeout(r, 8));

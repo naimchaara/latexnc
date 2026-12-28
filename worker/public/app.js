@@ -4698,6 +4698,12 @@ jobs:
           viewport: vp,
         });
         await tl.render();
+        if (!card.isConnected) return;
+        const eoc = document.createElement('div');
+        eoc.className = 'endOfContent';
+        card._textLayer.appendChild(eoc);
+        card._textLayerInst = tl;
+        card._textScale = vp.scale;
       }
       card._textBuilt = true;
     } catch (_) {}
@@ -4728,14 +4734,24 @@ jobs:
       for (const idx of order) {
         if (seq !== pdfCrispSeq || pdfIsZooming || wrap.classList.contains('zooming')) return;
         const card = cards[idx];
-        if (!card || card._textBuilt || !card._pageNum) continue;
+        if (!card || !card._pageNum) continue;
+        const curScale = (card._fitBase || 1) * state.pdfZoom;
+        const needsUpdate = card._textBuilt && card._textLayerInst
+          && typeof card._textLayerInst.update === 'function'
+          && Math.abs((card._textScale || 0) - curScale) / Math.max(0.01, curScale) > 0.02;
+        if (card._textBuilt && !needsUpdate) continue;
         try {
           const page = await pdf.getPage(card._pageNum);
           if (seq !== pdfCrispSeq || pdfIsZooming || wrap.classList.contains('zooming')) return;
-          const curScale = (card._fitBase || 1) * state.pdfZoom;
           card._curScale = curScale;
           const vp = page.getViewport({ scale: curScale });
-          await ensurePdfCardTextLayer(card, page, vp);
+          if (needsUpdate) {
+            card.style.setProperty('--total-scale-factor', String(curScale));
+            card._textLayerInst.update({ viewport: vp });
+            card._textScale = curScale;
+          } else {
+            await ensurePdfCardTextLayer(card, page, vp);
+          }
         } catch (_) {}
         if (seq !== pdfCrispSeq || pdfIsZooming) return;
         await new Promise((r) => setTimeout(r, 8));
@@ -7606,11 +7622,13 @@ jobs:
 
     const candidates = [];
     if (state.activeFile && /\.tex$/i.test(state.activeFile)) {
-      candidates.push({ path: state.activeFile, content: $('code-editor').value || '' });
+      const activeSrc = typeof getEditorFullText === 'function' ? getEditorFullText() : ($('code-editor').value || '');
+      candidates.push({ path: state.activeFile, content: activeSrc });
     }
     const otherTex = (state.files || []).filter((f) => /\.tex$/i.test(f.path) && f.path !== state.activeFile).slice(0, 12);
     for (const f of otherTex) {
-      if (f._cachedText != null) candidates.push({ path: f.path, content: f._cachedText });
+      const cached = (state.fileCache && state.fileCache.get(f.path) && state.fileCache.get(f.path).text) ?? f._cachedText;
+      if (cached != null) candidates.push({ path: f.path, content: cached });
     }
 
     const targetRatio = totalPages > 0 ? (pageNum - 0.5) / totalPages : 0.5;
@@ -7643,9 +7661,21 @@ jobs:
     return best;
   }
 
-  async function handleWebPdfReverseJump(pageNum, xPt, yPt) {
+  async function handleWebPdfReverseJump(pageNum, xPt, yPt, domWord = '', domPhrase = '') {
     if (window.getSelection) window.getSelection().removeAllRanges();
-    const { word, phrase } = extractWordAtPdfPoint(pageNum, xPt, yPt);
+    // Ensure page text cache is populated even if user clicked before idle text pass ran
+    const card = (state.pdfCards || [])[pageNum - 1];
+    if (card && !card._textBuilt && state.pdfDoc && typeof ensurePdfCardTextLayer === 'function') {
+      try {
+        const page = await state.pdfDoc.getPage(pageNum);
+        const curScale = (card._fitBase || 1) * state.pdfZoom;
+        await ensurePdfCardTextLayer(card, page, page.getViewport({ scale: curScale }));
+      } catch (_) {}
+    }
+    const extracted = extractWordAtPdfPoint(pageNum, xPt, yPt);
+    const cleanDomWord = String(domWord || '').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    const word = cleanDomWord.length >= 2 ? cleanDomWord : extracted.word;
+    const phrase = extracted.phrase || String(domPhrase || '').trim();
     if (state.synctexData) {
       const hit = lookupWebSynctex(pageNum, xPt, yPt);
       if (hit.ok) {
@@ -7727,13 +7757,18 @@ jobs:
       selScrollRaf = requestAnimationFrame(stepPdfSelectionAutoScroll);
     };
 
+    let activeTextLayer = null;
     wrap.addEventListener('mousedown', (ev) => {
       if (ev.button !== 0) return;
-      if (!ev.target || ev.target.tagName !== 'SPAN') {
+      const tl = ev.target && ev.target.closest ? ev.target.closest('.pdf-text-layer') : null;
+      if (!tl) {
         const sel = window.getSelection && window.getSelection();
         if (sel && !sel.isCollapsed) sel.removeAllRanges();
         return;
       }
+      if (activeTextLayer && activeTextLayer !== tl) activeTextLayer.classList.remove('selecting');
+      activeTextLayer = tl;
+      tl.classList.add('selecting');
       pdfSelecting = true;
       selClientX = ev.clientX;
       selClientY = ev.clientY;
@@ -7742,12 +7777,17 @@ jobs:
     });
     window.addEventListener('mousemove', (ev) => {
       if (!pdfSelecting) return;
-      if (!(ev.buttons & 1)) { pdfSelecting = false; return; }
+      if (!(ev.buttons & 1)) {
+        pdfSelecting = false;
+        if (activeTextLayer) { activeTextLayer.classList.remove('selecting'); activeTextLayer = null; }
+        return;
+      }
       selClientX = ev.clientX;
       selClientY = ev.clientY;
     }, { passive: true });
     const stopPdfSel = () => {
       pdfSelecting = false;
+      if (activeTextLayer) { activeTextLayer.classList.remove('selecting'); activeTextLayer = null; }
       if (selScrollRaf) { cancelAnimationFrame(selScrollRaf); selScrollRaf = 0; }
     };
     window.addEventListener('mouseup', stopPdfSel, { passive: true });
@@ -7846,20 +7886,41 @@ jobs:
         card.appendChild(textLayerDiv);
         card.appendChild(badge);
 
-        const triggerJump = (clientX, clientY) => {
+        const triggerJump = (clientX, clientY, targetEl = null) => {
           const rect = canvas.getBoundingClientRect();
-          const sc = (card._fitBase || defFitBase) * state.pdfZoom;
-          const xPt = Math.max(0, (clientX - rect.left) / sc);
-          const yPt = Math.max(0, (clientY - rect.top) / sc);
-          handleWebPdfReverseJump(p, xPt, yPt);
+          const baseW = card._baseW || defBaseVp.width || 595;
+          const baseH = card._baseH || defBaseVp.height || 842;
+          const xPt = Math.max(0, Math.min(baseW, ((clientX - rect.left) / Math.max(1, rect.width)) * baseW));
+          const yPt = Math.max(0, Math.min(baseH, ((clientY - rect.top) / Math.max(1, rect.height)) * baseH));
+          let domWord = '';
+          let domPhrase = '';
+          try {
+            const selTxt = window.getSelection ? String(window.getSelection().toString() || '').trim() : '';
+            if (selTxt && selTxt.length <= 48 && !/\n/.test(selTxt)) domWord = selTxt.split(/\s+/)[0] || '';
+          } catch (_) {}
+          if (targetEl && targetEl.tagName === 'SPAN' && !targetEl.classList.contains('markedContent')) {
+            const spTxt = String(targetEl.textContent || '').trim();
+            if (spTxt) {
+              domPhrase = spTxt;
+              if (!domWord) domWord = spTxt.split(/\s+/)[0] || '';
+            }
+          }
+          handleWebPdfReverseJump(p, xPt, yPt, domWord, domPhrase);
         };
-        card.ondblclick = (ev) => triggerJump(ev.clientX, ev.clientY);
+        card.ondblclick = (ev) => triggerJump(ev.clientX, ev.clientY, ev.target);
+        // Also support Cmd+Click (macOS) / Ctrl+Click (Windows/Linux) for instant PDF -> Code jump
+        card.addEventListener('click', (ev) => {
+          if (ev.metaKey || ev.ctrlKey) {
+            ev.preventDefault();
+            triggerJump(ev.clientX, ev.clientY, ev.target);
+          }
+        });
         let lastTap = 0;
         card.ontouchend = (ev) => {
           const now = Date.now();
           if (now - lastTap < 320 && ev.changedTouches && ev.changedTouches[0]) {
             ev.preventDefault();
-            triggerJump(ev.changedTouches[0].clientX, ev.changedTouches[0].clientY);
+            triggerJump(ev.changedTouches[0].clientX, ev.changedTouches[0].clientY, ev.target);
           }
           lastTap = now;
         };
