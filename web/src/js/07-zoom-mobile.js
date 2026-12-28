@@ -294,9 +294,6 @@
         });
         await tl.render();
         if (!card.isConnected) return;
-        const eoc = document.createElement('div');
-        eoc.className = 'endOfContent';
-        card._textLayer.appendChild(eoc);
         card._textLayerInst = tl;
         card._textScale = vp.scale;
       }

@@ -4699,9 +4699,6 @@ jobs:
         });
         await tl.render();
         if (!card.isConnected) return;
-        const eoc = document.createElement('div');
-        eoc.className = 'endOfContent';
-        card._textLayer.appendChild(eoc);
         card._textLayerInst = tl;
         card._textScale = vp.scale;
       }
@@ -7757,18 +7754,44 @@ jobs:
       selScrollRaf = requestAnimationFrame(stepPdfSelectionAutoScroll);
     };
 
-    let activeTextLayer = null;
+    let lastValidNode = null;
+    let lastValidOffset = 0;
+    let restoringSel = false;
+
+    const isPdfTextNode = (node) => {
+      if (!node || node.nodeType !== 3 || !node.isConnected) return false;
+      const el = node.parentElement;
+      return Boolean(el && el.tagName === 'SPAN' && !el.classList.contains('markedContent') && el.closest && el.closest('#pdf-pages-wrap .pdf-text-layer'));
+    };
+
+    document.addEventListener('selectionchange', () => {
+      if (!pdfSelecting || restoringSel) return;
+      const sel = window.getSelection && window.getSelection();
+      if (!sel || !sel.anchorNode) return;
+      if (!isPdfTextNode(sel.anchorNode)) return;
+      if (isPdfTextNode(sel.focusNode)) {
+        lastValidNode = sel.focusNode;
+        lastValidOffset = sel.focusOffset;
+      } else if (lastValidNode && lastValidNode.isConnected && typeof sel.extend === 'function') {
+        // Prevent Windows/macOS browsers from snapping selection to container offset 0 (top of page) or end (bottom of page)
+        restoringSel = true;
+        try {
+          sel.extend(lastValidNode, Math.min(lastValidOffset, lastValidNode.length));
+        } catch (_) {}
+        restoringSel = false;
+      }
+    });
+
     wrap.addEventListener('mousedown', (ev) => {
       if (ev.button !== 0) return;
-      const tl = ev.target && ev.target.closest ? ev.target.closest('.pdf-text-layer') : null;
-      if (!tl) {
+      lastValidNode = null;
+      lastValidOffset = 0;
+      const isTextSpan = ev.target && ev.target.tagName === 'SPAN' && !ev.target.classList.contains('markedContent') && ev.target.closest && ev.target.closest('.pdf-text-layer');
+      if (!isTextSpan) {
         const sel = window.getSelection && window.getSelection();
         if (sel && !sel.isCollapsed) sel.removeAllRanges();
         return;
       }
-      if (activeTextLayer && activeTextLayer !== tl) activeTextLayer.classList.remove('selecting');
-      activeTextLayer = tl;
-      tl.classList.add('selecting');
       pdfSelecting = true;
       selClientX = ev.clientX;
       selClientY = ev.clientY;
@@ -7779,7 +7802,7 @@ jobs:
       if (!pdfSelecting) return;
       if (!(ev.buttons & 1)) {
         pdfSelecting = false;
-        if (activeTextLayer) { activeTextLayer.classList.remove('selecting'); activeTextLayer = null; }
+        lastValidNode = null;
         return;
       }
       selClientX = ev.clientX;
@@ -7787,7 +7810,7 @@ jobs:
     }, { passive: true });
     const stopPdfSel = () => {
       pdfSelecting = false;
-      if (activeTextLayer) { activeTextLayer.classList.remove('selecting'); activeTextLayer = null; }
+      lastValidNode = null;
       if (selScrollRaf) { cancelAnimationFrame(selScrollRaf); selScrollRaf = 0; }
     };
     window.addEventListener('mouseup', stopPdfSel, { passive: true });

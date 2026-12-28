@@ -48,8 +48,8 @@
     text-rendering: geometricPrecision;
     transform-origin: 0 0;
     z-index: 2;
-    pointer-events: auto;
-    user-select: text; -webkit-user-select: text;
+    pointer-events: none;
+    user-select: none; -webkit-user-select: none;
     --font-height: 10px;
     --scale-x: 1;
     --rotate: 0deg;
@@ -69,18 +69,6 @@
     cursor: text;
     font-size: calc(var(--total-scale-factor, 1) * var(--font-height));
     transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1));
-  }
-  .pdf-text-layer .endOfContent {
-    display: block;
-    position: absolute;
-    inset: 100% 0 0;
-    z-index: 0;
-    cursor: default;
-    user-select: none; -webkit-user-select: none;
-    pointer-events: none;
-  }
-  .pdf-text-layer.selecting .endOfContent {
-    top: 0;
   }
   .pdf-text-layer::selection,
   .pdf-text-layer span::selection {
