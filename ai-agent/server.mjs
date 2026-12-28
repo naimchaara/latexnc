@@ -147,11 +147,13 @@ function buildIsolatedChildEnv(userToken, baseDirectory) {
 
 const FALLBACK_COPILOT_MODELS = [
   { id: 'auto', name: 'Auto (GitHub Copilot)', vendor: 'GitHub' },
-  { id: 'claude-sonnet-4.5', name: 'Claude Sonnet 4.5', vendor: 'Anthropic' },
-  { id: 'gpt-5', name: 'GPT-5', vendor: 'OpenAI' },
-  { id: 'gpt-4.1', name: 'GPT-4.1', vendor: 'OpenAI' },
-  { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', vendor: 'Google' },
-  { id: 'o4-mini', name: 'o4-mini', vendor: 'OpenAI' },
+  { id: 'claude-opus-5.6', name: 'Claude Opus 5.6', vendor: 'Anthropic' },
+  { id: 'claude-sonnet-5.6', name: 'Claude Sonnet 5.6', vendor: 'Anthropic' },
+  { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', vendor: 'OpenAI' },
+  { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', vendor: 'OpenAI' },
+  { id: 'gpt-6-luna', name: 'GPT-6 Luna', vendor: 'OpenAI' },
+  { id: 'gemini-4-neon', name: 'Gemini 4 Neon', vendor: 'Google' },
+  { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', vendor: 'Google' },
 ];
 
 async function withIsolatedCopilotClient(userToken, fn) {

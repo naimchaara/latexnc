@@ -14245,7 +14245,7 @@ jobs:
     };
 
     const AI_THREADS_PREFIX = 'lnc_ai_threads_v1:';
-    const AI_MODELS_CACHE_PREFIX = 'lnc_ai_models_v1:';
+    const AI_MODELS_CACHE_PREFIX = 'lnc_ai_models_v2:';
     const AI_MODELS_CACHE_TTL_MS = 30 * 60_000;
     const ai = {
       open: false,
@@ -15059,7 +15059,7 @@ jobs:
           ? `${AI_SVG.lock}<strong>Personal API keys (optional, zero extra server)</strong>: each key entered below is encrypted server-side (AES-256-GCM) in an <code>HttpOnly</code> cookie bound to your GitHub account — never stored in <code>localStorage</code> or shared. Consumer plans (Claude Code, ChatGPT Plus, Gemini Pro) do not offer official third-party OAuth, but you can use your <strong>GitHub Copilot subscription</strong> above or a personal API key below.`
           : `${AI_SVG.lock}<strong>Clés API personnelles (optionnel, zéro serveur supplémentaire)</strong> : chaque clé saisie ci-dessous est chiffrée côté serveur (AES-256-GCM) dans un cookie <code>HttpOnly</code> lié à votre compte GitHub — jamais enregistrée dans <code>localStorage</code> ni partagée. Les forfaits grand public (Claude Code, ChatGPT Plus, Gemini Pro) ne proposent pas d’OAuth tiers officiel, mais vous pouvez utiliser votre <strong>abonnement GitHub Copilot</strong> ci-dessus ou une clé API personnelle ci-dessous.`;
       }
-      if ($('ai-lbl-gemini-sub')) $('ai-lbl-gemini-sub').textContent = en ? '(AI Studio — free tier)' : '(AI Studio — niveau gratuit)';
+      if ($('ai-lbl-gemini-sub')) $('ai-lbl-gemini-sub').textContent = '(Gemini 4 Carbon / Neon / Hydrogen — AI Studio)';
       if ($('ai-lbl-ghm-sub')) {
         $('ai-lbl-ghm-sub').innerHTML = en
           ? '(fine-grained PAT <code>models:read</code>)'
@@ -15786,13 +15786,14 @@ jobs:
       s = s.replace(/^gemini-/i, 'Gemini ');
       s = s.replace(/^deepseek-/i, 'DeepSeek ');
       s = s.replace(/^grok-/i, 'Grok ');
-      // Format Claude version hyphens cleanly (e.g. Claude sonnet-4-5 -> Claude Sonnet 4.5)
+      // Format Claude version hyphens cleanly (e.g. Claude opus-5-6 -> Claude Opus 5.6, fable-5-2 -> Fable 5.2)
       if (/^Claude /i.test(s)) {
-        s = s.replace(/\b(sonnet|opus|haiku)\b/gi, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase())
+        s = s.replace(/\b(sonnet|opus|haiku|fable)\b/gi, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase())
           .replace(/-(\d+)-(\d+)\b/g, ' $1.$2')
           .replace(/-/g, ' ');
       } else {
-        s = s.replace(/\b(pro|flash|mini|nano|turbo|preview|thinking|max|ultra|lite)\b/gi, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());
+        s = s.replace(/\b(pro|flash|mini|nano|turbo|preview|thinking|max|ultra|lite|carbon|neon|hydrogen|helium|astra|sol|luna|codex)\b/gi, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());
+        if (/^GPT-/i.test(s)) s = s.replace(/^(GPT-\d+(?:\.\d+)?)-([A-Za-z])/i, '$1 $2');
         if (/^(Gemini|DeepSeek|Grok) /i.test(s)) s = s.replace(/-/g, ' ');
       }
       return s.replace(/\s+/g, ' ').trim();
