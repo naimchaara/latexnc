@@ -146,12 +146,32 @@
   }
 
   // --- Overleaf Context Menu (⋮ three-dots button + Right-Click) ---
-  function closeTreeCtxMenu() { $('tree-ctx-menu').classList.remove('open'); }
-  document.addEventListener('click', (e) => { if (!e.target.closest('#tree-ctx-menu') && !e.target.closest('.fmore')) closeTreeCtxMenu(); });
+  function closeTreeCtxMenu() {
+    const menu = $('tree-ctx-menu');
+    if (!menu) return;
+    menu.classList.remove('open');
+    if (menu._anchorEl) {
+      menu._anchorEl.setAttribute('aria-expanded', 'false');
+      menu._anchorEl = null;
+    }
+    menu._anchorKey = '';
+  }
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#tree-ctx-menu') && !e.target.closest('.fmore') && !e.target.closest('.dash-tag-more')) {
+      closeTreeCtxMenu();
+    }
+  });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTreeCtxMenu(); });
 
-  function showTreeCtxMenu(x, y, targetItem) {
+  function showTreeCtxMenu(x, y, targetItem, anchorEl = null) {
     const menu = $('tree-ctx-menu');
+    const anchorKey = anchorEl && targetItem ? `tree-more:${targetItem.path}` : '';
+    if (anchorEl && menu.classList.contains('open') && (menu._anchorEl === anchorEl || (anchorKey && menu._anchorKey === anchorKey))) {
+      closeTreeCtxMenu();
+      return;
+    }
+    if (typeof closeAllStudioPopovers === 'function') closeAllStudioPopovers(menu);
+    closeTreeCtxMenu();
     const canWrite = Boolean(state.activeRepo && state.activeRepo.canWrite);
     const items = [];
     const ICO_FILE_PLUS = '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>';
@@ -210,6 +230,9 @@
       b.onclick = () => { closeTreeCtxMenu(); it.fn(); };
       menu.appendChild(b);
     }
+    menu._anchorEl = anchorEl || null;
+    menu._anchorKey = anchorKey;
+    if (anchorEl) anchorEl.setAttribute('aria-expanded', 'true');
     menu.classList.add('open');
     const mw = menu.offsetWidth || 180, mh = menu.offsetHeight || 160;
     menu.style.left = `${Math.max(6, Math.min(window.innerWidth - mw - 8, x))}px`;
@@ -371,10 +394,11 @@
           <button class="fmore" title="Options">⋮</button>
         `;
         row.onclick = (e) => {
-          if (e.target.closest('.fmore')) {
+          const moreBtn = e.target.closest('.fmore');
+          if (moreBtn) {
             e.stopPropagation();
-            const r = e.target.getBoundingClientRect();
-            showTreeCtxMenu(r.right, r.bottom + 2, flatItem);
+            const r = moreBtn.getBoundingClientRect();
+            showTreeCtxMenu(r.right, r.bottom + 2, flatItem, moreBtn);
             return;
           }
           handleTreeRowClick(e, flatItem);
@@ -410,10 +434,11 @@
           <button class="fmore" title="Options">⋮</button>
         `;
         row.onclick = (e) => {
-          if (e.target.closest('.fmore')) {
+          const moreBtn = e.target.closest('.fmore');
+          if (moreBtn) {
             e.stopPropagation();
-            const r = e.target.getBoundingClientRect();
-            showTreeCtxMenu(r.right, r.bottom + 2, flatItem);
+            const r = moreBtn.getBoundingClientRect();
+            showTreeCtxMenu(r.right, r.bottom + 2, flatItem, moreBtn);
             return;
           }
           handleTreeRowClick(e, flatItem);

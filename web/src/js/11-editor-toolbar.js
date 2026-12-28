@@ -206,6 +206,10 @@
       const el = $(id);
       if (el && el !== exceptEl) el.classList.remove('open');
     }
+    if (exceptEl !== $('tree-ctx-menu') && typeof closeTreeCtxMenu === 'function') closeTreeCtxMenu();
+    if (exceptEl !== $('tree-plus-menu') && typeof closePlusMenu === 'function') closePlusMenu();
+    if (exceptEl !== $('proj-switcher-menu') && typeof closeProjSwitcher === 'function') closeProjSwitcher();
+    if (exceptEl !== $('tree-sort-menu') && $('tree-sort-menu')) $('tree-sort-menu').classList.remove('open');
     if (exceptEl !== $('ed-settings-pop') && $('btn-ed-settings')) $('btn-ed-settings').classList.remove('active');
     if (exceptEl !== $('mode-menu') && $('btn-suggest-mode')) $('btn-suggest-mode').setAttribute('aria-expanded', 'false');
     if (exceptEl !== $('ai-mode-pop') && $('btn-ai-mode-pick')) $('btn-ai-mode-pick').setAttribute('aria-expanded', 'false');

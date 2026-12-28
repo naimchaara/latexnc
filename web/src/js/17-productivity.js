@@ -853,14 +853,22 @@
     const bar = $('pdf-search-bar');
     if (!bar) return;
     bar.classList.add('open');
+    if ($('btn-pdf-find')) $('btn-pdf-find').classList.add('active');
     const inp = $('pdf-find-input');
     if (inp) { inp.focus(); inp.select(); runPdfFind(); }
   }
   function closePdfFindBar() {
     if ($('pdf-search-bar')) $('pdf-search-bar').classList.remove('open');
+    if ($('btn-pdf-find')) $('btn-pdf-find').classList.remove('active');
     clearPdfFindHighlights();
   }
-  if ($('btn-pdf-find')) $('btn-pdf-find').onclick = openPdfFindBar;
+  if ($('btn-pdf-find')) {
+    $('btn-pdf-find').onclick = () => {
+      const bar = $('pdf-search-bar');
+      if (bar && bar.classList.contains('open')) closePdfFindBar();
+      else openPdfFindBar();
+    };
+  }
   if ($('btn-pdf-find-close')) $('btn-pdf-find-close').onclick = closePdfFindBar;
   if ($('btn-pdf-find-prev')) $('btn-pdf-find-prev').onclick = () => focusPdfFindHit(pdfFindIdx - 1);
   if ($('btn-pdf-find-next')) $('btn-pdf-find-next').onclick = () => focusPdfFindHit(pdfFindIdx + 1);

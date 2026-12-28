@@ -1116,11 +1116,34 @@
 
   function closeTagPickerPopover() {
     const pop = $('proj-tag-pop');
-    if (pop) pop.classList.remove('open');
+    if (pop) {
+      pop.classList.remove('open');
+      if (pop._anchorEl) {
+        pop._anchorEl.setAttribute('aria-expanded', 'false');
+        pop._anchorEl = null;
+      }
+      pop._anchorKey = '';
+    }
   }
   function openTagPickerPopover(anchorEl, targetRepos) {
     const pop = $('proj-tag-pop');
     if (!pop || !targetRepos || !targetRepos.length) return;
+    const anchorKey = anchorEl && anchorEl.id === 'btn-proj-bulk-tag'
+      ? 'bulk-tag'
+      : (targetRepos.length === 1 ? `proj-tag:${targetRepos[0].fullName}` : '');
+    if (anchorEl && pop.classList.contains('open') && (pop._anchorEl === anchorEl || (anchorKey && pop._anchorKey === anchorKey))) {
+      closeTagPickerPopover();
+      return;
+    }
+    if (typeof closeTreeCtxMenu === 'function') closeTreeCtxMenu();
+    if ($('account-menu')) {
+      $('account-menu').classList.remove('open');
+      if ($('btn-account-menu')) $('btn-account-menu').setAttribute('aria-expanded', 'false');
+    }
+    if (pop._anchorEl && pop._anchorEl !== anchorEl) pop._anchorEl.setAttribute('aria-expanded', 'false');
+    pop._anchorEl = anchorEl || null;
+    pop._anchorKey = anchorKey;
+    if (anchorEl) anchorEl.setAttribute('aria-expanded', 'true');
     const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
     const renderPop = () => {
       const store = loadTagStore();
@@ -1184,6 +1207,7 @@
       closeTagPickerPopover();
     }
   });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTagPickerPopover(); });
 
   // Create / Edit Tag Modal
   let editingTagId = '';
@@ -1296,8 +1320,19 @@
       if (moreBtn) {
         moreBtn.onclick = (ev) => {
           ev.stopPropagation();
-          const rect = moreBtn.getBoundingClientRect();
           const menu = $('tree-ctx-menu');
+          const anchorKey = `tag-more:${tag.id}`;
+          if (menu.classList.contains('open') && (menu._anchorEl === moreBtn || menu._anchorKey === anchorKey)) {
+            closeTreeCtxMenu();
+            return;
+          }
+          closeTreeCtxMenu();
+          closeTagPickerPopover();
+          if ($('account-menu')) {
+            $('account-menu').classList.remove('open');
+            if ($('btn-account-menu')) $('btn-account-menu').setAttribute('aria-expanded', 'false');
+          }
+          const rect = moreBtn.getBoundingClientRect();
           menu.innerHTML = '';
           const actions = [
             { label: isEn ? 'Edit tag' : 'Modifier', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>', fn: () => openTagModal(tag) },
@@ -1310,6 +1345,9 @@
             b.onclick = () => { closeTreeCtxMenu(); it.fn(); };
             menu.appendChild(b);
           }
+          menu._anchorEl = moreBtn;
+          menu._anchorKey = anchorKey;
+          moreBtn.setAttribute('aria-expanded', 'true');
           menu.classList.add('open');
           const mw = menu.offsetWidth || 160, mh = menu.offsetHeight || 80;
           menu.style.left = `${Math.max(6, Math.min(window.innerWidth - mw - 8, rect.right + 4))}px`;
@@ -1336,6 +1374,17 @@
 
   function showProjRowMenu(x, y, r, anchorEl = null) {
     const menu = $('tree-ctx-menu');
+    const anchorKey = r ? `proj-more:${r.fullName}` : '';
+    if (anchorEl && menu.classList.contains('open') && (menu._anchorEl === anchorEl || (anchorKey && menu._anchorKey === anchorKey))) {
+      closeTreeCtxMenu();
+      return;
+    }
+    closeTreeCtxMenu();
+    closeTagPickerPopover();
+    if ($('account-menu')) {
+      $('account-menu').classList.remove('open');
+      if ($('btn-account-menu')) $('btn-account-menu').setAttribute('aria-expanded', 'false');
+    }
     const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
     const items = [];
     if (r.isTrashed) {
@@ -1368,6 +1417,9 @@
       b.onclick = () => { closeTreeCtxMenu(); it.fn(); };
       menu.appendChild(b);
     }
+    menu._anchorEl = anchorEl || null;
+    menu._anchorKey = anchorKey;
+    if (anchorEl) anchorEl.setAttribute('aria-expanded', 'true');
     menu.classList.add('open');
     const mw = menu.offsetWidth || 210, mh = menu.offsetHeight || 160;
     menu.style.left = `${Math.max(6, Math.min(window.innerWidth - mw - 8, x - mw))}px`;
@@ -6037,12 +6089,32 @@ jobs:
   }
 
   // --- Overleaf Context Menu (⋮ three-dots button + Right-Click) ---
-  function closeTreeCtxMenu() { $('tree-ctx-menu').classList.remove('open'); }
-  document.addEventListener('click', (e) => { if (!e.target.closest('#tree-ctx-menu') && !e.target.closest('.fmore')) closeTreeCtxMenu(); });
+  function closeTreeCtxMenu() {
+    const menu = $('tree-ctx-menu');
+    if (!menu) return;
+    menu.classList.remove('open');
+    if (menu._anchorEl) {
+      menu._anchorEl.setAttribute('aria-expanded', 'false');
+      menu._anchorEl = null;
+    }
+    menu._anchorKey = '';
+  }
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#tree-ctx-menu') && !e.target.closest('.fmore') && !e.target.closest('.dash-tag-more')) {
+      closeTreeCtxMenu();
+    }
+  });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTreeCtxMenu(); });
 
-  function showTreeCtxMenu(x, y, targetItem) {
+  function showTreeCtxMenu(x, y, targetItem, anchorEl = null) {
     const menu = $('tree-ctx-menu');
+    const anchorKey = anchorEl && targetItem ? `tree-more:${targetItem.path}` : '';
+    if (anchorEl && menu.classList.contains('open') && (menu._anchorEl === anchorEl || (anchorKey && menu._anchorKey === anchorKey))) {
+      closeTreeCtxMenu();
+      return;
+    }
+    if (typeof closeAllStudioPopovers === 'function') closeAllStudioPopovers(menu);
+    closeTreeCtxMenu();
     const canWrite = Boolean(state.activeRepo && state.activeRepo.canWrite);
     const items = [];
     const ICO_FILE_PLUS = '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>';
@@ -6101,6 +6173,9 @@ jobs:
       b.onclick = () => { closeTreeCtxMenu(); it.fn(); };
       menu.appendChild(b);
     }
+    menu._anchorEl = anchorEl || null;
+    menu._anchorKey = anchorKey;
+    if (anchorEl) anchorEl.setAttribute('aria-expanded', 'true');
     menu.classList.add('open');
     const mw = menu.offsetWidth || 180, mh = menu.offsetHeight || 160;
     menu.style.left = `${Math.max(6, Math.min(window.innerWidth - mw - 8, x))}px`;
@@ -6262,10 +6337,11 @@ jobs:
           <button class="fmore" title="Options">⋮</button>
         `;
         row.onclick = (e) => {
-          if (e.target.closest('.fmore')) {
+          const moreBtn = e.target.closest('.fmore');
+          if (moreBtn) {
             e.stopPropagation();
-            const r = e.target.getBoundingClientRect();
-            showTreeCtxMenu(r.right, r.bottom + 2, flatItem);
+            const r = moreBtn.getBoundingClientRect();
+            showTreeCtxMenu(r.right, r.bottom + 2, flatItem, moreBtn);
             return;
           }
           handleTreeRowClick(e, flatItem);
@@ -6301,10 +6377,11 @@ jobs:
           <button class="fmore" title="Options">⋮</button>
         `;
         row.onclick = (e) => {
-          if (e.target.closest('.fmore')) {
+          const moreBtn = e.target.closest('.fmore');
+          if (moreBtn) {
             e.stopPropagation();
-            const r = e.target.getBoundingClientRect();
-            showTreeCtxMenu(r.right, r.bottom + 2, flatItem);
+            const r = moreBtn.getBoundingClientRect();
+            showTreeCtxMenu(r.right, r.bottom + 2, flatItem, moreBtn);
             return;
           }
           handleTreeRowClick(e, flatItem);
@@ -6993,6 +7070,10 @@ jobs:
       const el = $(id);
       if (el && el !== exceptEl) el.classList.remove('open');
     }
+    if (exceptEl !== $('tree-ctx-menu') && typeof closeTreeCtxMenu === 'function') closeTreeCtxMenu();
+    if (exceptEl !== $('tree-plus-menu') && typeof closePlusMenu === 'function') closePlusMenu();
+    if (exceptEl !== $('proj-switcher-menu') && typeof closeProjSwitcher === 'function') closeProjSwitcher();
+    if (exceptEl !== $('tree-sort-menu') && $('tree-sort-menu')) $('tree-sort-menu').classList.remove('open');
     if (exceptEl !== $('ed-settings-pop') && $('btn-ed-settings')) $('btn-ed-settings').classList.remove('active');
     if (exceptEl !== $('mode-menu') && $('btn-suggest-mode')) $('btn-suggest-mode').setAttribute('aria-expanded', 'false');
     if (exceptEl !== $('ai-mode-pop') && $('btn-ai-mode-pick')) $('btn-ai-mode-pick').setAttribute('aria-expanded', 'false');
@@ -8591,6 +8672,7 @@ jobs:
       e.stopPropagation();
       const menu = $('proj-switcher-menu');
       const open = !menu.classList.contains('open');
+      if (typeof closeAllStudioPopovers === 'function') closeAllStudioPopovers(menu);
       closePlusMenu();
       if ($('tree-sort-menu')) $('tree-sort-menu').classList.remove('open');
       if (open) {
@@ -8670,6 +8752,7 @@ jobs:
       e.stopPropagation();
       const menu = $('tree-plus-menu');
       const open = !menu.classList.contains('open');
+      if (typeof closeAllStudioPopovers === 'function') closeAllStudioPopovers(menu);
       menu.classList.toggle('open', open);
       $('btn-tree-plus').classList.toggle('open', open);
       $('btn-tree-plus').setAttribute('aria-expanded', String(open));
@@ -8697,7 +8780,13 @@ jobs:
     paintSort(); renderFilesList();
   }
   paintSort();
-  $('btn-tree-sort').onclick = (e) => { e.stopPropagation(); closePlusMenu(); $('tree-sort-menu').classList.toggle('open'); };
+  $('btn-tree-sort').onclick = (e) => {
+    e.stopPropagation();
+    const menu = $('tree-sort-menu');
+    const open = !menu.classList.contains('open');
+    if (typeof closeAllStudioPopovers === 'function') closeAllStudioPopovers(menu);
+    menu.classList.toggle('open', open);
+  };
   $('sort-name').onclick = (e) => { e.stopPropagation(); setSort('name'); };
   $('sort-type').onclick = (e) => { e.stopPropagation(); setSort('type'); };
   document.addEventListener('click', (e) => { if (!e.target.closest('#tree-sort-menu') && !e.target.closest('#btn-tree-sort')) $('tree-sort-menu').classList.remove('open'); });
@@ -9428,6 +9517,8 @@ jobs:
     btn.onclick = (e) => {
       e.stopPropagation();
       if (menu.classList.contains('open')) { close(); return; }
+      if (typeof closeTreeCtxMenu === 'function') closeTreeCtxMenu();
+      if (typeof closeTagPickerPopover === 'function') closeTagPickerPopover();
       const r = btn.getBoundingClientRect();
       menu.classList.add('open');
       const mw = menu.offsetWidth || 210;
@@ -13100,14 +13191,22 @@ jobs:
     const bar = $('pdf-search-bar');
     if (!bar) return;
     bar.classList.add('open');
+    if ($('btn-pdf-find')) $('btn-pdf-find').classList.add('active');
     const inp = $('pdf-find-input');
     if (inp) { inp.focus(); inp.select(); runPdfFind(); }
   }
   function closePdfFindBar() {
     if ($('pdf-search-bar')) $('pdf-search-bar').classList.remove('open');
+    if ($('btn-pdf-find')) $('btn-pdf-find').classList.remove('active');
     clearPdfFindHighlights();
   }
-  if ($('btn-pdf-find')) $('btn-pdf-find').onclick = openPdfFindBar;
+  if ($('btn-pdf-find')) {
+    $('btn-pdf-find').onclick = () => {
+      const bar = $('pdf-search-bar');
+      if (bar && bar.classList.contains('open')) closePdfFindBar();
+      else openPdfFindBar();
+    };
+  }
   if ($('btn-pdf-find-close')) $('btn-pdf-find-close').onclick = closePdfFindBar;
   if ($('btn-pdf-find-prev')) $('btn-pdf-find-prev').onclick = () => focusPdfFindHit(pdfFindIdx - 1);
   if ($('btn-pdf-find-next')) $('btn-pdf-find-next').onclick = () => focusPdfFindHit(pdfFindIdx + 1);

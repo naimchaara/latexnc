@@ -191,11 +191,34 @@
 
   function closeTagPickerPopover() {
     const pop = $('proj-tag-pop');
-    if (pop) pop.classList.remove('open');
+    if (pop) {
+      pop.classList.remove('open');
+      if (pop._anchorEl) {
+        pop._anchorEl.setAttribute('aria-expanded', 'false');
+        pop._anchorEl = null;
+      }
+      pop._anchorKey = '';
+    }
   }
   function openTagPickerPopover(anchorEl, targetRepos) {
     const pop = $('proj-tag-pop');
     if (!pop || !targetRepos || !targetRepos.length) return;
+    const anchorKey = anchorEl && anchorEl.id === 'btn-proj-bulk-tag'
+      ? 'bulk-tag'
+      : (targetRepos.length === 1 ? `proj-tag:${targetRepos[0].fullName}` : '');
+    if (anchorEl && pop.classList.contains('open') && (pop._anchorEl === anchorEl || (anchorKey && pop._anchorKey === anchorKey))) {
+      closeTagPickerPopover();
+      return;
+    }
+    if (typeof closeTreeCtxMenu === 'function') closeTreeCtxMenu();
+    if ($('account-menu')) {
+      $('account-menu').classList.remove('open');
+      if ($('btn-account-menu')) $('btn-account-menu').setAttribute('aria-expanded', 'false');
+    }
+    if (pop._anchorEl && pop._anchorEl !== anchorEl) pop._anchorEl.setAttribute('aria-expanded', 'false');
+    pop._anchorEl = anchorEl || null;
+    pop._anchorKey = anchorKey;
+    if (anchorEl) anchorEl.setAttribute('aria-expanded', 'true');
     const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
     const renderPop = () => {
       const store = loadTagStore();
@@ -259,6 +282,7 @@
       closeTagPickerPopover();
     }
   });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTagPickerPopover(); });
 
   // Create / Edit Tag Modal
   let editingTagId = '';
@@ -371,8 +395,19 @@
       if (moreBtn) {
         moreBtn.onclick = (ev) => {
           ev.stopPropagation();
-          const rect = moreBtn.getBoundingClientRect();
           const menu = $('tree-ctx-menu');
+          const anchorKey = `tag-more:${tag.id}`;
+          if (menu.classList.contains('open') && (menu._anchorEl === moreBtn || menu._anchorKey === anchorKey)) {
+            closeTreeCtxMenu();
+            return;
+          }
+          closeTreeCtxMenu();
+          closeTagPickerPopover();
+          if ($('account-menu')) {
+            $('account-menu').classList.remove('open');
+            if ($('btn-account-menu')) $('btn-account-menu').setAttribute('aria-expanded', 'false');
+          }
+          const rect = moreBtn.getBoundingClientRect();
           menu.innerHTML = '';
           const actions = [
             { label: isEn ? 'Edit tag' : 'Modifier', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>', fn: () => openTagModal(tag) },
@@ -385,6 +420,9 @@
             b.onclick = () => { closeTreeCtxMenu(); it.fn(); };
             menu.appendChild(b);
           }
+          menu._anchorEl = moreBtn;
+          menu._anchorKey = anchorKey;
+          moreBtn.setAttribute('aria-expanded', 'true');
           menu.classList.add('open');
           const mw = menu.offsetWidth || 160, mh = menu.offsetHeight || 80;
           menu.style.left = `${Math.max(6, Math.min(window.innerWidth - mw - 8, rect.right + 4))}px`;
@@ -411,6 +449,17 @@
 
   function showProjRowMenu(x, y, r, anchorEl = null) {
     const menu = $('tree-ctx-menu');
+    const anchorKey = r ? `proj-more:${r.fullName}` : '';
+    if (anchorEl && menu.classList.contains('open') && (menu._anchorEl === anchorEl || (anchorKey && menu._anchorKey === anchorKey))) {
+      closeTreeCtxMenu();
+      return;
+    }
+    closeTreeCtxMenu();
+    closeTagPickerPopover();
+    if ($('account-menu')) {
+      $('account-menu').classList.remove('open');
+      if ($('btn-account-menu')) $('btn-account-menu').setAttribute('aria-expanded', 'false');
+    }
     const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
     const items = [];
     if (r.isTrashed) {
@@ -443,6 +492,9 @@
       b.onclick = () => { closeTreeCtxMenu(); it.fn(); };
       menu.appendChild(b);
     }
+    menu._anchorEl = anchorEl || null;
+    menu._anchorKey = anchorKey;
+    if (anchorEl) anchorEl.setAttribute('aria-expanded', 'true');
     menu.classList.add('open');
     const mw = menu.offsetWidth || 210, mh = menu.offsetHeight || 160;
     menu.style.left = `${Math.max(6, Math.min(window.innerWidth - mw - 8, x - mw))}px`;
