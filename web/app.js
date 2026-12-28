@@ -1120,7 +1120,7 @@
       if (!store.tags.length) {
         const empty = document.createElement('div');
         empty.style.cssText = 'padding:6px;font-size:11.5px;color:var(--text-3);';
-        empty.textContent = isEn ? 'No tags yet. Create one below.' : 'Aucune étiquette. Créez-en une ci-dessous.';
+        empty.textContent = isEn ? 'No tags yet.' : 'Aucune étiquette.';
         listEl.appendChild(empty);
       } else {
         for (const tag of store.tags) {
@@ -1149,29 +1149,6 @@
         }
       }
       pop.appendChild(listEl);
-
-      const form = document.createElement('div');
-      form.className = 'tag-pop-create';
-      const inp = document.createElement('input');
-      inp.type = 'text';
-      inp.maxLength = 32;
-      inp.placeholder = isEn ? 'New tag…' : 'Nouvelle étiquette…';
-      const addBtn = document.createElement('button');
-      addBtn.type = 'button';
-      addBtn.className = 'btn btn-ol';
-      addBtn.style.cssText = 'height:26px;padding:0 9px;font-size:11.5px;';
-      addBtn.textContent = '+';
-      const doCreate = () => {
-        const created = createProjectTag(inp.value);
-        if (!created) return;
-        setTagOnProjects(targetRepos, created.id, true);
-        inp.value = '';
-        renderPop();
-      };
-      addBtn.onclick = doCreate;
-      inp.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); doCreate(); } };
-      form.append(inp, addBtn);
-      pop.appendChild(form);
     };
 
     renderPop();
@@ -1352,7 +1329,6 @@
         { label: isEn ? 'Delete permanently' : 'Supprimer définitivement', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>', danger: true, fn: () => openDeleteProjectsModal([r]) },
       );
     } else {
-      items.push({ label: isEn ? 'Tags' : 'Étiquettes', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>', fn: () => { if (anchorEl) openTagPickerPopover(anchorEl, [r]); } });
       if (r.isOwner) {
         items.push(
           { label: isEn ? 'Collaborators' : 'Collaborateurs', ico: '<svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>', fn: () => openProjectCollabsModal(r) },
