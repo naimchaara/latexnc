@@ -4603,6 +4603,14 @@ jobs:
   let pdfRenderRescan = false;
   let pdfZoomAnchorX = null;
   let pdfZoomAnchorY = null;
+  let pdfSettleAnim = null;
+
+  function cancelPdfSettleAnim() {
+    if (pdfSettleAnim) {
+      try { pdfSettleAnim.cancel(); } catch (_) {}
+      pdfSettleAnim = null;
+    }
+  }
 
   function cancelActivePdfRenders() {
     ++pdfCrispSeq;
@@ -4923,12 +4931,14 @@ jobs:
     try { localStorage.setItem('latexnc_web_pdf_zoom', String(finalZ)); } catch (_) {}
 
     if (wrap && wrap.style.display !== 'none' && cards.length) {
+      cancelPdfSettleAnim();
+      const anchor = cards[pdfZoomAnchorIdx] || cards[0];
+      const beforeRect = (anchor && pdfIsZooming) ? anchor.getBoundingClientRect() : null;
       if (inner) {
         inner.style.transform = '';
         inner.style.transformOrigin = '';
       }
       wrap.style.setProperty('--pdf-z', String(finalZ));
-      const anchor = cards[pdfZoomAnchorIdx] || cards[0];
       if (anchor && pdfIsZooming) {
         const ax = pdfZoomAnchorX !== null ? pdfZoomAnchorX : pdfZoomViewW * 0.5;
         const ay = pdfZoomAnchorY !== null ? pdfZoomAnchorY : pdfZoomViewH * 0.5;
@@ -4946,6 +4956,24 @@ jobs:
         if (card._textBuilt) card.style.setProperty('--total-scale-factor', String(curScale));
       }
       wrap.classList.remove('zooming');
+      if (beforeRect && anchor && inner && typeof inner.animate === 'function') {
+        const afterRect = anchor.getBoundingClientRect();
+        const dx = beforeRect.left - afterRect.left;
+        const dy = beforeRect.top - afterRect.top;
+        if ((Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) && Math.abs(dx) < 600 && Math.abs(dy) < 400) {
+          try {
+            pdfSettleAnim = inner.animate(
+              [
+                { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)` },
+                { transform: 'translate3d(0, 0, 0)' },
+              ],
+              { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+            );
+            pdfSettleAnim.onfinish = () => { pdfSettleAnim = null; };
+            pdfSettleAnim.oncancel = () => { pdfSettleAnim = null; };
+          } catch (_) {}
+        }
+      }
     }
     pdfIsZooming = false;
     pdfZoomUseGpu = false;
@@ -5033,6 +5061,7 @@ jobs:
         pdfZoomAnchorY = (wrap.clientHeight || 600) * 0.45;
       }
       if (!pdfIsZooming) {
+        cancelPdfSettleAnim();
         pdfIsZooming = true;
         cancelActivePdfRenders();
         pdfZoomBase = state.pdfZoom || 1;
