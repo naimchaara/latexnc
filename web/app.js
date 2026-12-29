@@ -17617,7 +17617,7 @@ jobs:
     'Automatique (par défaut)':'Automatic (default)',
     'Rapide : utilise tous les compilateurs disponibles (YtoTech, notre serveur privé Render, TeXLive.net et GitHub Actions).':'Fast: uses all available compilers (YtoTech, our private Render server, TeXLive.net, and GitHub Actions).',
     'Serveur privé confidentiel (Render)':'Private confidential server (Render)',
-    'Compile strictement sur notre serveur TeX Live privé, sans envoyer vos fichiers à un serveur tiers externe.':'Compiles strictly on our private TeX Live server without sending your files to any third-party server.',
+    'Compile strictement avec un compilateur LaTeX tournant sur notre serveur, sans envoyer vos fichiers à un serveur tiers externe.':'Compiles strictly with a LaTeX compiler running on our server, without sending your files to any third-party server.',
     'GitHub Actions (dépôt privé)':'GitHub Actions (private repo)',
     'Compile directement sur votre dépôt privé GitHub via le workflow compile.yml, sans passer par un autre serveur.':'Compiles directly on your private GitHub repository via compile.yml without using any other server.',
     'Compilateur : Automatique':'Compiler: Automatic','Compilateur : Privé (Render)':'Compiler: Private (Render)',
