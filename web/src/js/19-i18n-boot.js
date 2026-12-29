@@ -431,7 +431,9 @@
     'GitHub Actions inaccessible':'GitHub Actions unavailable',
     'Erreur GitHub Actions':'GitHub Actions error',
     '✓ PDF compilé via GitHub Actions !':'✓ PDF compiled via GitHub Actions!',
-    'GitHub Actions est désactivé ou non autorisé sur ce dépôt (vérifiez les réglages Actions du dépôt).':'GitHub Actions is disabled or unauthorized on this repo (check repo Actions settings).'
+    'GitHub Actions est désactivé ou non autorisé sur ce dépôt (vérifiez les réglages Actions du dépôt).':'GitHub Actions is disabled or unauthorized on this repo (check repo Actions settings).',
+    'Connexion officielle GitHub OAuth — vos projets restent 100 % privés et compatibles avec GitHub Copilot.':'Official GitHub OAuth sign-in — your projects stay 100% private and work with GitHub Copilot.',
+    'Dépôts privés GitHub':'Private GitHub repos','TeX Live & SyncTeX':'TeX Live & SyncTeX','Copilot IA intégré':'Built-in Copilot AI'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],

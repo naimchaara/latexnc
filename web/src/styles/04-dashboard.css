@@ -1,23 +1,24 @@
-  /* --- Overleaf-style Projects Dashboard Layout --- */
+  /* --- Ultra-sober OpenAI / Anthropic / Google AI Studio Dashboard Layout --- */
   .dash-side {
-    width: 228px; flex-shrink: 0; display: flex; flex-direction: column;
+    width: 232px; flex-shrink: 0; display: flex; flex-direction: column;
     background: var(--bg-sidebar); border-right: 1px solid var(--border-1);
-    padding: 12px 10px; gap: 4px; overflow-y: auto;
+    padding: 14px 10px; gap: 3px; overflow-y: auto;
   }
   .dash-nav-btn {
     display: flex; align-items: center; gap: 9px; width: 100%;
-    height: 34px; padding: 0 10px; border-radius: var(--rad-md);
+    height: 34px; padding: 0 11px; border-radius: var(--rad-md);
     border: 1px solid transparent; background: transparent; color: var(--text-2);
-    font-family: var(--font-ui); font-size: 13px; font-weight: 500;
+    font-family: var(--font-ui); font-size: 13px; font-weight: 500; letter-spacing: -0.008em;
     cursor: pointer; text-align: left;
     transition: transform var(--tr-fast), background var(--tr-fast), color var(--tr-fast);
   }
   .dash-nav-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); }
-  .dash-nav-btn:active { transform: scale(0.98); }
+  .dash-nav-btn:active { transform: scale(0.985); }
   .dash-nav-btn.active {
-    background: var(--ol-green); color: #ffffff; font-weight: 600;
-    box-shadow: var(--shadow-sm);
+    background: var(--bg-surface-hover); color: var(--text-1); font-weight: 600;
+    border-color: var(--border-1);
   }
+  .dash-nav-btn.active .ui-ico { opacity: 1; color: var(--text-1); }
   .dash-nav-btn .ui-ico { width: 15px; height: 15px; flex-shrink: 0; opacity: 0.9; }
   .dash-side-sep { height: 1px; background: var(--border-1); margin: 8px 4px; }
   .dash-tags-sec { display: flex; flex-direction: column; gap: 2px; }

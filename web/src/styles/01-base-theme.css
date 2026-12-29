@@ -1,5 +1,18 @@
-  /* LaTeXNC Web Accent System — calm, slightly blue-tinted (Dark #3B82F6 / Light #2563EB) */
+  /* LaTeXNC Ultra-Sober Design System — OpenAI / Anthropic / Google AI Studio inspired */
   :root, html[data-theme="dark"] {
+    --bg-1: #131519;
+    --bg-2: #191C22;
+    --bg-3: #22262F;
+    --bg-topbar: #131519;
+    --bg-sidebar: #16181D;
+    --bg-surface: #1C1F26;
+    --bg-surface-hover: #242832;
+    --bg-input: #16191F;
+    --border-1: rgba(255, 255, 255, 0.08);
+    --border-2: rgba(255, 255, 255, 0.14);
+    --text-1: #F3F4F6;
+    --text-2: #9CA3AF;
+    --text-3: #6B7280;
     --brand-green: #3B82F6;
     --brand-green-hover: #2563EB;
     --brand-green-active: #1D4ED8;
@@ -8,22 +21,38 @@
     --ol-green: #3B82F6;
     --ol-green-hover: #2563EB;
     --ol-green-active: #1D4ED8;
-    --ol-green-soft: rgba(59, 130, 246, 0.16);
-    --ol-green-border: rgba(59, 130, 246, 0.36);
+    --ol-green-soft: rgba(59, 130, 246, 0.14);
+    --ol-green-border: rgba(59, 130, 246, 0.34);
     --ol-green-text: #60A5FA;
-    --accent-bg: rgba(59, 130, 246, 0.16);
+    --accent-bg: rgba(59, 130, 246, 0.14);
     --shadow-focus: 0 0 0 3px rgba(59, 130, 246, 0.16);
-    --tree-selected-bg: rgba(59, 130, 246, 0.16);
-    --tree-selected-text: #60A5FA;
+    --tree-selected-bg: rgba(255, 255, 255, 0.08);
+    --tree-selected-text: #F9FAFB;
     --tree-drop-bg: rgba(59, 130, 246, 0.14);
     --tree-drop-border: #3B82F6;
     --ed-synctex-jump: rgba(59, 130, 246, 0.24);
-    --checkbox-border: #475368;
-    --shadow-sm: none;
-    --shadow-md: 0 0 0 1px #272F3D;
-    --shadow-card: none;
+    --checkbox-border: #4B5563;
+    --rad-md: 8px;
+    --rad-lg: 11px;
+    --rad-xl: 16px;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.24);
+    --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --shadow-card: 0 16px 44px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.07);
   }
   html[data-theme="light"] {
+    --bg-1: #FAF9F6;
+    --bg-2: #F3F2ED;
+    --bg-3: #EAE8E1;
+    --bg-topbar: #FAF9F6;
+    --bg-sidebar: #F6F5F0;
+    --bg-surface: #FFFFFF;
+    --bg-surface-hover: #EFECE5;
+    --bg-input: #FFFFFF;
+    --border-1: #E6E4DD;
+    --border-2: #D6D3C9;
+    --text-1: #141413;
+    --text-2: #57554F;
+    --text-3: #85827A;
     --brand-green: #2563EB;
     --brand-green-hover: #1D4ED8;
     --brand-green-active: #1E40AF;
@@ -32,20 +61,23 @@
     --ol-green: #2563EB;
     --ol-green-hover: #1D4ED8;
     --ol-green-active: #1E40AF;
-    --ol-green-soft: rgba(37, 99, 235, 0.09);
-    --ol-green-border: rgba(37, 99, 235, 0.28);
+    --ol-green-soft: rgba(37, 99, 235, 0.08);
+    --ol-green-border: rgba(37, 99, 235, 0.26);
     --ol-green-text: #1D4ED8;
-    --accent-bg: rgba(37, 99, 235, 0.09);
-    --shadow-focus: 0 0 0 3px rgba(37, 99, 235, 0.09);
-    --tree-selected-bg: rgba(37, 99, 235, 0.09);
-    --tree-selected-text: #1D4ED8;
+    --accent-bg: rgba(37, 99, 235, 0.08);
+    --shadow-focus: 0 0 0 3px rgba(37, 99, 235, 0.1);
+    --tree-selected-bg: rgba(20, 20, 19, 0.07);
+    --tree-selected-text: #141413;
     --tree-drop-bg: rgba(37, 99, 235, 0.08);
     --tree-drop-border: #2563EB;
     --ed-synctex-jump: rgba(37, 99, 235, 0.18);
-    --checkbox-border: #CBD5E1;
-    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-    --shadow-md: 0 1px 2px rgba(15, 23, 42, 0.05);
-    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --checkbox-border: #C7C4BA;
+    --rad-md: 8px;
+    --rad-lg: 11px;
+    --rad-xl: 16px;
+    --shadow-sm: 0 1px 2px rgba(20, 20, 19, 0.04);
+    --shadow-md: 0 6px 20px rgba(20, 20, 19, 0.06), 0 1px 2px rgba(20, 20, 19, 0.04);
+    --shadow-card: 0 12px 36px rgba(20, 20, 19, 0.06), 0 1px 3px rgba(20, 20, 19, 0.04);
   }
   .brand-mark {
     display: inline-flex; align-items: center; gap: 6px;
@@ -150,18 +182,53 @@
     object-fit: cover; background: var(--bg-3); border: 1px solid var(--border-1);
   }
 
-  /* Landing / Login Screen (Overleaf 2025 CIAM-inspired clean card) */
+  /* Landing / Login Screen (Ultra-sober OpenAI / Anthropic / Google AI Studio aesthetic) */
   #landing-view {
     position: relative; height: 100%; overflow-y: auto;
     display: flex; align-items: center; justify-content: center; padding: var(--sp-6);
-    background: var(--bg-2);
+    background: var(--bg-1);
+    background-image: radial-gradient(ellipse 68% 50% at 50% 0%, rgba(59, 130, 246, 0.06), transparent 70%);
   }
   .landing-card {
-    width: 100%; max-width: 560px;
+    width: 100%; max-width: 440px;
     background: var(--bg-surface); border: 1px solid var(--border-1);
-    border-radius: var(--rad-xl); padding: var(--sp-6);
+    border-radius: 20px; padding: 38px 32px 32px;
     box-shadow: var(--shadow-card);
-    display: flex; flex-direction: column; gap: var(--sp-4);
+    display: flex; flex-direction: column; gap: 24px;
+  }
+  .landing-hero {
+    display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px;
+  }
+  .landing-logo { color: var(--text-1); padding: 0; }
+  .landing-title {
+    margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.03em; color: var(--text-1);
+    line-height: 1.15;
+  }
+  .landing-sub {
+    margin: 0; font-size: 13.5px; color: var(--text-2); line-height: 1.55; max-width: 340px;
+  }
+  .landing-auth { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .landing-cta {
+    width: 100%; height: 42px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
+    letter-spacing: -0.01em; gap: 9px;
+    background: var(--text-1); border-color: var(--text-1); color: var(--bg-surface);
+    transition: opacity .15s ease, transform .12s ease;
+  }
+  .landing-cta:hover:not(:disabled) {
+    background: var(--text-1); border-color: var(--text-1); color: var(--bg-surface);
+    opacity: 0.88;
+  }
+  .landing-note {
+    font-size: 11.5px; color: var(--text-3); text-align: center; line-height: 1.45; max-width: 340px;
+  }
+  .landing-pills {
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
+    padding-top: 16px; border-top: 1px solid var(--border-1);
+  }
+  .landing-pill {
+    font-size: 11px; font-weight: 500; color: var(--text-2);
+    background: var(--bg-2); border: 1px solid var(--border-1);
+    border-radius: 999px; padding: 3px 10px;
   }
   .step-box {
     background: var(--bg-2); border: 1px solid var(--border-1);

@@ -14,8 +14,21 @@
 <link rel="apple-touch-icon" href="/favicon.png" />
 <link rel="stylesheet" href="/tokens.css" />
 <style>
-  /* LaTeXNC Web Accent System — calm, slightly blue-tinted (Dark #3B82F6 / Light #2563EB) */
+  /* LaTeXNC Ultra-Sober Design System — OpenAI / Anthropic / Google AI Studio inspired */
   :root, html[data-theme="dark"] {
+    --bg-1: #131519;
+    --bg-2: #191C22;
+    --bg-3: #22262F;
+    --bg-topbar: #131519;
+    --bg-sidebar: #16181D;
+    --bg-surface: #1C1F26;
+    --bg-surface-hover: #242832;
+    --bg-input: #16191F;
+    --border-1: rgba(255, 255, 255, 0.08);
+    --border-2: rgba(255, 255, 255, 0.14);
+    --text-1: #F3F4F6;
+    --text-2: #9CA3AF;
+    --text-3: #6B7280;
     --brand-green: #3B82F6;
     --brand-green-hover: #2563EB;
     --brand-green-active: #1D4ED8;
@@ -24,22 +37,38 @@
     --ol-green: #3B82F6;
     --ol-green-hover: #2563EB;
     --ol-green-active: #1D4ED8;
-    --ol-green-soft: rgba(59, 130, 246, 0.16);
-    --ol-green-border: rgba(59, 130, 246, 0.36);
+    --ol-green-soft: rgba(59, 130, 246, 0.14);
+    --ol-green-border: rgba(59, 130, 246, 0.34);
     --ol-green-text: #60A5FA;
-    --accent-bg: rgba(59, 130, 246, 0.16);
+    --accent-bg: rgba(59, 130, 246, 0.14);
     --shadow-focus: 0 0 0 3px rgba(59, 130, 246, 0.16);
-    --tree-selected-bg: rgba(59, 130, 246, 0.16);
-    --tree-selected-text: #60A5FA;
+    --tree-selected-bg: rgba(255, 255, 255, 0.08);
+    --tree-selected-text: #F9FAFB;
     --tree-drop-bg: rgba(59, 130, 246, 0.14);
     --tree-drop-border: #3B82F6;
     --ed-synctex-jump: rgba(59, 130, 246, 0.24);
-    --checkbox-border: #475368;
-    --shadow-sm: none;
-    --shadow-md: 0 0 0 1px #272F3D;
-    --shadow-card: none;
+    --checkbox-border: #4B5563;
+    --rad-md: 8px;
+    --rad-lg: 11px;
+    --rad-xl: 16px;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.24);
+    --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --shadow-card: 0 16px 44px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.07);
   }
   html[data-theme="light"] {
+    --bg-1: #FAF9F6;
+    --bg-2: #F3F2ED;
+    --bg-3: #EAE8E1;
+    --bg-topbar: #FAF9F6;
+    --bg-sidebar: #F6F5F0;
+    --bg-surface: #FFFFFF;
+    --bg-surface-hover: #EFECE5;
+    --bg-input: #FFFFFF;
+    --border-1: #E6E4DD;
+    --border-2: #D6D3C9;
+    --text-1: #141413;
+    --text-2: #57554F;
+    --text-3: #85827A;
     --brand-green: #2563EB;
     --brand-green-hover: #1D4ED8;
     --brand-green-active: #1E40AF;
@@ -48,20 +77,23 @@
     --ol-green: #2563EB;
     --ol-green-hover: #1D4ED8;
     --ol-green-active: #1E40AF;
-    --ol-green-soft: rgba(37, 99, 235, 0.09);
-    --ol-green-border: rgba(37, 99, 235, 0.28);
+    --ol-green-soft: rgba(37, 99, 235, 0.08);
+    --ol-green-border: rgba(37, 99, 235, 0.26);
     --ol-green-text: #1D4ED8;
-    --accent-bg: rgba(37, 99, 235, 0.09);
-    --shadow-focus: 0 0 0 3px rgba(37, 99, 235, 0.09);
-    --tree-selected-bg: rgba(37, 99, 235, 0.09);
-    --tree-selected-text: #1D4ED8;
+    --accent-bg: rgba(37, 99, 235, 0.08);
+    --shadow-focus: 0 0 0 3px rgba(37, 99, 235, 0.1);
+    --tree-selected-bg: rgba(20, 20, 19, 0.07);
+    --tree-selected-text: #141413;
     --tree-drop-bg: rgba(37, 99, 235, 0.08);
     --tree-drop-border: #2563EB;
     --ed-synctex-jump: rgba(37, 99, 235, 0.18);
-    --checkbox-border: #CBD5E1;
-    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-    --shadow-md: 0 1px 2px rgba(15, 23, 42, 0.05);
-    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --checkbox-border: #C7C4BA;
+    --rad-md: 8px;
+    --rad-lg: 11px;
+    --rad-xl: 16px;
+    --shadow-sm: 0 1px 2px rgba(20, 20, 19, 0.04);
+    --shadow-md: 0 6px 20px rgba(20, 20, 19, 0.06), 0 1px 2px rgba(20, 20, 19, 0.04);
+    --shadow-card: 0 12px 36px rgba(20, 20, 19, 0.06), 0 1px 3px rgba(20, 20, 19, 0.04);
   }
   .brand-mark {
     display: inline-flex; align-items: center; gap: 6px;
@@ -166,18 +198,53 @@
     object-fit: cover; background: var(--bg-3); border: 1px solid var(--border-1);
   }
 
-  /* Landing / Login Screen (Overleaf 2025 CIAM-inspired clean card) */
+  /* Landing / Login Screen (Ultra-sober OpenAI / Anthropic / Google AI Studio aesthetic) */
   #landing-view {
     position: relative; height: 100%; overflow-y: auto;
     display: flex; align-items: center; justify-content: center; padding: var(--sp-6);
-    background: var(--bg-2);
+    background: var(--bg-1);
+    background-image: radial-gradient(ellipse 68% 50% at 50% 0%, rgba(59, 130, 246, 0.06), transparent 70%);
   }
   .landing-card {
-    width: 100%; max-width: 560px;
+    width: 100%; max-width: 440px;
     background: var(--bg-surface); border: 1px solid var(--border-1);
-    border-radius: var(--rad-xl); padding: var(--sp-6);
+    border-radius: 20px; padding: 38px 32px 32px;
     box-shadow: var(--shadow-card);
-    display: flex; flex-direction: column; gap: var(--sp-4);
+    display: flex; flex-direction: column; gap: 24px;
+  }
+  .landing-hero {
+    display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px;
+  }
+  .landing-logo { color: var(--text-1); padding: 0; }
+  .landing-title {
+    margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.03em; color: var(--text-1);
+    line-height: 1.15;
+  }
+  .landing-sub {
+    margin: 0; font-size: 13.5px; color: var(--text-2); line-height: 1.55; max-width: 340px;
+  }
+  .landing-auth { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .landing-cta {
+    width: 100%; height: 42px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
+    letter-spacing: -0.01em; gap: 9px;
+    background: var(--text-1); border-color: var(--text-1); color: var(--bg-surface);
+    transition: opacity .15s ease, transform .12s ease;
+  }
+  .landing-cta:hover:not(:disabled) {
+    background: var(--text-1); border-color: var(--text-1); color: var(--bg-surface);
+    opacity: 0.88;
+  }
+  .landing-note {
+    font-size: 11.5px; color: var(--text-3); text-align: center; line-height: 1.45; max-width: 340px;
+  }
+  .landing-pills {
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
+    padding-top: 16px; border-top: 1px solid var(--border-1);
+  }
+  .landing-pill {
+    font-size: 11px; font-weight: 500; color: var(--text-2);
+    background: var(--bg-2); border: 1px solid var(--border-1);
+    border-radius: 999px; padding: 3px 10px;
   }
   .step-box {
     background: var(--bg-2); border: 1px solid var(--border-1);
@@ -1576,26 +1643,27 @@
     }
   }
 
-  /* --- Overleaf-style Projects Dashboard Layout --- */
+  /* --- Ultra-sober OpenAI / Anthropic / Google AI Studio Dashboard Layout --- */
   .dash-side {
-    width: 228px; flex-shrink: 0; display: flex; flex-direction: column;
+    width: 232px; flex-shrink: 0; display: flex; flex-direction: column;
     background: var(--bg-sidebar); border-right: 1px solid var(--border-1);
-    padding: 12px 10px; gap: 4px; overflow-y: auto;
+    padding: 14px 10px; gap: 3px; overflow-y: auto;
   }
   .dash-nav-btn {
     display: flex; align-items: center; gap: 9px; width: 100%;
-    height: 34px; padding: 0 10px; border-radius: var(--rad-md);
+    height: 34px; padding: 0 11px; border-radius: var(--rad-md);
     border: 1px solid transparent; background: transparent; color: var(--text-2);
-    font-family: var(--font-ui); font-size: 13px; font-weight: 500;
+    font-family: var(--font-ui); font-size: 13px; font-weight: 500; letter-spacing: -0.008em;
     cursor: pointer; text-align: left;
     transition: transform var(--tr-fast), background var(--tr-fast), color var(--tr-fast);
   }
   .dash-nav-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); }
-  .dash-nav-btn:active { transform: scale(0.98); }
+  .dash-nav-btn:active { transform: scale(0.985); }
   .dash-nav-btn.active {
-    background: var(--ol-green); color: #ffffff; font-weight: 600;
-    box-shadow: var(--shadow-sm);
+    background: var(--bg-surface-hover); color: var(--text-1); font-weight: 600;
+    border-color: var(--border-1);
   }
+  .dash-nav-btn.active .ui-ico { opacity: 1; color: var(--text-1); }
   .dash-nav-btn .ui-ico { width: 15px; height: 15px; flex-shrink: 0; opacity: 0.9; }
   .dash-side-sep { height: 1px; background: var(--border-1); margin: 8px 4px; }
   .dash-tags-sec { display: flex; flex-direction: column; gap: 2px; }
@@ -2687,17 +2755,15 @@
 </head>
 <body>
 
-<!-- 1. LANDING & LOGIN (OPEN GITHUB SIGN-IN, PRIVATE PERSONAL WORKSPACE) -->
+<!-- 1. LANDING & LOGIN (ULTRA-SOBER OPENAI / ANTHROPIC / GOOGLE AI STUDIO STYLE) -->
 <div id="landing-view">
   <div class="landing-card">
-    <div style="display:flex;align-items:center;gap:14px;">
-      <span class="brand-mark notranslate" translate="no" aria-label="LaTeXNC">
-        <svg width="52" height="34" viewBox="0 0 36.75 23.86" fill="none" aria-hidden="true"><path d="M18.57 14.6L17.77 14.6L17.62 15.85L17.41 17.11L17.06 18.33L16.53 19.46L15.75 20.43L14.67 21.19L13.21 21.69L12.33 21.82L11.34 21.86L8.71 21.86L8.21 21.85L7.83 21.81L7.36 21.62L7.18 21.23L7.14 20.58L7.14 3.53L7.19 2.83L7.3 2.56L7.52 2.35L7.89 2.19L8.43 2.08L9.18 2.01L10.18 1.99L11.24 1.99L11.24 1L10.73 1.03L10.1 1.06L8.61 1.08L7.1 1.09L6.42 1.1L5.86 1.1L4.74 1.09L3.38 1.08L2.06 1.06L1.48 1.03L1 1L1 1.99L1.77 1.99L2.58 2.01L3.2 2.07L3.65 2.16L3.96 2.31L4.25 2.78L4.3 3.5L4.3 20.36L4.25 21.08L3.96 21.54L3.65 21.69L3.2 21.79L2.58 21.85L1.77 21.86L1 21.86L1 22.86L17.67 22.86L18.57 14.6ZM25.4 2.71L25.4 2L22.7 2.07L20.01 2L20.01 2.71L20.79 2.76L21.38 2.89L21.8 3.09L22.09 3.33L22.35 3.89L22.38 4.42L22.38 14.26L14.25 2.3L14 2.05L13.84 2.01L13.58 2L9.66 2L9.66 2.71L10.33 2.71L10.91 2.73L11.48 2.76L11.79 2.81L11.96 2.89L12.03 3.03L12.04 3.29L12.04 15.32L12 15.85L11.74 16.4L11.46 16.65L11.04 16.84L10.45 16.97L9.66 17.02L9.66 17.74L12.36 17.67L15.06 17.74L15.06 17.02L14.27 16.97L13.68 16.84L13.26 16.65L12.98 16.4L12.72 15.85L12.68 15.32L12.68 3.34L12.81 3.47L12.91 3.61L22.31 17.44L22.53 17.69L22.7 17.74L22.89 17.7L22.99 17.6L23.03 17.14L23.03 4.42L23.06 3.89L23.32 3.33L23.61 3.09L24.03 2.89L24.62 2.76L25.4 2.71Z" fill="currentColor"/><path d="M35.75 14.93L35.71 14.65L35.45 14.54L35.22 14.63L35.17 14.9L35 16.07L34.64 17.1L34.12 17.99L33.46 18.73L32.7 19.32L31.85 19.74L30.94 20L30.01 20.09L29.35 20.04L28.49 19.86L27.52 19.48L26.52 18.84L25.59 17.88L24.81 16.53L24.51 15.69L24.28 14.74L24.14 13.66L24.09 12.44L24.14 11.22L24.28 10.13L24.51 9.17L24.81 8.33L25.58 6.98L26.51 6.02L27.5 5.38L28.47 5L29.33 4.81L29.99 4.77L30.9 4.86L31.77 5.15L32.56 5.61L33.27 6.24L33.88 7.02L34.38 7.96L34.76 9.03L35.01 10.23L35.09 10.54L35.19 10.6L35.38 10.62L35.59 10.6L35.7 10.52L35.74 10.36L35.75 10.07L35.75 4.61L35.71 4.18L35.49 4.05L35.34 4.09L35.12 4.33L33.97 6.03L33.26 5.37L32.36 4.73L31.21 4.25L29.73 4.05L28.15 4.22L26.66 4.7L25.3 5.46L24.11 6.47L23.12 7.7L22.36 9.13L21.88 10.71L21.71 12.42L21.88 14.15L22.36 15.74L23.12 17.17L24.12 18.4L25.31 19.41L26.67 20.16L28.16 20.64L29.73 20.8L31.07 20.66L32.26 20.26L33.29 19.65L34.15 18.87L34.83 17.96L35.33 16.97L35.64 15.95L35.75 14.93Z" fill="var(--ol-green)"/></svg>
+    <div class="landing-hero">
+      <span class="brand-mark landing-logo notranslate" translate="no" aria-label="LaTeXNC">
+        <svg width="68" height="34" viewBox="0 0 48 24" fill="none" aria-hidden="true"><path d="M1 2H4.7V18.3H13.5L12.3 22H1V2ZM16 2H19.8L26.7 15.1V2H30.2V22H26.4L19.5 8.9V22H16V2ZM45.4 7.5C44.5 5.9 42.9 5.1 40.9 5.1C38 5.1 36.2 7.4 36.2 12C36.2 16.6 38 18.9 40.9 18.9C42.9 18.9 44.5 18.1 45.4 16.5L46.6 18.7C45.1 21 42.9 22.3 40.2 22.3C35.4 22.3 32.4 18.5 32.4 12C32.4 5.5 35.4 1.7 40.2 1.7C42.9 1.7 45.1 3 46.6 5.3L45.4 7.5Z" fill="currentColor"/></svg>
       </span>
-      <div>
-        <h1 style="margin:0;font-size:20px;">LaTeXNC Web — Éditeur LaTeX collaboratif</h1>
-        <div style="color:var(--text-2);font-size:13px;">Hub <strong id="land-org">...</strong> · Espace privé personnel &amp; collaboration en équipe</div>
-      </div>
+      <h1 class="landing-title">LaTeXNC</h1>
+      <p class="landing-sub" id="login-desc">Éditeur LaTeX collaboratif · Hub <strong id="land-org">...</strong> · Projets privés GitHub, compilation TeX Live &amp; assistant IA.</p>
     </div>
 
     <div id="banned-box" class="step-box" hidden style="display:none;border-color:var(--danger);background:var(--danger-bg);color:var(--danger);">
@@ -2705,18 +2771,25 @@
       <div class="step-desc" id="banned-msg" style="color:var(--danger);"></div>
     </div>
 
-    <div class="step-box">
-      <div class="step-title">Connectez-vous avec votre compte GitHub</div>
-      <div class="step-desc" id="login-desc">Accédez immédiatement à votre <strong>espace privé personnel</strong> (stocké en privé sur votre propre GitHub), créez ou importez vos projets LaTeX (<code>.zip</code>, dossiers, modèles) et collaborez en direct avec d’autres membres LaTeXNC.</div>
-      <div id="oauth-loading-box" style="font-size:12px;color:var(--text-3);">Chargement…</div>
-      <div id="oauth-oneclick-box" style="display:none;flex-direction:column;gap:8px;">
-        <div><a class="btn btn-ol" id="btn-oauth-login" href="#"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg> Se connecter avec GitHub</a></div>
-        <div style="font-size:11.5px;color:var(--text-3);">Connexion officielle GitHub OAuth en 1 clic — vos projets privés restent 100 % privés et votre abonnement GitHub Copilot est directement compatible.</div>
+    <div class="landing-auth">
+      <div id="oauth-loading-box" style="font-size:12.5px;color:var(--text-3);text-align:center;">Chargement…</div>
+      <div id="oauth-oneclick-box" style="display:none;flex-direction:column;align-items:center;gap:12px;width:100%;">
+        <a class="btn landing-cta" id="btn-oauth-login" href="#">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></svg>
+          <span>Se connecter avec GitHub</span>
+        </a>
+        <div class="landing-note">Connexion officielle GitHub OAuth — vos projets restent 100 % privés et compatibles avec GitHub Copilot.</div>
       </div>
-      <div id="oauth-error-box" style="display:none;flex-direction:column;gap:8px;">
-        <div id="oauth-error-msg" style="font-size:12px;color:var(--danger);"></div>
-        <div><button class="btn btn-ol" id="btn-oauth-retry" type="button">↻ Réessayer</button></div>
+      <div id="oauth-error-box" style="display:none;flex-direction:column;align-items:center;gap:10px;width:100%;">
+        <div id="oauth-error-msg" style="font-size:12.5px;color:var(--danger);text-align:center;"></div>
+        <button class="btn landing-cta" id="btn-oauth-retry" type="button">↻ Réessayer</button>
       </div>
+    </div>
+
+    <div class="landing-pills" aria-hidden="true">
+      <span class="landing-pill">Dépôts privés GitHub</span>
+      <span class="landing-pill">TeX Live &amp; SyncTeX</span>
+      <span class="landing-pill">Copilot IA intégré</span>
     </div>
 
     <div id="org-manual-box" class="step-box" style="display:none;">
@@ -2733,7 +2806,7 @@
 <div id="app-view">
   <div class="topbar">
     <span class="brand-mark notranslate" translate="no" aria-label="LaTeXNC" title="LaTeXNC">
-      <svg width="40" height="26" viewBox="0 0 36.75 23.86" fill="none" aria-hidden="true"><path d="M18.57 14.6L17.77 14.6L17.62 15.85L17.41 17.11L17.06 18.33L16.53 19.46L15.75 20.43L14.67 21.19L13.21 21.69L12.33 21.82L11.34 21.86L8.71 21.86L8.21 21.85L7.83 21.81L7.36 21.62L7.18 21.23L7.14 20.58L7.14 3.53L7.19 2.83L7.3 2.56L7.52 2.35L7.89 2.19L8.43 2.08L9.18 2.01L10.18 1.99L11.24 1.99L11.24 1L10.73 1.03L10.1 1.06L8.61 1.08L7.1 1.09L6.42 1.1L5.86 1.1L4.74 1.09L3.38 1.08L2.06 1.06L1.48 1.03L1 1L1 1.99L1.77 1.99L2.58 2.01L3.2 2.07L3.65 2.16L3.96 2.31L4.25 2.78L4.3 3.5L4.3 20.36L4.25 21.08L3.96 21.54L3.65 21.69L3.2 21.79L2.58 21.85L1.77 21.86L1 21.86L1 22.86L17.67 22.86L18.57 14.6ZM25.4 2.71L25.4 2L22.7 2.07L20.01 2L20.01 2.71L20.79 2.76L21.38 2.89L21.8 3.09L22.09 3.33L22.35 3.89L22.38 4.42L22.38 14.26L14.25 2.3L14 2.05L13.84 2.01L13.58 2L9.66 2L9.66 2.71L10.33 2.71L10.91 2.73L11.48 2.76L11.79 2.81L11.96 2.89L12.03 3.03L12.04 3.29L12.04 15.32L12 15.85L11.74 16.4L11.46 16.65L11.04 16.84L10.45 16.97L9.66 17.02L9.66 17.74L12.36 17.67L15.06 17.74L15.06 17.02L14.27 16.97L13.68 16.84L13.26 16.65L12.98 16.4L12.72 15.85L12.68 15.32L12.68 3.34L12.81 3.47L12.91 3.61L22.31 17.44L22.53 17.69L22.7 17.74L22.89 17.7L22.99 17.6L23.03 17.14L23.03 4.42L23.06 3.89L23.32 3.33L23.61 3.09L24.03 2.89L24.62 2.76L25.4 2.71Z" fill="currentColor"/><path d="M35.75 14.93L35.71 14.65L35.45 14.54L35.22 14.63L35.17 14.9L35 16.07L34.64 17.1L34.12 17.99L33.46 18.73L32.7 19.32L31.85 19.74L30.94 20L30.01 20.09L29.35 20.04L28.49 19.86L27.52 19.48L26.52 18.84L25.59 17.88L24.81 16.53L24.51 15.69L24.28 14.74L24.14 13.66L24.09 12.44L24.14 11.22L24.28 10.13L24.51 9.17L24.81 8.33L25.58 6.98L26.51 6.02L27.5 5.38L28.47 5L29.33 4.81L29.99 4.77L30.9 4.86L31.77 5.15L32.56 5.61L33.27 6.24L33.88 7.02L34.38 7.96L34.76 9.03L35.01 10.23L35.09 10.54L35.19 10.6L35.38 10.62L35.59 10.6L35.7 10.52L35.74 10.36L35.75 10.07L35.75 4.61L35.71 4.18L35.49 4.05L35.34 4.09L35.12 4.33L33.97 6.03L33.26 5.37L32.36 4.73L31.21 4.25L29.73 4.05L28.15 4.22L26.66 4.7L25.3 5.46L24.11 6.47L23.12 7.7L22.36 9.13L21.88 10.71L21.71 12.42L21.88 14.15L22.36 15.74L23.12 17.17L24.12 18.4L25.31 19.41L26.67 20.16L28.16 20.64L29.73 20.8L31.07 20.66L32.26 20.26L33.29 19.65L34.15 18.87L34.83 17.96L35.33 16.97L35.64 15.95L35.75 14.93Z" fill="var(--ol-green)"/></svg>
+      <svg width="42" height="21" viewBox="0 0 48 24" fill="none" aria-hidden="true"><path d="M1 2H4.7V18.3H13.5L12.3 22H1V2ZM16 2H19.8L26.7 15.1V2H30.2V22H26.4L19.5 8.9V22H16V2ZM45.4 7.5C44.5 5.9 42.9 5.1 40.9 5.1C38 5.1 36.2 7.4 36.2 12C36.2 16.6 38 18.9 40.9 18.9C42.9 18.9 44.5 18.1 45.4 16.5L46.6 18.7C45.1 21 42.9 22.3 40.2 22.3C35.4 22.3 32.4 18.5 32.4 12C32.4 5.5 35.4 1.7 40.2 1.7C42.9 1.7 45.1 3 46.6 5.3L45.4 7.5Z" fill="currentColor"/></svg>
     </span>
     <div class="tabs">
       <button class="tab active" data-tab="projects"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Mes projets</button>
@@ -2745,7 +2818,7 @@
   </div>
   <aside class="dash-side" id="dash-side" aria-label="Navigation">
     <div class="dash-brand notranslate" translate="no" title="LaTeXNC">
-      <svg width="40" height="26" viewBox="0 0 36.75 23.86" fill="none" aria-hidden="true"><path d="M18.57 14.6L17.77 14.6L17.62 15.85L17.41 17.11L17.06 18.33L16.53 19.46L15.75 20.43L14.67 21.19L13.21 21.69L12.33 21.82L11.34 21.86L8.71 21.86L8.21 21.85L7.83 21.81L7.36 21.62L7.18 21.23L7.14 20.58L7.14 3.53L7.19 2.83L7.3 2.56L7.52 2.35L7.89 2.19L8.43 2.08L9.18 2.01L10.18 1.99L11.24 1.99L11.24 1L10.73 1.03L10.1 1.06L8.61 1.08L7.1 1.09L6.42 1.1L5.86 1.1L4.74 1.09L3.38 1.08L2.06 1.06L1.48 1.03L1 1L1 1.99L1.77 1.99L2.58 2.01L3.2 2.07L3.65 2.16L3.96 2.31L4.25 2.78L4.3 3.5L4.3 20.36L4.25 21.08L3.96 21.54L3.65 21.69L3.2 21.79L2.58 21.85L1.77 21.86L1 21.86L1 22.86L17.67 22.86L18.57 14.6ZM25.4 2.71L25.4 2L22.7 2.07L20.01 2L20.01 2.71L20.79 2.76L21.38 2.89L21.8 3.09L22.09 3.33L22.35 3.89L22.38 4.42L22.38 14.26L14.25 2.3L14 2.05L13.84 2.01L13.58 2L9.66 2L9.66 2.71L10.33 2.71L10.91 2.73L11.48 2.76L11.79 2.81L11.96 2.89L12.03 3.03L12.04 3.29L12.04 15.32L12 15.85L11.74 16.4L11.46 16.65L11.04 16.84L10.45 16.97L9.66 17.02L9.66 17.74L12.36 17.67L15.06 17.74L15.06 17.02L14.27 16.97L13.68 16.84L13.26 16.65L12.98 16.4L12.72 15.85L12.68 15.32L12.68 3.34L12.81 3.47L12.91 3.61L22.31 17.44L22.53 17.69L22.7 17.74L22.89 17.7L22.99 17.6L23.03 17.14L23.03 4.42L23.06 3.89L23.32 3.33L23.61 3.09L24.03 2.89L24.62 2.76L25.4 2.71Z" fill="currentColor"/><path d="M35.75 14.93L35.71 14.65L35.45 14.54L35.22 14.63L35.17 14.9L35 16.07L34.64 17.1L34.12 17.99L33.46 18.73L32.7 19.32L31.85 19.74L30.94 20L30.01 20.09L29.35 20.04L28.49 19.86L27.52 19.48L26.52 18.84L25.59 17.88L24.81 16.53L24.51 15.69L24.28 14.74L24.14 13.66L24.09 12.44L24.14 11.22L24.28 10.13L24.51 9.17L24.81 8.33L25.58 6.98L26.51 6.02L27.5 5.38L28.47 5L29.33 4.81L29.99 4.77L30.9 4.86L31.77 5.15L32.56 5.61L33.27 6.24L33.88 7.02L34.38 7.96L34.76 9.03L35.01 10.23L35.09 10.54L35.19 10.6L35.38 10.62L35.59 10.6L35.7 10.52L35.74 10.36L35.75 10.07L35.75 4.61L35.71 4.18L35.49 4.05L35.34 4.09L35.12 4.33L33.97 6.03L33.26 5.37L32.36 4.73L31.21 4.25L29.73 4.05L28.15 4.22L26.66 4.7L25.3 5.46L24.11 6.47L23.12 7.7L22.36 9.13L21.88 10.71L21.71 12.42L21.88 14.15L22.36 15.74L23.12 17.17L24.12 18.4L25.31 19.41L26.67 20.16L28.16 20.64L29.73 20.8L31.07 20.66L32.26 20.26L33.29 19.65L34.15 18.87L34.83 17.96L35.33 16.97L35.64 15.95L35.75 14.93Z" fill="var(--ol-green)"/></svg>
+      <svg width="46" height="23" viewBox="0 0 48 24" fill="none" aria-hidden="true"><path d="M1 2H4.7V18.3H13.5L12.3 22H1V2ZM16 2H19.8L26.7 15.1V2H30.2V22H26.4L19.5 8.9V22H16V2ZM45.4 7.5C44.5 5.9 42.9 5.1 40.9 5.1C38 5.1 36.2 7.4 36.2 12C36.2 16.6 38 18.9 40.9 18.9C42.9 18.9 44.5 18.1 45.4 16.5L46.6 18.7C45.1 21 42.9 22.3 40.2 22.3C35.4 22.3 32.4 18.5 32.4 12C32.4 5.5 35.4 1.7 40.2 1.7C42.9 1.7 45.1 3 46.6 5.3L45.4 7.5Z" fill="currentColor"/></svg>
     </div>
     <button class="dash-nav-btn active" type="button" data-dash-view="projects" data-dash-filter="all">
       <svg class="ui-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
@@ -2863,11 +2936,7 @@
         <div class="drop-overlay" id="tree-drop-overlay" data-i18n="dropUpload">Déposez vos fichiers ou dossiers pour importer</div>
         <div class="side-top-row">
           <button class="ed-home-btn" id="btn-ed-home" title="Retour à Mes projets (Accueil)" aria-label="Retour à Mes projets">
-            <svg width="22" height="18" viewBox="0 0 36 28" fill="none" aria-hidden="true">
-              <path d="M3.5 4v20h9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/>
-              <path d="M10.5 20.5V8l9 12.5V8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M32 10.6a6.2 6.2 0 1 0 0 7.2" stroke="var(--ol-green)" stroke-width="2.2" stroke-linecap="round"/>
-            </svg>
+            <svg width="32" height="16" viewBox="0 0 48 24" fill="none" aria-hidden="true"><path d="M1 2H4.7V18.3H13.5L12.3 22H1V2ZM16 2H19.8L26.7 15.1V2H30.2V22H26.4L19.5 8.9V22H16V2ZM45.4 7.5C44.5 5.9 42.9 5.1 40.9 5.1C38 5.1 36.2 7.4 36.2 12C36.2 16.6 38 18.9 40.9 18.9C42.9 18.9 44.5 18.1 45.4 16.5L46.6 18.7C45.1 21 42.9 22.3 40.2 22.3C35.4 22.3 32.4 18.5 32.4 12C32.4 5.5 35.4 1.7 40.2 1.7C42.9 1.7 45.1 3 46.6 5.3L45.4 7.5Z" fill="currentColor"/></svg>
           </button>
         </div>
         <div class="side-proj-row">
