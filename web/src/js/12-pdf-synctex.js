@@ -1038,14 +1038,28 @@
         setTimeout(() => waitAndLoadGitHubPdf(ghT0), 2500);
       };
 
+      const compMode = state.compilerMode || 'auto'; // 'auto' | 'private' | 'render' | 'github'
+
+      // Strict GitHub Actions only mode (never sends files to any external server)
+      if (compMode === 'github') {
+        if (!state.activeRepo.canWrite) {
+          $('pdf-status').textContent = 'Lecture seule';
+          toast('GitHub Actions nécessite un accès en écriture au projet.', 4500);
+          return;
+        }
+        await compileViaGitHubActions('Compilation GitHub Actions (privé)…');
+        return;
+      }
+
       // Truly massive projects (> 45 MB or > 350 files) -> full GitHub Actions TeX Live (14 GB RAM)
-      if (tooLargeForInstant && state.activeRepo.canWrite) {
+      if (tooLargeForInstant && compMode !== 'render' && state.activeRepo.canWrite) {
         await compileViaGitHubActions('Gros projet : compilation TeX Live complète…');
         return;
       }
 
       // 0 & 1) Fast JSON compilers with generous non-premature timeouts:
-      //    YtoTech (up to 180 files / 25 MB, 45s timeout) -> Dedicated private Render (up to 350 files / 45 MB, 135s timeout)
+      //    auto: YtoTech -> Dedicated private Render
+      //    private / render: strictly Dedicated private Render ONLY (never sends to YtoTech!)
       let fetchedPdfOk = false;
       if (totalBytes <= MAX_INSTANT_BYTES && allProjectFiles.length <= MAX_INSTANT_FILES) {
         const ytoResources = [];
@@ -1080,8 +1094,8 @@
         }
         const jsonPayload = JSON.stringify({ compiler: 'pdflatex', resources: ytoResources });
         const compileEndpoints = [];
-        // 1) YtoTech (fast multi-core; 45s timeout so larger projects finish instead of switching early!)
-        if (totalBytes <= 25 * 1024 * 1024 && allProjectFiles.length <= 180 && Date.now() >= (state.ytotechCooldownUntil || 0)) {
+        // 1) YtoTech (ONLY in 'auto' mode — never in 'private' or 'render' mode!)
+        if (compMode === 'auto' && totalBytes <= 25 * 1024 * 1024 && allProjectFiles.length <= 180 && Date.now() >= (state.ytotechCooldownUntil || 0)) {
           compileEndpoints.push({
             id: 'ytotech',
             label: 'Compilation rapide (YtoTech)…',
@@ -1181,10 +1195,16 @@
         return;
       }
 
-      // 2) Tier 2 fallback: Worker /compile (texlive.net) — ONLY for small text/JPG projects (<= 35 files, <= 8 MB, no PNGs)
-      //    Big projects skip texlive.net completely so they never hang on CGI and go straight to full GitHub Actions TeX Live!
+      // Strict Render-only mode: never fall back to external servers or GitHub Actions
+      if (compMode === 'render') {
+        $('pdf-status').textContent = 'Compilateur indisponible';
+        toast('Serveur privé Render indisponible pour le moment (aucun envoi vers un serveur externe).', 5500);
+        return;
+      }
+
+      // 2) Tier 2 fallback: Worker /compile (texlive.net) — ONLY in 'auto' mode for small text/JPG projects
       const hasPngAssets = !state.compileDraftMode && allProjectFiles.some((f) => /\.png$/i.test(f.path));
-      if (state.useWorkerSession && buildFormForTexlive && totalBytes <= 8 * 1024 * 1024 && !hasPngAssets) {
+      if (compMode === 'auto' && state.useWorkerSession && buildFormForTexlive && totalBytes <= 8 * 1024 * 1024 && !hasPngAssets) {
         try {
           const fd = new FormData(form);
           const cResp = await fetch('/compile', {
@@ -1231,6 +1251,13 @@
       // 3) Last resort fallback: GitHub Actions TeX Live (14 GB RAM, full TeX Live + PNGs)
       if (state.activeRepo.canWrite) {
         await compileViaGitHubActions('Compilation TeX Live complète (PDF.js)…');
+        return;
+      }
+
+      // Strict private mode: never fall back to external texlive.net iframe
+      if (compMode !== 'auto') {
+        $('pdf-status').textContent = 'Compilateur indisponible';
+        toast('Serveur privé indisponible (aucun envoi vers un serveur externe).', 5500);
         return;
       }
 

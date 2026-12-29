@@ -408,7 +408,24 @@
     'Pointeur laser':'Laser pointer','Pointeur laser (L)':'Laser pointer (L)',
     'Écran noir':'Black screen','Écran noir (B)':'Black screen (B)',
     'Quitter la présentation':'Exit presentation','Quitter la présentation (Échap)':'Exit presentation (Esc)',
-    'Compilez d’abord le PDF pour lancer le mode présentation.':'Compile the PDF first to start presentation mode.'
+    'Compilez d’abord le PDF pour lancer le mode présentation.':'Compile the PDF first to start presentation mode.',
+    'Paramètres':'Settings','Serveur de compilation LaTeX':'LaTeX compilation server',
+    'Choisissez où vos fichiers sont envoyés lors de la compilation PDF. Pour des documents confidentiels, utilisez un mode privé afin de ne jamais passer par un serveur externe.':'Choose where your files are sent when compiling PDFs. For sensitive documents, use a private mode so your files are never sent to a third-party server.',
+    'Automatique (par défaut)':'Automatic (default)',
+    'Rapide : essaie YtoTech, puis votre serveur privé (Render), puis TeXLive.net et GitHub Actions.':'Fast: tries YtoTech, then your private server (Render), then TeXLive.net and GitHub Actions.',
+    'Privé uniquement (Render → GitHub Actions)':'Private only (Render → GitHub Actions)',
+    'Aucun serveur tiers (ni YtoTech, ni TeXLive.net). Compile uniquement sur votre serveur Render puis votre dépôt privé GitHub.':'No third-party servers (neither YtoTech nor TeXLive.net). Compiles strictly on your private Render server and private GitHub repo.',
+    'Serveur privé uniquement (Render)':'Private server only (Render)',
+    'Compile strictement sur votre serveur TeX Live personnel, sans aucune bascule vers un autre serveur.':'Compiles strictly on your personal TeX Live server with no fallback to any other server.',
+    'GitHub Actions uniquement (dépôt privé)':'GitHub Actions only (private repo)',
+    'Compile strictement via le workflow de votre propre dépôt privé GitHub, sans envoyer les fichiers à un autre serveur.':'Compiles strictly via your own private GitHub repository workflow without sending files to any external server.',
+    'Compilateur : Automatique':'Compiler: Automatic','Compilateur : Privé uniquement':'Compiler: Private only',
+    'Compilateur : Render (privé)':'Compiler: Render (private)','Compilateur : GitHub Actions':'Compiler: GitHub Actions',
+    'Compilation GitHub Actions (privé)…':'GitHub Actions compile (private)…',
+    'Serveur privé Render indisponible pour le moment (aucun envoi vers un serveur externe).':'Private Render server unavailable right now (no files sent to external servers).',
+    'Serveur privé indisponible (aucun envoi vers un serveur externe).':'Private server unavailable (no files sent to external servers).',
+    'GitHub Actions nécessite un accès en écriture au projet.':'GitHub Actions requires write access to the project.',
+    'Mode GitHub Actions actif : ouvrez le projet pour compiler via votre dépôt privé.':'GitHub Actions mode active: open the project to compile via your private repo.'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],

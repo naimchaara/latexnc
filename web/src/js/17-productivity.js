@@ -1242,6 +1242,75 @@
   if ($('opt-auto-compile')) $('opt-auto-compile').onclick = () => { toggleAutoCompile(); $('compile-opts-menu').classList.remove('open'); };
   if ($('opt-draft-compile')) $('opt-draft-compile').onclick = () => { toggleDraftCompile(); $('compile-opts-menu').classList.remove('open'); };
   if ($('btn-autocompile-toggle')) $('btn-autocompile-toggle').onclick = toggleAutoCompile;
+
+  // Compiler & Privacy Settings Modal (Automatique / Privé Render->GitHub / Render seul / GitHub Actions seul)
+  const VALID_COMPILER_MODES = new Set(['auto', 'private', 'render', 'github']);
+  state.compilerMode = (() => {
+    try {
+      const saved = String(localStorage.getItem('latexnc_compiler_mode') || 'auto').trim();
+      return VALID_COMPILER_MODES.has(saved) ? saved : 'auto';
+    } catch (_) { return 'auto'; }
+  })();
+  function syncCompilerModeUi() {
+    const mode = VALID_COMPILER_MODES.has(state.compilerMode) ? state.compilerMode : 'auto';
+    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+    const shortLbl = {
+      auto: isEn ? 'Compiler: Automatic' : 'Compilateur : Automatique',
+      private: isEn ? 'Compiler: Private only' : 'Compilateur : Privé uniquement',
+      render: isEn ? 'Compiler: Render (private)' : 'Compilateur : Render (privé)',
+      github: isEn ? 'Compiler: GitHub Actions' : 'Compilateur : GitHub Actions',
+    }[mode];
+    if ($('lbl-compiler-opt')) $('lbl-compiler-opt').textContent = shortLbl;
+    const list = $('compiler-mode-list');
+    if (list) {
+      list.querySelectorAll('[data-compiler-mode]').forEach((btn) => {
+        const active = btn.getAttribute('data-compiler-mode') === mode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', String(active));
+      });
+    }
+  }
+  function setCompilerMode(mode) {
+    if (!VALID_COMPILER_MODES.has(mode)) return;
+    state.compilerMode = mode;
+    try { localStorage.setItem('latexnc_compiler_mode', mode); } catch (_) {}
+    syncCompilerModeUi();
+  }
+  function openSettingsModal() {
+    syncCompilerModeUi();
+    if ($('settings-modal')) $('settings-modal').classList.add('open');
+  }
+  function closeSettingsModal() {
+    if ($('settings-modal')) $('settings-modal').classList.remove('open');
+  }
+  syncCompilerModeUi();
+  if ($('btn-dash-settings')) $('btn-dash-settings').onclick = openSettingsModal;
+  if ($('opt-compiler-settings')) {
+    $('opt-compiler-settings').onclick = () => {
+      if ($('compile-opts-menu')) $('compile-opts-menu').classList.remove('open');
+      openSettingsModal();
+    };
+  }
+  if ($('btn-settings-done')) $('btn-settings-done').onclick = closeSettingsModal;
+  if ($('settings-modal')) {
+    $('settings-modal').addEventListener('click', (e) => {
+      if (e.target === $('settings-modal')) closeSettingsModal();
+    });
+  }
+  if ($('compiler-mode-list')) {
+    $('compiler-mode-list').querySelectorAll('[data-compiler-mode]').forEach((btn) => {
+      btn.onclick = () => {
+        const mode = btn.getAttribute('data-compiler-mode');
+        setCompilerMode(mode);
+      };
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('settings-modal') && $('settings-modal').classList.contains('open')) {
+      closeSettingsModal();
+    }
+  });
+  window.addEventListener('lnc-lang-changed', syncCompilerModeUi);
   document.addEventListener('click', (e) => {
     if ($('ed-more-menu') && !e.target.closest('#ed-more-menu') && !e.target.closest('#btn-ed-more')) $('ed-more-menu').classList.remove('open');
     if ($('compile-opts-menu') && !e.target.closest('#compile-opts-menu') && !e.target.closest('#btn-compile-menu')) $('compile-opts-menu').classList.remove('open');

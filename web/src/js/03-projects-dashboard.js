@@ -251,9 +251,14 @@
         }
       }
 
+      const compMode = state.compilerMode || 'auto';
+      if (compMode === 'github') {
+        toast('Mode GitHub Actions actif : ouvrez le projet pour compiler via votre dépôt privé.', 4800);
+        return;
+      }
       const jsonPayload = JSON.stringify({ compiler: 'pdflatex', resources });
       const endpoints = [];
-      if (totalBytes <= 25 * 1024 * 1024 && resources.length <= 180 && Date.now() >= (state.ytotechCooldownUntil || 0)) {
+      if (compMode === 'auto' && totalBytes <= 25 * 1024 * 1024 && resources.length <= 180 && Date.now() >= (state.ytotechCooldownUntil || 0)) {
         endpoints.push({
           id: 'ytotech',
           url: 'https://latex.ytotech.com/builds/sync',

@@ -874,9 +874,14 @@
         }
       }
 
+      const compMode = state.compilerMode || 'auto';
+      if (compMode === 'github') {
+        toast('Mode GitHub Actions actif : ouvrez le projet pour compiler via votre dépôt privé.', 4800);
+        return;
+      }
       const jsonPayload = JSON.stringify({ compiler: 'pdflatex', resources });
       const endpoints = [];
-      if (totalBytes <= 25 * 1024 * 1024 && resources.length <= 180 && Date.now() >= (state.ytotechCooldownUntil || 0)) {
+      if (compMode === 'auto' && totalBytes <= 25 * 1024 * 1024 && resources.length <= 180 && Date.now() >= (state.ytotechCooldownUntil || 0)) {
         endpoints.push({
           id: 'ytotech',
           url: 'https://latex.ytotech.com/builds/sync',
@@ -8591,14 +8596,28 @@ jobs:
         setTimeout(() => waitAndLoadGitHubPdf(ghT0), 2500);
       };
 
+      const compMode = state.compilerMode || 'auto'; // 'auto' | 'private' | 'render' | 'github'
+
+      // Strict GitHub Actions only mode (never sends files to any external server)
+      if (compMode === 'github') {
+        if (!state.activeRepo.canWrite) {
+          $('pdf-status').textContent = 'Lecture seule';
+          toast('GitHub Actions nécessite un accès en écriture au projet.', 4500);
+          return;
+        }
+        await compileViaGitHubActions('Compilation GitHub Actions (privé)…');
+        return;
+      }
+
       // Truly massive projects (> 45 MB or > 350 files) -> full GitHub Actions TeX Live (14 GB RAM)
-      if (tooLargeForInstant && state.activeRepo.canWrite) {
+      if (tooLargeForInstant && compMode !== 'render' && state.activeRepo.canWrite) {
         await compileViaGitHubActions('Gros projet : compilation TeX Live complète…');
         return;
       }
 
       // 0 & 1) Fast JSON compilers with generous non-premature timeouts:
-      //    YtoTech (up to 180 files / 25 MB, 45s timeout) -> Dedicated private Render (up to 350 files / 45 MB, 135s timeout)
+      //    auto: YtoTech -> Dedicated private Render
+      //    private / render: strictly Dedicated private Render ONLY (never sends to YtoTech!)
       let fetchedPdfOk = false;
       if (totalBytes <= MAX_INSTANT_BYTES && allProjectFiles.length <= MAX_INSTANT_FILES) {
         const ytoResources = [];
@@ -8633,8 +8652,8 @@ jobs:
         }
         const jsonPayload = JSON.stringify({ compiler: 'pdflatex', resources: ytoResources });
         const compileEndpoints = [];
-        // 1) YtoTech (fast multi-core; 45s timeout so larger projects finish instead of switching early!)
-        if (totalBytes <= 25 * 1024 * 1024 && allProjectFiles.length <= 180 && Date.now() >= (state.ytotechCooldownUntil || 0)) {
+        // 1) YtoTech (ONLY in 'auto' mode — never in 'private' or 'render' mode!)
+        if (compMode === 'auto' && totalBytes <= 25 * 1024 * 1024 && allProjectFiles.length <= 180 && Date.now() >= (state.ytotechCooldownUntil || 0)) {
           compileEndpoints.push({
             id: 'ytotech',
             label: 'Compilation rapide (YtoTech)…',
@@ -8734,10 +8753,16 @@ jobs:
         return;
       }
 
-      // 2) Tier 2 fallback: Worker /compile (texlive.net) — ONLY for small text/JPG projects (<= 35 files, <= 8 MB, no PNGs)
-      //    Big projects skip texlive.net completely so they never hang on CGI and go straight to full GitHub Actions TeX Live!
+      // Strict Render-only mode: never fall back to external servers or GitHub Actions
+      if (compMode === 'render') {
+        $('pdf-status').textContent = 'Compilateur indisponible';
+        toast('Serveur privé Render indisponible pour le moment (aucun envoi vers un serveur externe).', 5500);
+        return;
+      }
+
+      // 2) Tier 2 fallback: Worker /compile (texlive.net) — ONLY in 'auto' mode for small text/JPG projects
       const hasPngAssets = !state.compileDraftMode && allProjectFiles.some((f) => /\.png$/i.test(f.path));
-      if (state.useWorkerSession && buildFormForTexlive && totalBytes <= 8 * 1024 * 1024 && !hasPngAssets) {
+      if (compMode === 'auto' && state.useWorkerSession && buildFormForTexlive && totalBytes <= 8 * 1024 * 1024 && !hasPngAssets) {
         try {
           const fd = new FormData(form);
           const cResp = await fetch('/compile', {
@@ -8784,6 +8809,13 @@ jobs:
       // 3) Last resort fallback: GitHub Actions TeX Live (14 GB RAM, full TeX Live + PNGs)
       if (state.activeRepo.canWrite) {
         await compileViaGitHubActions('Compilation TeX Live complète (PDF.js)…');
+        return;
+      }
+
+      // Strict private mode: never fall back to external texlive.net iframe
+      if (compMode !== 'auto') {
+        $('pdf-status').textContent = 'Compilateur indisponible';
+        toast('Serveur privé indisponible (aucun envoi vers un serveur externe).', 5500);
         return;
       }
 
@@ -13801,6 +13833,75 @@ jobs:
   if ($('opt-auto-compile')) $('opt-auto-compile').onclick = () => { toggleAutoCompile(); $('compile-opts-menu').classList.remove('open'); };
   if ($('opt-draft-compile')) $('opt-draft-compile').onclick = () => { toggleDraftCompile(); $('compile-opts-menu').classList.remove('open'); };
   if ($('btn-autocompile-toggle')) $('btn-autocompile-toggle').onclick = toggleAutoCompile;
+
+  // Compiler & Privacy Settings Modal (Automatique / Privé Render->GitHub / Render seul / GitHub Actions seul)
+  const VALID_COMPILER_MODES = new Set(['auto', 'private', 'render', 'github']);
+  state.compilerMode = (() => {
+    try {
+      const saved = String(localStorage.getItem('latexnc_compiler_mode') || 'auto').trim();
+      return VALID_COMPILER_MODES.has(saved) ? saved : 'auto';
+    } catch (_) { return 'auto'; }
+  })();
+  function syncCompilerModeUi() {
+    const mode = VALID_COMPILER_MODES.has(state.compilerMode) ? state.compilerMode : 'auto';
+    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
+    const shortLbl = {
+      auto: isEn ? 'Compiler: Automatic' : 'Compilateur : Automatique',
+      private: isEn ? 'Compiler: Private only' : 'Compilateur : Privé uniquement',
+      render: isEn ? 'Compiler: Render (private)' : 'Compilateur : Render (privé)',
+      github: isEn ? 'Compiler: GitHub Actions' : 'Compilateur : GitHub Actions',
+    }[mode];
+    if ($('lbl-compiler-opt')) $('lbl-compiler-opt').textContent = shortLbl;
+    const list = $('compiler-mode-list');
+    if (list) {
+      list.querySelectorAll('[data-compiler-mode]').forEach((btn) => {
+        const active = btn.getAttribute('data-compiler-mode') === mode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', String(active));
+      });
+    }
+  }
+  function setCompilerMode(mode) {
+    if (!VALID_COMPILER_MODES.has(mode)) return;
+    state.compilerMode = mode;
+    try { localStorage.setItem('latexnc_compiler_mode', mode); } catch (_) {}
+    syncCompilerModeUi();
+  }
+  function openSettingsModal() {
+    syncCompilerModeUi();
+    if ($('settings-modal')) $('settings-modal').classList.add('open');
+  }
+  function closeSettingsModal() {
+    if ($('settings-modal')) $('settings-modal').classList.remove('open');
+  }
+  syncCompilerModeUi();
+  if ($('btn-dash-settings')) $('btn-dash-settings').onclick = openSettingsModal;
+  if ($('opt-compiler-settings')) {
+    $('opt-compiler-settings').onclick = () => {
+      if ($('compile-opts-menu')) $('compile-opts-menu').classList.remove('open');
+      openSettingsModal();
+    };
+  }
+  if ($('btn-settings-done')) $('btn-settings-done').onclick = closeSettingsModal;
+  if ($('settings-modal')) {
+    $('settings-modal').addEventListener('click', (e) => {
+      if (e.target === $('settings-modal')) closeSettingsModal();
+    });
+  }
+  if ($('compiler-mode-list')) {
+    $('compiler-mode-list').querySelectorAll('[data-compiler-mode]').forEach((btn) => {
+      btn.onclick = () => {
+        const mode = btn.getAttribute('data-compiler-mode');
+        setCompilerMode(mode);
+      };
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('settings-modal') && $('settings-modal').classList.contains('open')) {
+      closeSettingsModal();
+    }
+  });
+  window.addEventListener('lnc-lang-changed', syncCompilerModeUi);
   document.addEventListener('click', (e) => {
     if ($('ed-more-menu') && !e.target.closest('#ed-more-menu') && !e.target.closest('#btn-ed-more')) $('ed-more-menu').classList.remove('open');
     if ($('compile-opts-menu') && !e.target.closest('#compile-opts-menu') && !e.target.closest('#btn-compile-menu')) $('compile-opts-menu').classList.remove('open');
@@ -17458,7 +17559,24 @@ jobs:
     'Pointeur laser':'Laser pointer','Pointeur laser (L)':'Laser pointer (L)',
     'Écran noir':'Black screen','Écran noir (B)':'Black screen (B)',
     'Quitter la présentation':'Exit presentation','Quitter la présentation (Échap)':'Exit presentation (Esc)',
-    'Compilez d’abord le PDF pour lancer le mode présentation.':'Compile the PDF first to start presentation mode.'
+    'Compilez d’abord le PDF pour lancer le mode présentation.':'Compile the PDF first to start presentation mode.',
+    'Paramètres':'Settings','Serveur de compilation LaTeX':'LaTeX compilation server',
+    'Choisissez où vos fichiers sont envoyés lors de la compilation PDF. Pour des documents confidentiels, utilisez un mode privé afin de ne jamais passer par un serveur externe.':'Choose where your files are sent when compiling PDFs. For sensitive documents, use a private mode so your files are never sent to a third-party server.',
+    'Automatique (par défaut)':'Automatic (default)',
+    'Rapide : essaie YtoTech, puis votre serveur privé (Render), puis TeXLive.net et GitHub Actions.':'Fast: tries YtoTech, then your private server (Render), then TeXLive.net and GitHub Actions.',
+    'Privé uniquement (Render → GitHub Actions)':'Private only (Render → GitHub Actions)',
+    'Aucun serveur tiers (ni YtoTech, ni TeXLive.net). Compile uniquement sur votre serveur Render puis votre dépôt privé GitHub.':'No third-party servers (neither YtoTech nor TeXLive.net). Compiles strictly on your private Render server and private GitHub repo.',
+    'Serveur privé uniquement (Render)':'Private server only (Render)',
+    'Compile strictement sur votre serveur TeX Live personnel, sans aucune bascule vers un autre serveur.':'Compiles strictly on your personal TeX Live server with no fallback to any other server.',
+    'GitHub Actions uniquement (dépôt privé)':'GitHub Actions only (private repo)',
+    'Compile strictement via le workflow de votre propre dépôt privé GitHub, sans envoyer les fichiers à un autre serveur.':'Compiles strictly via your own private GitHub repository workflow without sending files to any external server.',
+    'Compilateur : Automatique':'Compiler: Automatic','Compilateur : Privé uniquement':'Compiler: Private only',
+    'Compilateur : Render (privé)':'Compiler: Render (private)','Compilateur : GitHub Actions':'Compiler: GitHub Actions',
+    'Compilation GitHub Actions (privé)…':'GitHub Actions compile (private)…',
+    'Serveur privé Render indisponible pour le moment (aucun envoi vers un serveur externe).':'Private Render server unavailable right now (no files sent to external servers).',
+    'Serveur privé indisponible (aucun envoi vers un serveur externe).':'Private server unavailable (no files sent to external servers).',
+    'GitHub Actions nécessite un accès en écriture au projet.':'GitHub Actions requires write access to the project.',
+    'Mode GitHub Actions actif : ouvrez le projet pour compiler via votre dépôt privé.':'GitHub Actions mode active: open the project to compile via your private repo.'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],

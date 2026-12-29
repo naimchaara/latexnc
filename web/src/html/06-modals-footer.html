@@ -168,6 +168,53 @@
   </div>
 </div>
 
+<!-- SETTINGS MODAL (COMPILER & PRIVACY) -->
+<div class="modal-bg" id="settings-modal">
+  <div class="modal" style="max-width:500px;">
+    <div class="modal-head">
+      <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>Paramètres</span>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
+      <div style="font-size:13px;font-weight:700;color:var(--text-1);">Serveur de compilation LaTeX</div>
+      <div style="font-size:12px;color:var(--text-2);line-height:1.45;">Choisissez où vos fichiers sont envoyés lors de la compilation PDF. Pour des documents confidentiels, utilisez un mode privé afin de ne jamais passer par un serveur externe.</div>
+      <div class="settings-radio-list" id="compiler-mode-list" role="radiogroup" aria-label="Serveur de compilation LaTeX">
+        <button type="button" class="settings-radio-card" data-compiler-mode="auto" role="radio" aria-checked="true">
+          <span class="settings-radio-dot"></span>
+          <span class="settings-radio-meta">
+            <span class="settings-radio-title">Automatique (par défaut)</span>
+            <span class="settings-radio-desc">Rapide : essaie YtoTech, puis votre serveur privé (Render), puis TeXLive.net et GitHub Actions.</span>
+          </span>
+        </button>
+        <button type="button" class="settings-radio-card" data-compiler-mode="private" role="radio" aria-checked="false">
+          <span class="settings-radio-dot"></span>
+          <span class="settings-radio-meta">
+            <span class="settings-radio-title">Privé uniquement (Render → GitHub Actions)</span>
+            <span class="settings-radio-desc">Aucun serveur tiers (ni YtoTech, ni TeXLive.net). Compile uniquement sur votre serveur Render puis votre dépôt privé GitHub.</span>
+          </span>
+        </button>
+        <button type="button" class="settings-radio-card" data-compiler-mode="render" role="radio" aria-checked="false">
+          <span class="settings-radio-dot"></span>
+          <span class="settings-radio-meta">
+            <span class="settings-radio-title">Serveur privé uniquement (Render)</span>
+            <span class="settings-radio-desc">Compile strictement sur votre serveur TeX Live personnel, sans aucune bascule vers un autre serveur.</span>
+          </span>
+        </button>
+        <button type="button" class="settings-radio-card" data-compiler-mode="github" role="radio" aria-checked="false">
+          <span class="settings-radio-dot"></span>
+          <span class="settings-radio-meta">
+            <span class="settings-radio-title">GitHub Actions uniquement (dépôt privé)</span>
+            <span class="settings-radio-desc">Compile strictement via le workflow de votre propre dépôt privé GitHub, sans envoyer les fichiers à un autre serveur.</span>
+          </span>
+        </button>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ol" id="btn-settings-done" type="button">Fermer</button>
+    </div>
+  </div>
+</div>
+
 <!-- DELETE CONFIRM MODAL -->
 <div class="modal-bg" id="del-modal">
   <div class="modal" style="max-width:var(--dim-modal-sm);">
