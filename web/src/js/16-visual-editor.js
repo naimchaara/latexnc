@@ -341,10 +341,10 @@
               }
             }
             skipSpaces();
-            if (!ALIGN_ENVS.has(env) && raw[pos] === '{') {
+            if (raw[pos] === '{') {
               const arg = readBraceArg(raw, pos);
               if (arg) {
-                if (!/^[0-9.]+\s*\\(?:textwidth|linewidth|columnwidth|cm|mm|pt)/.test(arg.content.trim())) {
+                if (!ALIGN_ENVS.has(env) && !/^[0-9.]+\s*\\(?:textwidth|linewidth|columnwidth|paperwidth|cm|mm|pt)/.test(arg.content.trim())) {
                   headerTitle = arg.content.trim();
                 }
                 pos = arg.end;
