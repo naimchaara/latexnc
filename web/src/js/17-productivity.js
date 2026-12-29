@@ -1254,9 +1254,10 @@
   })();
   function syncCompilerModeUi() {
     const mode = VALID_COMPILER_MODES.has(state.compilerMode) ? state.compilerMode : 'auto';
+    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
     const shortLbl = {
       auto: 'Auto',
-      render: 'Render',
+      render: isEn ? 'Private' : 'Privé',
       github: 'GitHub',
     }[mode];
     if ($('lbl-compiler-opt')) $('lbl-compiler-opt').textContent = shortLbl;

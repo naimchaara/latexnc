@@ -182,27 +182,48 @@
     object-fit: cover; background: var(--bg-3); border: 1px solid var(--border-1);
   }
 
-  /* Landing / Login Screen (Ultra-sober OpenAI / Anthropic / Google AI Studio aesthetic) */
+  /* Landing / Login Screen (Ultra-sober OpenAI / Anthropic / Google AI Studio aesthetic with tactile 3D depth) */
   #landing-view {
     position: relative; height: 100%; overflow-y: auto;
     display: flex; align-items: center; justify-content: center; padding: var(--sp-6);
-    background: var(--bg-1);
-    background-image: radial-gradient(ellipse 68% 50% at 50% 0%, rgba(59, 130, 246, 0.06), transparent 70%);
+    background-color: var(--bg-1);
+    background-image:
+      radial-gradient(ellipse 68% 50% at 50% 0%, rgba(59, 130, 246, 0.07), transparent 68%),
+      linear-gradient(to right, rgba(128, 128, 128, 0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(128, 128, 128, 0.045) 1px, transparent 1px);
+    background-size: 100% 100%, 28px 28px, 28px 28px;
   }
   .landing-card {
     width: 100%; max-width: 440px;
-    background: var(--bg-surface); border: 1px solid var(--border-1);
-    border-radius: 20px; padding: 38px 32px 32px;
-    box-shadow: var(--shadow-card);
+    background: var(--bg-surface); border: 1px solid var(--border-2);
+    border-radius: 22px; padding: 40px 32px 32px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.09),
+      0 2px 4px rgba(0, 0, 0, 0.14),
+      0 24px 56px -16px rgba(0, 0, 0, 0.42);
     display: flex; flex-direction: column; gap: 24px;
+  }
+  html[data-theme="light"] .landing-card {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 2px 6px rgba(20, 20, 19, 0.05),
+      0 24px 52px -18px rgba(20, 20, 19, 0.12);
   }
   .landing-hero {
     display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px;
   }
-  .landing-logo { color: var(--text-1); padding: 0; }
+  .landing-logo {
+    color: var(--text-1); padding: 11px; border-radius: 16px;
+    background: var(--bg-2); border: 1px solid var(--border-2);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px -6px rgba(0, 0, 0, 0.28);
+  }
+  html[data-theme="light"] .landing-logo {
+    background: #FFFFFF;
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 6px 18px -8px rgba(20, 20, 19, 0.14);
+  }
   .landing-title {
-    margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.03em; color: var(--text-1);
-    line-height: 1.15;
+    margin: 2px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -0.025em; color: var(--text-1);
+    line-height: 1.2;
   }
   .landing-sub {
     margin: 0; font-size: 13.5px; color: var(--text-2); line-height: 1.55; max-width: 340px;
@@ -212,12 +233,14 @@
     width: 100%; height: 42px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
     letter-spacing: -0.01em; gap: 9px;
     background: var(--text-1); border-color: var(--text-1); color: var(--bg-surface);
-    transition: opacity .15s ease, transform .12s ease;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 12px -3px rgba(0, 0, 0, 0.3);
+    transition: opacity .15s ease, transform .12s ease, box-shadow .15s ease;
   }
   .landing-cta:hover:not(:disabled) {
     background: var(--text-1); border-color: var(--text-1); color: var(--bg-surface);
-    opacity: 0.88;
+    opacity: 0.9; transform: translateY(-1px);
   }
+  .landing-cta:active:not(:disabled) { transform: translateY(0.5px); }
   .landing-note {
     font-size: 11.5px; color: var(--text-3); text-align: center; line-height: 1.45; max-width: 340px;
   }

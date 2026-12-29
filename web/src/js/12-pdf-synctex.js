@@ -1254,11 +1254,11 @@
         } catch (_) {}
       }
 
-      // 3) Dedicated private compiler: Render (/api/compile) — auto fallback OR strict private mode
+      // 3) Dedicated private compiler on our server (/api/compile) — auto fallback OR strict private mode
       if (!fetchedPdfOk && jsonPayload && state.useWorkerSession) {
         const st = await runJsonCompileEndpoint({
           id: 'private',
-          label: 'Compilation serveur privé (Render)…',
+          label: 'Compilation sur notre serveur…',
           url: '/api/compile',
           timeoutMs: 135000,
           init: {

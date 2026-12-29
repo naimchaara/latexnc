@@ -198,27 +198,48 @@
     object-fit: cover; background: var(--bg-3); border: 1px solid var(--border-1);
   }
 
-  /* Landing / Login Screen (Ultra-sober OpenAI / Anthropic / Google AI Studio aesthetic) */
+  /* Landing / Login Screen (Ultra-sober OpenAI / Anthropic / Google AI Studio aesthetic with tactile 3D depth) */
   #landing-view {
     position: relative; height: 100%; overflow-y: auto;
     display: flex; align-items: center; justify-content: center; padding: var(--sp-6);
-    background: var(--bg-1);
-    background-image: radial-gradient(ellipse 68% 50% at 50% 0%, rgba(59, 130, 246, 0.06), transparent 70%);
+    background-color: var(--bg-1);
+    background-image:
+      radial-gradient(ellipse 68% 50% at 50% 0%, rgba(59, 130, 246, 0.07), transparent 68%),
+      linear-gradient(to right, rgba(128, 128, 128, 0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(128, 128, 128, 0.045) 1px, transparent 1px);
+    background-size: 100% 100%, 28px 28px, 28px 28px;
   }
   .landing-card {
     width: 100%; max-width: 440px;
-    background: var(--bg-surface); border: 1px solid var(--border-1);
-    border-radius: 20px; padding: 38px 32px 32px;
-    box-shadow: var(--shadow-card);
+    background: var(--bg-surface); border: 1px solid var(--border-2);
+    border-radius: 22px; padding: 40px 32px 32px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.09),
+      0 2px 4px rgba(0, 0, 0, 0.14),
+      0 24px 56px -16px rgba(0, 0, 0, 0.42);
     display: flex; flex-direction: column; gap: 24px;
+  }
+  html[data-theme="light"] .landing-card {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 2px 6px rgba(20, 20, 19, 0.05),
+      0 24px 52px -18px rgba(20, 20, 19, 0.12);
   }
   .landing-hero {
     display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px;
   }
-  .landing-logo { color: var(--text-1); padding: 0; }
+  .landing-logo {
+    color: var(--text-1); padding: 11px; border-radius: 16px;
+    background: var(--bg-2); border: 1px solid var(--border-2);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px -6px rgba(0, 0, 0, 0.28);
+  }
+  html[data-theme="light"] .landing-logo {
+    background: #FFFFFF;
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 6px 18px -8px rgba(20, 20, 19, 0.14);
+  }
   .landing-title {
-    margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.03em; color: var(--text-1);
-    line-height: 1.15;
+    margin: 2px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -0.025em; color: var(--text-1);
+    line-height: 1.2;
   }
   .landing-sub {
     margin: 0; font-size: 13.5px; color: var(--text-2); line-height: 1.55; max-width: 340px;
@@ -228,12 +249,14 @@
     width: 100%; height: 42px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
     letter-spacing: -0.01em; gap: 9px;
     background: var(--text-1); border-color: var(--text-1); color: var(--bg-surface);
-    transition: opacity .15s ease, transform .12s ease;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 12px -3px rgba(0, 0, 0, 0.3);
+    transition: opacity .15s ease, transform .12s ease, box-shadow .15s ease;
   }
   .landing-cta:hover:not(:disabled) {
     background: var(--text-1); border-color: var(--text-1); color: var(--bg-surface);
-    opacity: 0.88;
+    opacity: 0.9; transform: translateY(-1px);
   }
+  .landing-cta:active:not(:disabled) { transform: translateY(0.5px); }
   .landing-note {
     font-size: 11.5px; color: var(--text-3); text-align: center; line-height: 1.45; max-width: 340px;
   }
@@ -1787,16 +1810,29 @@
   .dash-theme-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); border-color: var(--border-2); }
   .dash-theme-btn:active { transform: scale(0.97); }
   .dash-theme-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
-  .dash-main { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
+  .dash-main {
+    flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column;
+    background-color: var(--bg-1);
+    background-image:
+      radial-gradient(ellipse 60% 35% at 50% 0%, rgba(59, 130, 246, 0.04), transparent 70%),
+      linear-gradient(to right, rgba(128, 128, 128, 0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(128, 128, 128, 0.03) 1px, transparent 1px);
+    background-size: 100% 100%, 28px 28px, 28px 28px;
+  }
 
 
-  /* --- App shell: persistent Overleaf-style left column (hidden inside editor) --- */
+  /* --- App shell: persistent modern left column (hidden inside editor) --- */
   #app-view { flex-direction: row; }
   #app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; }
   #app-view.in-editor #dash-side { display: none; }
   #app-view:not(.in-editor) #dash-side { animation: emilSideIn 180ms var(--ease-out-strong); }
   .topbar { display: none !important; }
-  .dash-brand { display: flex; align-items: center; padding: 4px 8px 12px; color: var(--text-1); }
+  .dash-brand {
+    display: flex; align-items: center; gap: 9px; padding: 6px 9px 14px; color: var(--text-1);
+  }
+  .dash-brand-name {
+    font-size: 15px; font-weight: 650; letter-spacing: -0.025em; color: var(--text-1);
+  }
   .dash-badge {
     margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px;
     background: var(--ol-green); color: #fff; font-size: 10.5px; font-weight: 700;
@@ -1829,9 +1865,32 @@
   input[type="text"]:focus, input[type="password"]:focus, select:focus, textarea:focus {
     outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--ol-green-soft);
   }
-  .btn { border-radius: 6px; transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 140ms var(--ease-out-strong, ease); }
-  .card, .proj-table { border-radius: 8px; border-color: var(--border-1); }
-  .proj-tr { border-bottom: 1px solid color-mix(in srgb, var(--border-1) 60%, transparent); transition: background 150ms ease; }
+  .btn {
+    border-radius: 8px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.12);
+    transition: background 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 140ms var(--ease-out-strong, ease);
+  }
+  html[data-theme="light"] .btn {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(20, 20, 19, 0.06);
+  }
+  .btn:hover:not(:disabled) { transform: translateY(-0.5px); }
+  .btn:active:not(:disabled) { transform: translateY(0.5px); }
+  .card, .proj-table {
+    border-radius: 14px; border: 1px solid var(--border-2); background: var(--bg-surface);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 2px 6px rgba(0, 0, 0, 0.14),
+      0 14px 32px -16px rgba(0, 0, 0, 0.34);
+  }
+  html[data-theme="light"] .card,
+  html[data-theme="light"] .proj-table {
+    box-shadow:
+      inset 0 1px 0 #FFFFFF,
+      0 1px 3px rgba(20, 20, 19, 0.05),
+      0 14px 30px -16px rgba(20, 20, 19, 0.1);
+  }
+  .proj-tr { border-bottom: 1px solid color-mix(in srgb, var(--border-1) 70%, transparent); transition: background 140ms ease; }
+  .proj-tr:last-child { border-bottom: none; }
   .proj-tr:hover { background: var(--bg-surface-hover); }
   .proj-tr button { transition: opacity 150ms ease, color 150ms ease, background 150ms ease; }
   .pill, .badge, .pill-priv { border-radius: 9999px; }
@@ -1843,16 +1902,27 @@
   html[data-theme="light"] .pill-owner { color: #7E22CE; }
   html[data-theme="light"] .pill-read { color: #B45309; }
   html[data-theme="light"] .pill-priv { color: #475569; }
-  .dash-nav-btn { position: relative; transition: background 150ms ease, color 150ms ease, transform 140ms var(--ease-out-strong, ease); }
+  .dash-nav-btn { position: relative; transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 140ms var(--ease-out-strong, ease); }
   .dash-nav-btn.active {
-    background: var(--ol-green-soft); color: var(--ol-green-text); box-shadow: none; font-weight: 600;
+    background: var(--bg-surface); color: var(--text-1); font-weight: 600;
+    border-color: var(--border-2);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.16);
+  }
+  html[data-theme="light"] .dash-nav-btn.active {
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 6px rgba(20, 20, 19, 0.06);
   }
   .dash-nav-btn.active::before {
     content: ""; position: absolute; left: -10px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent);
   }
   .dash-nav-btn.active .dash-badge { background: var(--accent); color: #fff; }
-  .btn-ol { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .btn-ol:hover:not(:disabled) { background: var(--ol-green-hover); border-color: var(--ol-green-hover); }
+  .btn-ol {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 8px -2px rgba(37, 99, 235, 0.45);
+  }
+  .btn-ol:hover:not(:disabled) {
+    background: var(--ol-green-hover); border-color: var(--ol-green-hover);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 12px -2px rgba(37, 99, 235, 0.55);
+  }
 
   /* --- Icon-only theme toggle (Overleaf-style, bottom-left) --- */
   .dash-theme-btn { flex: 0 0 auto; width: 32px; height: 32px; padding: 0; justify-content: center; }
@@ -2760,10 +2830,10 @@
   <div class="landing-card">
     <div class="landing-hero">
       <span class="brand-mark landing-logo notranslate" translate="no" aria-label="LaTeXNC">
-        <svg width="64" height="38" viewBox="0 0 40 24" fill="none" aria-hidden="true"><path d="M1 1.5H4.7V18.8H18.2L16.6 22.5H1V1.5ZM8.8 1.5H12.9L20.7 12.1V1.5H24.3V16.8H20.2L12.4 6.2V16.8H8.8V1.5Z" fill="currentColor"/><path d="M38.5 9.2L34.8 5.5H27L23.2 9.3V18.7L27 22.5H34.8L38.5 18.8L35.8 16.5L33.5 19H28.3L26.8 17.5V10.5L28.3 9H33.5L35.8 11.5L38.5 9.2Z" fill="var(--ol-green)"/></svg>
+        <svg width="46" height="46" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M5 4.5C5 3.67 5.67 3 6.5 3H21.5C22.33 3 23 3.67 23 4.5V9.2L9.4 17.8C7.1 19.25 5 17.6 5 14.9V4.5Z" fill="currentColor"/><path d="M23 23.5C23 24.33 22.33 25 21.5 25H6.5C5.67 25 5 24.33 5 23.5V18.8L18.6 10.2C20.9 8.75 23 10.4 23 13.1V23.5Z" fill="currentColor" fill-opacity="0.52"/></svg>
       </span>
-      <h1 class="landing-title">LaTeXNC</h1>
-      <p class="landing-sub" id="login-desc">Éditeur LaTeX collaboratif · Hub <strong id="land-org">...</strong> · Projets privés GitHub, compilation TeX Live &amp; assistant IA.</p>
+      <h1 class="landing-title">Éditeur LaTeX collaboratif</h1>
+      <p class="landing-sub" id="login-desc">Hub <strong id="land-org">...</strong> · Projets privés GitHub, compilation rapide et assistant IA intégré.</p>
     </div>
 
     <div id="banned-box" class="step-box" hidden style="display:none;border-color:var(--danger);background:var(--danger-bg);color:var(--danger);">
@@ -2806,7 +2876,7 @@
 <div id="app-view">
   <div class="topbar">
     <span class="brand-mark notranslate" translate="no" aria-label="LaTeXNC" title="LaTeXNC">
-      <svg width="40" height="24" viewBox="0 0 40 24" fill="none" aria-hidden="true"><path d="M1 1.5H4.7V18.8H18.2L16.6 22.5H1V1.5ZM8.8 1.5H12.9L20.7 12.1V1.5H24.3V16.8H20.2L12.4 6.2V16.8H8.8V1.5Z" fill="currentColor"/><path d="M38.5 9.2L34.8 5.5H27L23.2 9.3V18.7L27 22.5H34.8L38.5 18.8L35.8 16.5L33.5 19H28.3L26.8 17.5V10.5L28.3 9H33.5L35.8 11.5L38.5 9.2Z" fill="var(--ol-green)"/></svg>
+      <svg width="24" height="24" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M5 4.5C5 3.67 5.67 3 6.5 3H21.5C22.33 3 23 3.67 23 4.5V9.2L9.4 17.8C7.1 19.25 5 17.6 5 14.9V4.5Z" fill="currentColor"/><path d="M23 23.5C23 24.33 22.33 25 21.5 25H6.5C5.67 25 5 24.33 5 23.5V18.8L18.6 10.2C20.9 8.75 23 10.4 23 13.1V23.5Z" fill="currentColor" fill-opacity="0.52"/></svg>
     </span>
     <div class="tabs">
       <button class="tab active" data-tab="projects"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Mes projets</button>
@@ -2818,7 +2888,8 @@
   </div>
   <aside class="dash-side" id="dash-side" aria-label="Navigation">
     <div class="dash-brand notranslate" translate="no" title="LaTeXNC">
-      <svg width="42" height="25" viewBox="0 0 40 24" fill="none" aria-hidden="true"><path d="M1 1.5H4.7V18.8H18.2L16.6 22.5H1V1.5ZM8.8 1.5H12.9L20.7 12.1V1.5H24.3V16.8H20.2L12.4 6.2V16.8H8.8V1.5Z" fill="currentColor"/><path d="M38.5 9.2L34.8 5.5H27L23.2 9.3V18.7L27 22.5H34.8L38.5 18.8L35.8 16.5L33.5 19H28.3L26.8 17.5V10.5L28.3 9H33.5L35.8 11.5L38.5 9.2Z" fill="var(--ol-green)"/></svg>
+      <svg width="24" height="24" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M5 4.5C5 3.67 5.67 3 6.5 3H21.5C22.33 3 23 3.67 23 4.5V9.2L9.4 17.8C7.1 19.25 5 17.6 5 14.9V4.5Z" fill="currentColor"/><path d="M23 23.5C23 24.33 22.33 25 21.5 25H6.5C5.67 25 5 24.33 5 23.5V18.8L18.6 10.2C20.9 8.75 23 10.4 23 13.1V23.5Z" fill="currentColor" fill-opacity="0.52"/></svg>
+      <span class="dash-brand-name">LaTeXNC</span>
     </div>
     <button class="dash-nav-btn active" type="button" data-dash-view="projects" data-dash-filter="all">
       <svg class="ui-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
@@ -2936,7 +3007,7 @@
         <div class="drop-overlay" id="tree-drop-overlay" data-i18n="dropUpload">Déposez vos fichiers ou dossiers pour importer</div>
         <div class="side-top-row">
           <button class="ed-home-btn" id="btn-ed-home" title="Retour à Mes projets (Accueil)" aria-label="Retour à Mes projets">
-            <svg width="30" height="18" viewBox="0 0 40 24" fill="none" aria-hidden="true"><path d="M1 1.5H4.7V18.8H18.2L16.6 22.5H1V1.5ZM8.8 1.5H12.9L20.7 12.1V1.5H24.3V16.8H20.2L12.4 6.2V16.8H8.8V1.5Z" fill="currentColor"/><path d="M38.5 9.2L34.8 5.5H27L23.2 9.3V18.7L27 22.5H34.8L38.5 18.8L35.8 16.5L33.5 19H28.3L26.8 17.5V10.5L28.3 9H33.5L35.8 11.5L38.5 9.2Z" fill="var(--ol-green)"/></svg>
+            <svg width="20" height="20" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M5 4.5C5 3.67 5.67 3 6.5 3H21.5C22.33 3 23 3.67 23 4.5V9.2L9.4 17.8C7.1 19.25 5 17.6 5 14.9V4.5Z" fill="currentColor"/><path d="M23 23.5C23 24.33 22.33 25 21.5 25H6.5C5.67 25 5 24.33 5 23.5V18.8L18.6 10.2C20.9 8.75 23 10.4 23 13.1V23.5Z" fill="currentColor" fill-opacity="0.52"/></svg>
           </button>
         </div>
         <div class="side-proj-row">
@@ -3695,14 +3766,14 @@
           <span class="settings-radio-dot"></span>
           <span class="settings-radio-meta">
             <span class="settings-radio-title">Automatique (par défaut)</span>
-            <span class="settings-radio-desc">Rapide : utilise tous les compilateurs disponibles (YtoTech, notre serveur privé Render, TeXLive.net et GitHub Actions).</span>
+            <span class="settings-radio-desc">Rapide : utilise d’abord les compilateurs externes, puis notre serveur privé et GitHub Actions.</span>
           </span>
         </button>
         <button type="button" class="settings-radio-card" data-compiler-mode="render" role="radio" aria-checked="false">
           <span class="settings-radio-dot"></span>
           <span class="settings-radio-meta">
-            <span class="settings-radio-title">Serveur privé confidentiel (Render)</span>
-            <span class="settings-radio-desc">Compile strictement avec un compilateur LaTeX tournant sur notre serveur, sans envoyer vos fichiers à un serveur tiers externe.</span>
+            <span class="settings-radio-title">Serveur privé confidentiel</span>
+            <span class="settings-radio-desc">Un compilateur LaTeX tournant sur notre serveur, sans envoyer vos fichiers à un serveur tiers externe.</span>
           </span>
         </button>
         <button type="button" class="settings-radio-card" data-compiler-mode="github" role="radio" aria-checked="false">
