@@ -11266,6 +11266,16 @@ jobs:
       allFlatBlocks = [];
       const lines = String(tex || '').replace(/\r\n/g, '\n').split('\n');
       docMeta = extractPreambleMeta(tex);
+      // Merge \graphicspath from main.tex when viewing an included sub-file
+      if (state.fileCache && state.activeFile && state.activeFile !== 'main.tex') {
+        const mainCached = state.fileCache.get('main.tex');
+        if (mainCached && mainCached.text) {
+          const mainMeta = extractPreambleMeta(mainCached.text);
+          if (mainMeta.graphicsPaths && mainMeta.graphicsPaths.length) {
+            docMeta.graphicsPaths = Array.from(new Set([...(docMeta.graphicsPaths || []), ...mainMeta.graphicsPaths]));
+          }
+        }
+      }
       const blocks = [];
       let startAt = 0;
       const docBeginIdx = lines.findIndex((l) => /\\begin\{document\}/.test(l));
@@ -11316,6 +11326,38 @@ jobs:
       webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', avif: 'image/avif', ico: 'image/x-icon',
     };
     const COMMON_MEDIA_DIRS = ['Pictures', 'pictures', 'figures', 'Figures', 'images', 'Images', 'img', 'assets'];
+    const mediaInFlight = new Map();
+    const MEDIA_MAX_CONCURRENCY = 4;
+    let mediaActiveCount = 0;
+    const mediaQueue = [];
+    let pdfThumbChain = Promise.resolve();
+
+    function enqueueMediaJob(fn) {
+      return new Promise((resolve, reject) => {
+        const run = () => {
+          mediaActiveCount++;
+          Promise.resolve()
+            .then(fn)
+            .then(resolve, reject)
+            .finally(() => {
+              mediaActiveCount = Math.max(0, mediaActiveCount - 1);
+              if (mediaQueue.length) {
+                const next = mediaQueue.shift();
+                next();
+              }
+            });
+        };
+        if (mediaActiveCount < MEDIA_MAX_CONCURRENCY) run();
+        else mediaQueue.push(run);
+      });
+    }
+
+    function enqueuePdfThumb(fn) {
+      const next = pdfThumbChain.then(fn, fn);
+      pdfThumbChain = next.then(() => {}, () => {});
+      return next;
+    }
+
     async function resolveProjectMedia(imgPath) {
       if (!imgPath || !state.files || !state.activeRepo) return null;
       let clean = String(imgPath).trim();
@@ -11332,8 +11374,8 @@ jobs:
       }
       const candLower = Array.from(new Set(candidates.map((c) => c.toLowerCase())));
       const baseLower = clean.split('/').pop().toLowerCase();
-      const baseNoExt = baseLower.replace(/\.[^.]+$/, '');
-      const hasExplicitExt = /\.[a-z0-9]{2,5}$/i.test(baseLower);
+      const hasExplicitExt = IMG_EXT_RE.test(baseLower) || PDF_EXT_RE.test(baseLower);
+      const baseNoExt = hasExplicitExt ? baseLower.replace(/\.[^.]+$/, '') : baseLower;
 
       const mediaFiles = state.files.filter((f) => f.isImage || IMG_EXT_RE.test(f.path) || PDF_EXT_RE.test(f.path));
       let hit = null;
@@ -11372,56 +11414,78 @@ jobs:
       if (isPdf && cacheFresh && cached.pdfThumbUrl) return { url: cached.pdfThumbUrl, path: hit.path, isPdf: true };
       if (!isPdf && cacheFresh && cached.dataUrl) return { url: cached.dataUrl, path: hit.path, isPdf: false };
 
+      const repoKey = state.activeRepo.full_name || `${state.activeRepo.owner?.login || ''}/${state.activeRepo.name || ''}`;
+      const inflightKey = `${repoKey}:${hit.path}:${hit.sha || ''}`;
+      if (mediaInFlight.has(inflightKey)) return mediaInFlight.get(inflightKey);
+
       const fetchBase64 = async () => {
         if (hit.sha) {
-          const blob = await ghWithRetry(`${repoApi(state.activeRepo)}/git/blobs/${hit.sha}`);
-          const b64 = String((blob && blob.json && blob.json.content) || '').replace(/\s+/g, '');
-          if (b64) return b64;
+          try {
+            const blob = await ghWithRetry(`${repoApi(state.activeRepo)}/git/blobs/${hit.sha}`);
+            const b64 = String((blob && blob.json && blob.json.content) || '').replace(/\s+/g, '');
+            if (b64) return b64;
+          } catch (_) {}
         }
-        const encPath = hit.path.split('/').map(encodeURIComponent).join('/');
-        const res = await ghWithRetry(`${repoApi(state.activeRepo)}/contents/${encPath}`);
-        return String((res && res.json && res.json.content) || '').replace(/\s+/g, '');
+        try {
+          const encPath = hit.path.split('/').map(encodeURIComponent).join('/');
+          const res = await ghWithRetry(`${repoApi(state.activeRepo)}/contents/${encPath}`);
+          return String((res && res.json && res.json.content) || '').replace(/\s+/g, '');
+        } catch (_) {
+          return '';
+        }
       };
 
-      try {
-        if (isPdf) {
-          let bytes = cacheFresh && cached.pdfBytes ? cached.pdfBytes.slice() : null;
-          if (!bytes) {
-            const rawB64 = await fetchBase64();
-            if (!rawB64) return null;
-            bytes = b64ToBytes(rawB64);
+      const jobPromise = enqueueMediaJob(async () => {
+        try {
+          if (isPdf) {
+            let bytes = cacheFresh && cached.pdfBytes && cached.pdfBytes.byteLength ? cached.pdfBytes.slice() : null;
+            if (!bytes) {
+              const rawB64 = await fetchBase64();
+              if (!rawB64) return null;
+              bytes = b64ToBytes(rawB64);
+            }
+            return await enqueuePdfThumb(async () => {
+              const pdfjsLib = window.pdfjsLib || await import('/vendor/pdfjs-6.2.108/build/pdf.mjs').catch(() => null);
+              if (!pdfjsLib) return null;
+              window.pdfjsLib = pdfjsLib;
+              pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs-6.2.108/build/pdf.worker.mjs';
+              const doc = await pdfjsLib.getDocument({ data: bytes.slice(0), enableScripting: false, cMapUrl: '/vendor/pdfjs-6.2.108/cmaps/', cMapPacked: true, standardFontDataUrl: '/vendor/pdfjs-6.2.108/standard_fonts/', wasmUrl: '/vendor/pdfjs-6.2.108/wasm/' }).promise;
+              try {
+                const page = await doc.getPage(1);
+                const vp0 = page.getViewport({ scale: 1 });
+                const scale = Math.min(2.2, Math.max(1.2, 640 / Math.max(1, vp0.width)));
+                const vp = page.getViewport({ scale });
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(1, Math.round(vp.width));
+                canvas.height = Math.max(1, Math.round(vp.height));
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                await page.render({ canvasContext: ctx, viewport: vp }).promise;
+                const thumbUrl = canvas.toDataURL('image/png');
+                const prev = state.fileCache.get(hit.path) || {};
+                state.fileCache.set(hit.path, { ...prev, sha: hit.sha, pdfThumbUrl: thumbUrl });
+                return { url: thumbUrl, path: hit.path, isPdf: true };
+              } finally {
+                try { await doc.destroy(); } catch (_) {}
+              }
+            });
           }
-          const pdfjsLib = window.pdfjsLib || await import('/vendor/pdfjs-6.2.108/build/pdf.mjs').catch(() => null);
-          if (!pdfjsLib) return null;
-          window.pdfjsLib = pdfjsLib;
-          pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs-6.2.108/build/pdf.worker.mjs';
-          const doc = await pdfjsLib.getDocument({ data: bytes, enableScripting: false, cMapUrl: '/vendor/pdfjs-6.2.108/cmaps/', cMapPacked: true, standardFontDataUrl: '/vendor/pdfjs-6.2.108/standard_fonts/', wasmUrl: '/vendor/pdfjs-6.2.108/wasm/' }).promise;
-          const page = await doc.getPage(1);
-          const vp0 = page.getViewport({ scale: 1 });
-          const scale = Math.min(2.2, Math.max(1.2, 640 / Math.max(1, vp0.width)));
-          const vp = page.getViewport({ scale });
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(vp.width));
-          canvas.height = Math.max(1, Math.round(vp.height));
-          const ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          await page.render({ canvasContext: ctx, viewport: vp }).promise;
-          const thumbUrl = canvas.toDataURL('image/png');
-          try { await doc.destroy(); } catch (_) {}
+          const rawB64 = await fetchBase64();
+          if (!rawB64) return null;
+          const ext = hit.path.split('.').pop().toLowerCase();
+          const mime = IMG_MIME_MAP[ext] || 'image/png';
+          const dataUrl = `data:${mime};base64,${rawB64}`;
           const prev = state.fileCache.get(hit.path) || {};
-          state.fileCache.set(hit.path, { ...prev, sha: hit.sha, pdfThumbUrl: thumbUrl });
-          return { url: thumbUrl, path: hit.path, isPdf: true };
-        }
-        const rawB64 = await fetchBase64();
-        if (!rawB64) return null;
-        const ext = hit.path.split('.').pop().toLowerCase();
-        const mime = IMG_MIME_MAP[ext] || 'image/png';
-        const dataUrl = `data:${mime};base64,${rawB64}`;
-        const prev = state.fileCache.get(hit.path) || {};
-        state.fileCache.set(hit.path, { ...prev, sha: hit.sha, dataUrl });
-        return { url: dataUrl, path: hit.path, isPdf: false };
-      } catch (_) { return null; }
+          state.fileCache.set(hit.path, { ...prev, sha: hit.sha, dataUrl });
+          return { url: dataUrl, path: hit.path, isPdf: false };
+        } catch (_) { return null; }
+      }).finally(() => {
+        mediaInFlight.delete(inflightKey);
+      });
+
+      mediaInFlight.set(inflightKey, jobPromise);
+      return jobPromise;
     }
 
     function createMediaPlaceholder(imgPath, rawCmd, onEdit) {
