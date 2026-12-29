@@ -913,7 +913,7 @@
       if (execModeSeg) execModeSeg.setAttribute('aria-label', en ? 'AI apply mode' : 'Mode d’application IA');
       if (btnModeReq) btnModeReq.title = en ? 'Ask before applying edits' : 'Demander confirmation avant d’appliquer une modification';
       if (btnModeTurbo) btnModeTurbo.title = en ? 'Auto-apply edits & creations (1-click undo)' : 'Appliquer automatiquement éditions & créations (annulable en 1 clic)';
-      if (inp) inp.placeholder = en ? 'Ask anything' : 'Demandez n’importe quoi';
+      if (inp) inp.placeholder = en ? 'Ask anything' : 'Posez n’importe quelle question';
       if ($('ai-keys-modal-title')) $('ai-keys-modal-title').textContent = en ? 'AI Providers & Personal Keys' : 'Fournisseurs IA & clés personnelles';
       if ($('ai-copilot-desc')) {
         $('ai-copilot-desc').innerHTML = en
