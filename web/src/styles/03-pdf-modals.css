@@ -129,6 +129,14 @@
     color: var(--ol-green); font-weight: 700; flex-shrink: 0;
   }
   .pop-menu-sep { height: 1px; background: var(--border-1); margin: 3px 6px; }
+  .pop-menu-row { justify-content: space-between; gap: 14px; }
+  .pop-menu-left { display: inline-flex; align-items: center; gap: 8px; }
+  .pop-menu-val {
+    display: inline-flex; align-items: center; gap: 2px;
+    font-size: 11px; font-weight: 500; color: var(--text-3);
+    background: var(--bg-2); border: 1px solid var(--border-1);
+    border-radius: var(--rad-pill); padding: 1px 6px 1px 8px;
+  }
   .settings-radio-list { display: flex; flex-direction: column; gap: 8px; }
   .settings-radio-card {
     display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left;

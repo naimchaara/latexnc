@@ -1254,11 +1254,10 @@
   })();
   function syncCompilerModeUi() {
     const mode = VALID_COMPILER_MODES.has(state.compilerMode) ? state.compilerMode : 'auto';
-    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
     const shortLbl = {
-      auto: isEn ? 'Compiler: Automatic' : 'Compilateur : Automatique',
-      render: isEn ? 'Compiler: Private (Render)' : 'Compilateur : Privé (Render)',
-      github: isEn ? 'Compiler: GitHub Actions' : 'Compilateur : GitHub Actions',
+      auto: 'Auto',
+      render: 'Render',
+      github: 'GitHub',
     }[mode];
     if ($('lbl-compiler-opt')) $('lbl-compiler-opt').textContent = shortLbl;
     const list = $('compiler-mode-list');
@@ -1270,11 +1269,20 @@
       });
     }
   }
+  function warmupPrivateCompiler() {
+    if (!state.useWorkerSession) return;
+    const now = Date.now();
+    if (now - (state.lastCompilerWarmupAt || 0) < 8 * 60_000) return;
+    state.lastCompilerWarmupAt = now;
+    fetch('/api/compile/warmup', { method: 'GET', credentials: 'same-origin' }).catch(() => {});
+  }
+  window.lncWarmupPrivateCompiler = warmupPrivateCompiler;
   function setCompilerMode(mode) {
     if (!VALID_COMPILER_MODES.has(mode)) return;
     state.compilerMode = mode;
     try { localStorage.setItem('latexnc_compiler_mode', mode); } catch (_) {}
     syncCompilerModeUi();
+    if (mode === 'render') warmupPrivateCompiler();
   }
   function openSettingsModal() {
     syncCompilerModeUi();

@@ -8071,9 +8071,11 @@ jobs:
         state.pendingAutoDownloadPdf = false;
         $('btn-dl-pdf').click();
       }
+      if (typeof window.lncWarmupPrivateCompiler === 'function') window.lncWarmupPrivateCompiler();
       return true;
     } catch (e) {
       if (!silent) $('pdf-status').textContent = 'PDF indisponible';
+      if (typeof window.lncWarmupPrivateCompiler === 'function') window.lncWarmupPrivateCompiler();
       return false;
     }
   }
@@ -8132,14 +8134,21 @@ jobs:
       tries++;
       try {
         const runs = await gh(`${repoApi(state.activeRepo)}/actions/runs?per_page=5`, { okStatuses: [403, 404] });
+        if (runs.status === 403 || runs.status === 404) {
+          if (!silentUpgrade) {
+            $('pdf-status').textContent = 'GitHub Actions inaccessible';
+            toast('GitHub Actions est désactivé ou non autorisé sur ce dépôt (vérifiez les réglages Actions du dépôt).', 6000);
+          }
+          return;
+        }
         const list = (runs.json && runs.json.workflow_runs) || [];
         // Prefer strict run-ID comparison (immune to PC/GitHub clock skew), with generous 90s fallback
         const recent = list.find((r) => (prevRunId && r.id > prevRunId)
           || (!prevRunId && new Date(r.created_at).getTime() >= triggerTimeMs - 90_000));
         if (recent) {
           if (!silentUpgrade) {
-            if (recent.status === 'queued') $('pdf-status').textContent = `TeX Live en file (${tries * 4}s)…`;
-            else if (recent.status === 'in_progress') $('pdf-status').textContent = `Compilation TeX Live + figures (${tries * 4}s)…`;
+            if (recent.status === 'queued') $('pdf-status').textContent = `GitHub Actions en file (${tries * 4}s)…`;
+            else if (recent.status === 'in_progress') $('pdf-status').textContent = `Compilation GitHub Actions (${tries * 4}s)…`;
           }
           if (recent.status === 'completed') {
             if (recent.conclusion === 'success') {
@@ -8149,27 +8158,30 @@ jobs:
                 ok = await loadCompiledPdf(true);
               }
               if (ok) {
-                if (!silentUpgrade) toast('✓ PDF compilé avec toutes les figures !', 3000);
+                if (!silentUpgrade) toast('✓ PDF compilé via GitHub Actions !', 3000);
                 return;
               }
               if (!silentUpgrade) {
-                $('pdf-status').textContent = 'Erreur compilation TeX Live';
+                $('pdf-status').textContent = 'Erreur GitHub Actions';
                 await loadCompileErrorLog();
               }
               return;
             } else if (!silentUpgrade) {
-              $('pdf-status').textContent = 'Erreur compilation TeX Live';
+              $('pdf-status').textContent = `Échec GitHub Actions (${recent.conclusion || 'failure'})`;
               await loadCompileErrorLog();
+              if (recent.html_url) {
+                toast(`Échec du job GitHub Actions (${recent.conclusion || 'erreur'}) — vérifiez l’onglet Actions du dépôt.`, 6000);
+              }
               return;
             } else {
               return;
             }
           }
         } else if (!silentUpgrade) {
-          $('pdf-status').textContent = `Compilation TeX Live (${tries * 4}s)…`;
+          $('pdf-status').textContent = `GitHub Actions en attente (${tries * 4}s)…`;
         }
       } catch (_) {
-        if (!silentUpgrade) $('pdf-status').textContent = `Compilation TeX Live (${tries * 4}s)…`;
+        if (!silentUpgrade) $('pdf-status').textContent = `GitHub Actions (${tries * 4}s)…`;
       }
       // Allow up to 5 minutes (75 * 4s) for cold GitHub Actions TeX Live runners
       if (tries < 75) {
@@ -8650,10 +8662,14 @@ jobs:
         return;
       }
 
-      // 0 & 1) Fast JSON compilers with generous non-premature timeouts:
-      //    auto: YtoTech -> Dedicated private Render
-      //    private / render: strictly Dedicated private Render ONLY (never sends to YtoTech!)
+      // Compiler order in 'auto' mode:
+      //   1) External fast compilers FIRST: YtoTech -> TeXLive.net
+      //   2) Dedicated private Render server (/api/compile, pre-warmed silently in background)
+      //   3) GitHub Actions (last resort)
+      // In 'render' mode: strictly /api/compile ONLY (zero external servers!).
+      const hasPngAssets = !state.compileDraftMode && allProjectFiles.some((f) => /\.png$/i.test(f.path));
       let fetchedPdfOk = false;
+      let jsonPayload = '';
       if (totalBytes <= MAX_INSTANT_BYTES && allProjectFiles.length <= MAX_INSTANT_FILES) {
         const ytoResources = [];
         for (const entry of flatEntries) {
@@ -8685,95 +8701,135 @@ jobs:
             }
           }
         }
-        const jsonPayload = JSON.stringify({ compiler: 'pdflatex', resources: ytoResources });
-        const compileEndpoints = [];
-        // 1) YtoTech (ONLY in 'auto' mode — never in 'private' or 'render' mode!)
-        if (compMode === 'auto' && totalBytes <= 25 * 1024 * 1024 && allProjectFiles.length <= 180 && Date.now() >= (state.ytotechCooldownUntil || 0)) {
-          compileEndpoints.push({
-            id: 'ytotech',
-            label: 'Compilation rapide (YtoTech)…',
-            url: 'https://latex.ytotech.com/builds/sync',
-            timeoutMs: 45000,
-            init: {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: jsonPayload,
-            },
-          });
-        }
-        // 2) Dedicated private compiler (Render Frankfurt, direct-pdflatex + warm cache, up to 350 files / 45 MB, 135s timeout)
-        if (state.useWorkerSession) {
-          compileEndpoints.push({
-            id: 'private',
-            label: 'Compilation serveur privé (Render)…',
-            url: '/api/compile',
-            timeoutMs: 135000,
-            init: {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: {
-                'Content-Type': 'application/json',
-                ...(state.csrfToken ? { 'X-LaTeXNC-CSRF': state.csrfToken } : {}),
-              },
-              body: jsonPayload,
-            },
-          });
-        }
+        jsonPayload = JSON.stringify({ compiler: 'pdflatex', resources: ytoResources });
+      }
 
-        for (const ep of compileEndpoints) {
-          if (fetchedPdfOk) break;
-          $('pdf-status').textContent = ep.label || 'Compilation en cours…';
+      const runJsonCompileEndpoint = async (ep) => {
+        $('pdf-status').textContent = ep.label || 'Compilation en cours…';
+        try {
+          const ac = new AbortController();
+          const timer = setTimeout(() => ac.abort(), ep.timeoutMs);
+          let yResp;
           try {
-            const ac = new AbortController();
-            const timer = setTimeout(() => ac.abort(), ep.timeoutMs);
-            let yResp;
-            try {
-              yResp = await fetch(ep.url, { ...ep.init, signal: ac.signal });
-            } finally {
-              clearTimeout(timer);
+            yResp = await fetch(ep.url, { ...ep.init, signal: ac.signal });
+          } finally {
+            clearTimeout(timer);
+          }
+          const yCt = (yResp.headers.get('content-type') || '').toLowerCase();
+          if (yResp.ok && yCt.includes('pdf')) {
+            const buf = await yResp.arrayBuffer();
+            const bytes = new Uint8Array(buf);
+            if (bytes.length > 500 && bytes[0] === 0x25 && bytes[1] === 0x50) { // %PDF
+              state.pdfBytes = bytes;
+              if (state.pdfBlobUrl) URL.revokeObjectURL(state.pdfBlobUrl);
+              state.pdfBlobUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+              $('btn-dl-pdf').style.display = 'inline-flex';
+              const usedPdfJs = await renderPdfWithPdfJs(bytes);
+              if (usedPdfJs) {
+                fetchedPdfOk = true;
+                state.lastCompileLog = '';
+                if (typeof window.lncOnAiCompileLog === 'function') window.lncOnAiCompileLog('');
+                const secs = ((performance.now() - t0) / 1000).toFixed(1);
+                $('pdf-status').textContent = (missingGfx.length || state.compileDraftMode)
+                  ? `Aperçu brouillon (${secs}s)`
+                  : `✓ Compilé en ${secs}s`;
+                return 'ok';
+              }
             }
-            const yCt = (yResp.headers.get('content-type') || '').toLowerCase();
-            if (yResp.ok && yCt.includes('pdf')) {
-              const buf = await yResp.arrayBuffer();
-              const bytes = new Uint8Array(buf);
-              if (bytes.length > 500 && bytes[0] === 0x25 && bytes[1] === 0x50) { // %PDF
-                state.pdfBytes = bytes;
-                if (state.pdfBlobUrl) URL.revokeObjectURL(state.pdfBlobUrl);
-                state.pdfBlobUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-                $('btn-dl-pdf').style.display = 'inline-flex';
-                const usedPdfJs = await renderPdfWithPdfJs(bytes);
-                if (usedPdfJs) {
-                  fetchedPdfOk = true;
-                  state.lastCompileLog = '';
-                  if (typeof window.lncOnAiCompileLog === 'function') window.lncOnAiCompileLog('');
-                  const secs = ((performance.now() - t0) / 1000).toFixed(1);
-                  $('pdf-status').textContent = (missingGfx.length || state.compileDraftMode)
-                    ? `Aperçu brouillon (${secs}s)`
-                    : `✓ Compilé en ${secs}s`;
-                }
+          } else {
+            if (ep.id === 'ytotech' && (yResp.status === 429 || yResp.status === 403)) {
+              state.ytotechCooldownUntil = Date.now() + 10 * 60 * 1000;
+            }
+            if (yResp.status !== 502 && yResp.status !== 503 && yCt.includes('json')) {
+              const errJson = await yResp.json().catch(() => null);
+              const logs = errJson && (errJson.logs || errJson.error || '');
+              console.warn(`[LaTeXNC compile] ${ep.url} -> HTTP ${yResp.status}`, logs ? String(logs).slice(0, 300) : '');
+              if (logs && /! |Emergency stop|LaTeX Error|Undefined control sequence/i.test(String(logs))) {
+                const errs = parseLatexLogErrors(String(logs), mainFile.path);
+                $('pdf-status').textContent = `${errs.length} erreur(s) LaTeX`;
+                showPdfErrorView(errs, String(logs), { allowForce: false });
+                return 'latex_error';
               }
             } else {
-              if (ep.id === 'ytotech' && (yResp.status === 429 || yResp.status === 403)) {
-                state.ytotechCooldownUntil = Date.now() + 10 * 60 * 1000;
-              }
-              if (yResp.status !== 502 && yResp.status !== 503 && yCt.includes('json')) {
-                const errJson = await yResp.json().catch(() => null);
-                const logs = errJson && (errJson.logs || errJson.error || '');
-                console.warn(`[LaTeXNC compile] ${ep.url} -> HTTP ${yResp.status}`, logs ? String(logs).slice(0, 300) : '');
-                if (logs && /! |Emergency stop|LaTeX Error|Undefined control sequence/i.test(String(logs))) {
-                  const errs = parseLatexLogErrors(String(logs), mainFile.path);
-                  $('pdf-status').textContent = `${errs.length} erreur(s) LaTeX`;
-                  showPdfErrorView(errs, String(logs), { allowForce: false });
-                  return;
-                }
-              } else {
-                console.warn(`[LaTeXNC compile] ${ep.url} -> HTTP ${yResp.status}`);
-              }
+              console.warn(`[LaTeXNC compile] ${ep.url} -> HTTP ${yResp.status}`);
             }
-          } catch (_) {
-            // Try next compiler tier
           }
-        }
+        } catch (_) {}
+        return 'miss';
+      };
+
+      // 1) External fast compiler #1: YtoTech (auto mode only)
+      if (compMode === 'auto' && jsonPayload && totalBytes <= 25 * 1024 * 1024 && allProjectFiles.length <= 180 && Date.now() >= (state.ytotechCooldownUntil || 0)) {
+        const st = await runJsonCompileEndpoint({
+          id: 'ytotech',
+          label: 'Compilation rapide (YtoTech)…',
+          url: 'https://latex.ytotech.com/builds/sync',
+          timeoutMs: 45000,
+          init: {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: jsonPayload,
+          },
+        });
+        if (st === 'latex_error') return;
+      }
+
+      // 2) External fast compiler #2: TeXLive.net via Worker /compile (auto mode only, BEFORE Render!)
+      if (!fetchedPdfOk && compMode === 'auto' && state.useWorkerSession && buildFormForTexlive && totalBytes <= 8 * 1024 * 1024 && !hasPngAssets) {
+        $('pdf-status').textContent = 'Compilation rapide (TeXLive.net)…';
+        try {
+          const fd = new FormData(form);
+          const cResp = await fetch('/compile', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: state.csrfToken ? { 'X-LaTeXNC-CSRF': state.csrfToken } : {},
+            body: fd,
+          });
+          const buf = await cResp.arrayBuffer();
+          const bytes = new Uint8Array(buf);
+          if (cResp.ok && bytes.length > 500 && bytes[0] === 0x25 && bytes[1] === 0x50) { // %PDF
+            state.pdfBytes = bytes;
+            if (state.pdfBlobUrl) URL.revokeObjectURL(state.pdfBlobUrl);
+            state.pdfBlobUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+            $('btn-dl-pdf').style.display = 'inline-flex';
+            const usedPdfJs = await renderPdfWithPdfJs(bytes);
+            if (usedPdfJs) {
+              fetchedPdfOk = true;
+              const secs = ((performance.now() - t0) / 1000).toFixed(1);
+              $('pdf-status').textContent = (missingGfx.length || state.compileDraftMode)
+                ? `Aperçu brouillon (${secs}s)`
+                : `✓ Compilé en ${secs}s`;
+            }
+          } else {
+            const logTxt = new TextDecoder('utf-8').decode(bytes);
+            if (logTxt && /! |Fatal error|Emergency stop|LaTeX Error/i.test(logTxt)) {
+              const errs = parseLatexLogErrors(logTxt, mainFile.path);
+              $('pdf-status').textContent = `${errs.length} erreur(s) LaTeX`;
+              showPdfErrorView(errs, logTxt, { allowForce: false });
+              return;
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 3) Dedicated private compiler: Render (/api/compile) — auto fallback OR strict private mode
+      if (!fetchedPdfOk && jsonPayload && state.useWorkerSession) {
+        const st = await runJsonCompileEndpoint({
+          id: 'private',
+          label: 'Compilation serveur privé (Render)…',
+          url: '/api/compile',
+          timeoutMs: 135000,
+          init: {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(state.csrfToken ? { 'X-LaTeXNC-CSRF': state.csrfToken } : {}),
+            },
+            body: jsonPayload,
+          },
+        });
+        if (st === 'latex_error') return;
       }
 
       if (fetchedPdfOk) {
@@ -8793,52 +8849,6 @@ jobs:
         $('pdf-status').textContent = 'Compilateur indisponible';
         toast('Serveur privé Render indisponible pour le moment (aucun envoi vers un serveur externe).', 5500);
         return;
-      }
-
-      // 2) Tier 2 fallback: Worker /compile (texlive.net) — ONLY in 'auto' mode for small text/JPG projects
-      const hasPngAssets = !state.compileDraftMode && allProjectFiles.some((f) => /\.png$/i.test(f.path));
-      if (compMode === 'auto' && state.useWorkerSession && buildFormForTexlive && totalBytes <= 8 * 1024 * 1024 && !hasPngAssets) {
-        try {
-          const fd = new FormData(form);
-          const cResp = await fetch('/compile', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: state.csrfToken ? { 'X-LaTeXNC-CSRF': state.csrfToken } : {},
-            body: fd,
-          });
-          const buf = await cResp.arrayBuffer();
-          const bytes = new Uint8Array(buf);
-          if (cResp.ok && bytes.length > 500 && bytes[0] === 0x25 && bytes[1] === 0x50) { // %PDF
-            state.pdfBytes = bytes;
-            if (state.pdfBlobUrl) URL.revokeObjectURL(state.pdfBlobUrl);
-            state.pdfBlobUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-            $('btn-dl-pdf').style.display = 'inline-flex';
-            const usedPdfJs = await renderPdfWithPdfJs(bytes);
-            if (usedPdfJs) {
-              const secs = ((performance.now() - t0) / 1000).toFixed(1);
-              $('pdf-status').textContent = (missingGfx.length || state.compileDraftMode)
-                ? `Aperçu brouillon (${secs}s)`
-                : `✓ Compilé en ${secs}s`;
-              if (state.dirty) {
-                saveAndPushFile(true).then(() => {
-                  if (state.activeRepo && state.activeRepo.canWrite) {
-                    ensureCompileWorkflow().catch(() => {});
-                    waitAndLoadGitHubPdf(Date.now(), true);
-                  }
-                }).catch(() => {});
-              }
-              return;
-            }
-          } else {
-            const logTxt = new TextDecoder('utf-8').decode(bytes);
-            if (logTxt && /! |Fatal error|Emergency stop|LaTeX Error/i.test(logTxt)) {
-              const errs = parseLatexLogErrors(logTxt, mainFile.path);
-              $('pdf-status').textContent = `${errs.length} erreur(s) LaTeX`;
-              showPdfErrorView(errs, logTxt, { allowForce: false });
-              return;
-            }
-          }
-        } catch (_) {}
       }
 
       // 3) Last resort fallback: GitHub Actions TeX Live (14 GB RAM, full TeX Live + PNGs)
@@ -13880,11 +13890,10 @@ jobs:
   })();
   function syncCompilerModeUi() {
     const mode = VALID_COMPILER_MODES.has(state.compilerMode) ? state.compilerMode : 'auto';
-    const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
     const shortLbl = {
-      auto: isEn ? 'Compiler: Automatic' : 'Compilateur : Automatique',
-      render: isEn ? 'Compiler: Private (Render)' : 'Compilateur : Privé (Render)',
-      github: isEn ? 'Compiler: GitHub Actions' : 'Compilateur : GitHub Actions',
+      auto: 'Auto',
+      render: 'Render',
+      github: 'GitHub',
     }[mode];
     if ($('lbl-compiler-opt')) $('lbl-compiler-opt').textContent = shortLbl;
     const list = $('compiler-mode-list');
@@ -13896,11 +13905,20 @@ jobs:
       });
     }
   }
+  function warmupPrivateCompiler() {
+    if (!state.useWorkerSession) return;
+    const now = Date.now();
+    if (now - (state.lastCompilerWarmupAt || 0) < 8 * 60_000) return;
+    state.lastCompilerWarmupAt = now;
+    fetch('/api/compile/warmup', { method: 'GET', credentials: 'same-origin' }).catch(() => {});
+  }
+  window.lncWarmupPrivateCompiler = warmupPrivateCompiler;
   function setCompilerMode(mode) {
     if (!VALID_COMPILER_MODES.has(mode)) return;
     state.compilerMode = mode;
     try { localStorage.setItem('latexnc_compiler_mode', mode); } catch (_) {}
     syncCompilerModeUi();
+    if (mode === 'render') warmupPrivateCompiler();
   }
   function openSettingsModal() {
     syncCompilerModeUi();
@@ -17611,7 +17629,12 @@ jobs:
     'Mode GitHub Actions actif : ouvrez le projet pour compiler via votre dépôt privé.':'GitHub Actions mode active: open the project to compile via your private repo.',
     'Délai GitHub Actions dépassé':'GitHub Actions timed out',
     'GitHub Actions refusé (vérifiez que Actions est activé sur le dépôt et reconnectez-vous si besoin).':'GitHub Actions denied (check that Actions is enabled on the repo and sign in again if needed).',
-    'Impossible de déclencher GitHub Actions (vérifiez le workflow compile.yml sur votre dépôt).':'Could not trigger GitHub Actions (check the compile.yml workflow in your repository).'
+    'Impossible de déclencher GitHub Actions (vérifiez le workflow compile.yml sur votre dépôt).':'Could not trigger GitHub Actions (check the compile.yml workflow in your repository).',
+    'Compilation rapide (TeXLive.net)…':'Fast compile (TeXLive.net)…',
+    'GitHub Actions inaccessible':'GitHub Actions unavailable',
+    'Erreur GitHub Actions':'GitHub Actions error',
+    '✓ PDF compilé via GitHub Actions !':'✓ PDF compiled via GitHub Actions!',
+    'GitHub Actions est désactivé ou non autorisé sur ce dépôt (vérifiez les réglages Actions du dépôt).':'GitHub Actions is disabled or unauthorized on this repo (check repo Actions settings).'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],

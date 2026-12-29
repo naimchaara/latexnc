@@ -426,7 +426,12 @@
     'Mode GitHub Actions actif : ouvrez le projet pour compiler via votre dépôt privé.':'GitHub Actions mode active: open the project to compile via your private repo.',
     'Délai GitHub Actions dépassé':'GitHub Actions timed out',
     'GitHub Actions refusé (vérifiez que Actions est activé sur le dépôt et reconnectez-vous si besoin).':'GitHub Actions denied (check that Actions is enabled on the repo and sign in again if needed).',
-    'Impossible de déclencher GitHub Actions (vérifiez le workflow compile.yml sur votre dépôt).':'Could not trigger GitHub Actions (check the compile.yml workflow in your repository).'
+    'Impossible de déclencher GitHub Actions (vérifiez le workflow compile.yml sur votre dépôt).':'Could not trigger GitHub Actions (check the compile.yml workflow in your repository).',
+    'Compilation rapide (TeXLive.net)…':'Fast compile (TeXLive.net)…',
+    'GitHub Actions inaccessible':'GitHub Actions unavailable',
+    'Erreur GitHub Actions':'GitHub Actions error',
+    '✓ PDF compilé via GitHub Actions !':'✓ PDF compiled via GitHub Actions!',
+    'GitHub Actions est désactivé ou non autorisé sur ce dépôt (vérifiez les réglages Actions du dépôt).':'GitHub Actions is disabled or unauthorized on this repo (check repo Actions settings).'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],

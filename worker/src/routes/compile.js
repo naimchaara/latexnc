@@ -64,6 +64,29 @@ export async function handleCompileRoutes(request, url, env) {
     return new Response(up.body, { status: up.status, headers: hdrs });
   }
 
+  // 5a-0) GET /api/compile/warmup -> Authenticated silent wake-up ping for Render private compiler
+  if (url.pathname === '/api/compile/warmup' && request.method === 'GET') {
+    if (!hasRevocationKv(env)) return kvMissingResp(request, env);
+    const auth = await getAuthContext(request, env);
+    if (!auth || auth.serviceUnavailable) return authGuardResp(auth, request, env);
+    const banSt = await checkBanStatusServerSide(auth.user, auth.isSiteAdmin, auth.token, env);
+    if (banSt !== 'allowed') return banRejectionResp(banSt, request, env);
+    if (!checkRateLimit(`compile-warm:${auth.user.id}`, 10, 60_000)) {
+      return jsonResp({ ok: false, error: 'RATE_LIMITED' }, 429, request, env);
+    }
+    const urls = String((env && env.COMPILER_URL) || '')
+      .split(',')
+      .map((u) => u.trim().replace(/\/+$/, ''))
+      .filter((u) => isSafePublicHttpsUrl(u));
+    if (!urls.length) return jsonResp({ ok: false, configured: false }, 200, request, env);
+    let awake = false;
+    try {
+      const r = await fetchWithTimeout(`${urls[0]}/health`, { method: 'GET' }, 8_000);
+      awake = Boolean(r && r.ok);
+    } catch (_) {}
+    return jsonResp({ ok: true, awake }, 200, request, env);
+  }
+
   // 5a) POST /api/compile -> Authenticated + CSRF-protected proxy to dedicated fast private TeX Live compiler
   if (url.pathname === '/api/compile' && request.method === 'POST') {
     if (!hasRevocationKv(env)) return kvMissingResp(request, env);
