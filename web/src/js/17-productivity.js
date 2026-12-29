@@ -1243,11 +1243,12 @@
   if ($('opt-draft-compile')) $('opt-draft-compile').onclick = () => { toggleDraftCompile(); $('compile-opts-menu').classList.remove('open'); };
   if ($('btn-autocompile-toggle')) $('btn-autocompile-toggle').onclick = toggleAutoCompile;
 
-  // Compiler & Privacy Settings Modal (Automatique / Privé Render->GitHub / Render seul / GitHub Actions seul)
-  const VALID_COMPILER_MODES = new Set(['auto', 'private', 'render', 'github']);
+  // Compiler & Privacy Settings Modal (Automatique / Serveur privé confidentiel Render / GitHub Actions)
+  const VALID_COMPILER_MODES = new Set(['auto', 'render', 'github']);
   state.compilerMode = (() => {
     try {
       const saved = String(localStorage.getItem('latexnc_compiler_mode') || 'auto').trim();
+      if (saved === 'private') return 'render';
       return VALID_COMPILER_MODES.has(saved) ? saved : 'auto';
     } catch (_) { return 'auto'; }
   })();
@@ -1256,8 +1257,7 @@
     const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
     const shortLbl = {
       auto: isEn ? 'Compiler: Automatic' : 'Compilateur : Automatique',
-      private: isEn ? 'Compiler: Private only' : 'Compilateur : Privé uniquement',
-      render: isEn ? 'Compiler: Render (private)' : 'Compilateur : Render (privé)',
+      render: isEn ? 'Compiler: Private (Render)' : 'Compilateur : Privé (Render)',
       github: isEn ? 'Compiler: GitHub Actions' : 'Compilateur : GitHub Actions',
     }[mode];
     if ($('lbl-compiler-opt')) $('lbl-compiler-opt').textContent = shortLbl;

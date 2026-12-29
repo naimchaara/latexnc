@@ -13834,11 +13834,12 @@ jobs:
   if ($('opt-draft-compile')) $('opt-draft-compile').onclick = () => { toggleDraftCompile(); $('compile-opts-menu').classList.remove('open'); };
   if ($('btn-autocompile-toggle')) $('btn-autocompile-toggle').onclick = toggleAutoCompile;
 
-  // Compiler & Privacy Settings Modal (Automatique / Privé Render->GitHub / Render seul / GitHub Actions seul)
-  const VALID_COMPILER_MODES = new Set(['auto', 'private', 'render', 'github']);
+  // Compiler & Privacy Settings Modal (Automatique / Serveur privé confidentiel Render / GitHub Actions)
+  const VALID_COMPILER_MODES = new Set(['auto', 'render', 'github']);
   state.compilerMode = (() => {
     try {
       const saved = String(localStorage.getItem('latexnc_compiler_mode') || 'auto').trim();
+      if (saved === 'private') return 'render';
       return VALID_COMPILER_MODES.has(saved) ? saved : 'auto';
     } catch (_) { return 'auto'; }
   })();
@@ -13847,8 +13848,7 @@ jobs:
     const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
     const shortLbl = {
       auto: isEn ? 'Compiler: Automatic' : 'Compilateur : Automatique',
-      private: isEn ? 'Compiler: Private only' : 'Compilateur : Privé uniquement',
-      render: isEn ? 'Compiler: Render (private)' : 'Compilateur : Render (privé)',
+      render: isEn ? 'Compiler: Private (Render)' : 'Compilateur : Privé (Render)',
       github: isEn ? 'Compiler: GitHub Actions' : 'Compilateur : GitHub Actions',
     }[mode];
     if ($('lbl-compiler-opt')) $('lbl-compiler-opt').textContent = shortLbl;
@@ -17563,15 +17563,13 @@ jobs:
     'Paramètres':'Settings','Serveur de compilation LaTeX':'LaTeX compilation server',
     'Choisissez où vos fichiers sont envoyés lors de la compilation PDF. Pour des documents confidentiels, utilisez un mode privé afin de ne jamais passer par un serveur externe.':'Choose where your files are sent when compiling PDFs. For sensitive documents, use a private mode so your files are never sent to a third-party server.',
     'Automatique (par défaut)':'Automatic (default)',
-    'Rapide : essaie YtoTech, puis votre serveur privé (Render), puis TeXLive.net et GitHub Actions.':'Fast: tries YtoTech, then your private server (Render), then TeXLive.net and GitHub Actions.',
-    'Privé uniquement (Render → GitHub Actions)':'Private only (Render → GitHub Actions)',
-    'Aucun serveur tiers (ni YtoTech, ni TeXLive.net). Compile uniquement sur votre serveur Render puis votre dépôt privé GitHub.':'No third-party servers (neither YtoTech nor TeXLive.net). Compiles strictly on your private Render server and private GitHub repo.',
-    'Serveur privé uniquement (Render)':'Private server only (Render)',
-    'Compile strictement sur votre serveur TeX Live personnel, sans aucune bascule vers un autre serveur.':'Compiles strictly on your personal TeX Live server with no fallback to any other server.',
-    'GitHub Actions uniquement (dépôt privé)':'GitHub Actions only (private repo)',
-    'Compile strictement via le workflow de votre propre dépôt privé GitHub, sans envoyer les fichiers à un autre serveur.':'Compiles strictly via your own private GitHub repository workflow without sending files to any external server.',
-    'Compilateur : Automatique':'Compiler: Automatic','Compilateur : Privé uniquement':'Compiler: Private only',
-    'Compilateur : Render (privé)':'Compiler: Render (private)','Compilateur : GitHub Actions':'Compiler: GitHub Actions',
+    'Rapide : utilise tous les compilateurs disponibles (YtoTech, notre serveur privé Render, TeXLive.net et GitHub Actions).':'Fast: uses all available compilers (YtoTech, our private Render server, TeXLive.net, and GitHub Actions).',
+    'Serveur privé confidentiel (Render)':'Private confidential server (Render)',
+    'Compile strictement sur notre serveur TeX Live privé, sans envoyer vos fichiers à un serveur tiers externe.':'Compiles strictly on our private TeX Live server without sending your files to any third-party server.',
+    'GitHub Actions (dépôt privé)':'GitHub Actions (private repo)',
+    'Compile directement sur votre dépôt privé GitHub via le workflow compile.yml, sans passer par un autre serveur.':'Compiles directly on your private GitHub repository via compile.yml without using any other server.',
+    'Compilateur : Automatique':'Compiler: Automatic','Compilateur : Privé (Render)':'Compiler: Private (Render)',
+    'Compilateur : GitHub Actions':'Compiler: GitHub Actions',
     'Compilation GitHub Actions (privé)…':'GitHub Actions compile (private)…',
     'Serveur privé Render indisponible pour le moment (aucun envoi vers un serveur externe).':'Private Render server unavailable right now (no files sent to external servers).',
     'Serveur privé indisponible (aucun envoi vers un serveur externe).':'Private server unavailable (no files sent to external servers).',

@@ -183,28 +183,21 @@
           <span class="settings-radio-dot"></span>
           <span class="settings-radio-meta">
             <span class="settings-radio-title">Automatique (par défaut)</span>
-            <span class="settings-radio-desc">Rapide : essaie YtoTech, puis votre serveur privé (Render), puis TeXLive.net et GitHub Actions.</span>
-          </span>
-        </button>
-        <button type="button" class="settings-radio-card" data-compiler-mode="private" role="radio" aria-checked="false">
-          <span class="settings-radio-dot"></span>
-          <span class="settings-radio-meta">
-            <span class="settings-radio-title">Privé uniquement (Render → GitHub Actions)</span>
-            <span class="settings-radio-desc">Aucun serveur tiers (ni YtoTech, ni TeXLive.net). Compile uniquement sur votre serveur Render puis votre dépôt privé GitHub.</span>
+            <span class="settings-radio-desc">Rapide : utilise tous les compilateurs disponibles (YtoTech, notre serveur privé Render, TeXLive.net et GitHub Actions).</span>
           </span>
         </button>
         <button type="button" class="settings-radio-card" data-compiler-mode="render" role="radio" aria-checked="false">
           <span class="settings-radio-dot"></span>
           <span class="settings-radio-meta">
-            <span class="settings-radio-title">Serveur privé uniquement (Render)</span>
-            <span class="settings-radio-desc">Compile strictement sur votre serveur TeX Live personnel, sans aucune bascule vers un autre serveur.</span>
+            <span class="settings-radio-title">Serveur privé confidentiel (Render)</span>
+            <span class="settings-radio-desc">Compile strictement sur notre serveur TeX Live privé, sans envoyer vos fichiers à un serveur tiers externe.</span>
           </span>
         </button>
         <button type="button" class="settings-radio-card" data-compiler-mode="github" role="radio" aria-checked="false">
           <span class="settings-radio-dot"></span>
           <span class="settings-radio-meta">
-            <span class="settings-radio-title">GitHub Actions uniquement (dépôt privé)</span>
-            <span class="settings-radio-desc">Compile strictement via le workflow de votre propre dépôt privé GitHub, sans envoyer les fichiers à un autre serveur.</span>
+            <span class="settings-radio-title">GitHub Actions (dépôt privé)</span>
+            <span class="settings-radio-desc">Compile directement sur votre dépôt privé GitHub via le workflow compile.yml, sans passer par un autre serveur.</span>
           </span>
         </button>
       </div>
