@@ -423,7 +423,10 @@
     'Serveur privé Render indisponible pour le moment (aucun envoi vers un serveur externe).':'Private Render server unavailable right now (no files sent to external servers).',
     'Serveur privé indisponible (aucun envoi vers un serveur externe).':'Private server unavailable (no files sent to external servers).',
     'GitHub Actions nécessite un accès en écriture au projet.':'GitHub Actions requires write access to the project.',
-    'Mode GitHub Actions actif : ouvrez le projet pour compiler via votre dépôt privé.':'GitHub Actions mode active: open the project to compile via your private repo.'
+    'Mode GitHub Actions actif : ouvrez le projet pour compiler via votre dépôt privé.':'GitHub Actions mode active: open the project to compile via your private repo.',
+    'Délai GitHub Actions dépassé':'GitHub Actions timed out',
+    'GitHub Actions refusé (vérifiez que Actions est activé sur le dépôt et reconnectez-vous si besoin).':'GitHub Actions denied (check that Actions is enabled on the repo and sign in again if needed).',
+    'Impossible de déclencher GitHub Actions (vérifiez le workflow compile.yml sur votre dépôt).':'Could not trigger GitHub Actions (check the compile.yml workflow in your repository).'
   };
   const PAT = [
     [/^(\d+) sélectionné\(s\)$/, '$1 selected'], [/^✓ (.+) créé$/, '✓ $1 created'], [/^✓ (\d+) élément\(s\) supprimé\(s\)$/, '✓ $1 item(s) deleted'],

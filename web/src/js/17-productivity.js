@@ -1284,7 +1284,6 @@
     if ($('settings-modal')) $('settings-modal').classList.remove('open');
   }
   syncCompilerModeUi();
-  if ($('btn-dash-settings')) $('btn-dash-settings').onclick = openSettingsModal;
   if ($('opt-compiler-settings')) {
     $('opt-compiler-settings').onclick = () => {
       if ($('compile-opts-menu')) $('compile-opts-menu').classList.remove('open');

@@ -529,6 +529,19 @@
         method: 'PUT',
         body: { message: 'Activation compilation TeX Live complète (LaTeXNC)', content: utf8ToB64(compileWorkflowYml()) },
       });
+    } else if (check.status === 200 && check.json && check.json.sha) {
+      const existingTxt = b64ToUtf8(check.json.content || '');
+      if (!/workflow_dispatch\s*:/i.test(existingTxt)) {
+        await gh(apiPath, {
+          method: 'PUT',
+          okStatuses: [403, 422],
+          body: {
+            message: 'Mise à jour workflow compile.yml (workflow_dispatch)',
+            content: utf8ToB64(compileWorkflowYml()),
+            sha: check.json.sha,
+          },
+        });
+      }
     }
   }
 
@@ -554,16 +567,17 @@
     });
   }
 
-  async function waitAndLoadGitHubPdf(triggerTimeMs, silentUpgrade = false) {
+  async function waitAndLoadGitHubPdf(triggerTimeMs, silentUpgrade = false, prevRunId = 0) {
     clearTimeout(state.pdfPollTimer);
-    const repo = state.activeRepo.repo;
     let tries = 0;
     const poll = async () => {
       tries++;
       try {
-        const runs = await gh(`${repoApi(state.activeRepo)}/actions/runs?per_page=3`, { okStatuses: [403, 404] });
+        const runs = await gh(`${repoApi(state.activeRepo)}/actions/runs?per_page=5`, { okStatuses: [403, 404] });
         const list = (runs.json && runs.json.workflow_runs) || [];
-        const recent = list.find((r) => new Date(r.created_at).getTime() >= triggerTimeMs - 10000);
+        // Prefer strict run-ID comparison (immune to PC/GitHub clock skew), with generous 90s fallback
+        const recent = list.find((r) => (prevRunId && r.id > prevRunId)
+          || (!prevRunId && new Date(r.created_at).getTime() >= triggerTimeMs - 90_000));
         if (recent) {
           if (!silentUpgrade) {
             if (recent.status === 'queued') $('pdf-status').textContent = `TeX Live en file (${tries * 4}s)…`;
@@ -571,11 +585,20 @@
           }
           if (recent.status === 'completed') {
             if (recent.conclusion === 'success') {
-              const ok = await loadCompiledPdf(true);
+              let ok = await loadCompiledPdf(true);
+              if (!ok) {
+                await new Promise((r) => setTimeout(r, 2000));
+                ok = await loadCompiledPdf(true);
+              }
               if (ok) {
                 if (!silentUpgrade) toast('✓ PDF compilé avec toutes les figures !', 3000);
                 return;
               }
+              if (!silentUpgrade) {
+                $('pdf-status').textContent = 'Erreur compilation TeX Live';
+                await loadCompileErrorLog();
+              }
+              return;
             } else if (!silentUpgrade) {
               $('pdf-status').textContent = 'Erreur compilation TeX Live';
               await loadCompileErrorLog();
@@ -590,10 +613,12 @@
       } catch (_) {
         if (!silentUpgrade) $('pdf-status').textContent = `Compilation TeX Live (${tries * 4}s)…`;
       }
-      if (tries < 35) {
+      // Allow up to 5 minutes (75 * 4s) for cold GitHub Actions TeX Live runners
+      if (tries < 75) {
         state.pdfPollTimer = setTimeout(poll, 4000);
       } else if (!silentUpgrade) {
-        await loadCompiledPdf(true);
+        const ok = await loadCompiledPdf(true);
+        if (!ok) $('pdf-status').textContent = 'Délai GitHub Actions dépassé';
       }
     };
     state.pdfPollTimer = setTimeout(poll, silentUpgrade ? 8000 : 4000);
@@ -1015,27 +1040,37 @@
       const compileViaGitHubActions = async (statusMsg) => {
         const ghT0 = Date.now();
         $('pdf-status').textContent = statusMsg || 'Compilation TeX Live…';
+        let prevRunId = 0;
+        try {
+          const prevRuns = await gh(`${repoApi(state.activeRepo)}/actions/runs?per_page=1`, { okStatuses: [403, 404] });
+          const first = prevRuns && prevRuns.json && Array.isArray(prevRuns.json.workflow_runs) && prevRuns.json.workflow_runs[0];
+          if (first && first.id) prevRunId = Number(first.id) || 0;
+        } catch (_) {}
         await ensureCompileWorkflow().catch(() => {});
         let triggeredBySave = false;
         if (state.dirty) { await saveAndPushFile(true); triggeredBySave = true; }
         if (!triggeredBySave) {
+          const defBranch = state.activeRepo.default_branch || 'main';
           let disp = await gh(`${repoApi(state.activeRepo)}/actions/workflows/compile.yml/dispatches`, {
-            method: 'POST', okStatuses: [204, 403, 404, 422], body: { ref: 'main' },
+            method: 'POST', okStatuses: [204, 403, 404, 422], body: { ref: defBranch },
           });
           if (disp.status === 404 || disp.status === 422) {
             await ensureCompileWorkflow().catch(() => {});
             await new Promise((r) => setTimeout(r, 1500));
             disp = await gh(`${repoApi(state.activeRepo)}/actions/workflows/compile.yml/dispatches`, {
-              method: 'POST', okStatuses: [204, 403, 404, 422], body: { ref: 'main' },
+              method: 'POST', okStatuses: [204, 403, 404, 422], body: { ref: defBranch },
             });
           }
           if (disp.status !== 204) {
             $('pdf-status').textContent = 'Compilateur indisponible';
-            toast('Aucun compilateur disponible pour le moment (vérifiez Render ou réessayez dans quelques secondes).', 5500);
+            const reason = disp.status === 403
+              ? 'GitHub Actions refusé (vérifiez que Actions est activé sur le dépôt et reconnectez-vous si besoin).'
+              : 'Impossible de déclencher GitHub Actions (vérifiez le workflow compile.yml sur votre dépôt).';
+            toast(reason, 6000);
             return;
           }
         }
-        setTimeout(() => waitAndLoadGitHubPdf(ghT0), 2500);
+        setTimeout(() => waitAndLoadGitHubPdf(ghT0, false, prevRunId), 2500);
       };
 
       const compMode = state.compilerMode || 'auto'; // 'auto' | 'private' | 'render' | 'github'
