@@ -1032,11 +1032,6 @@ jobs:
   function renderPendingInvitations() {
     const invs = state.pendingInvitations || [];
     const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
-    const badge = $('req-badge');
-    if (badge) {
-      badge.style.display = invs.length ? 'inline-flex' : 'none';
-      badge.textContent = String(invs.length);
-    }
     const dashBadge = $('dash-req-badge');
     if (dashBadge) {
       dashBadge.style.display = invs.length ? 'inline-flex' : 'none';

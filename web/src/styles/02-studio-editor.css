@@ -391,7 +391,6 @@
     border-bottom: 1px solid var(--warn-border); color: var(--warn);
     font-size: var(--text-sm);
   }
-  #app-view.in-editor .topbar { display: none; }
   .ed-home-btn {
     width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: var(--rad-sm);
     background: transparent; color: var(--text-2); cursor: pointer; flex-shrink: 0;

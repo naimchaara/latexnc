@@ -24,15 +24,12 @@
     --bg-1: #08080A;
     --bg-2: #0F1013;
     --bg-3: #17181D;
-    --bg-topbar: #08080A;
-    --bg-rail: #08080A;
     --bg-sidebar: #0B0C0F;
     --bg-toolbar: #0B0C0F;
     --bg-pdf-toolbar: #0B0C0F;
     --bg-surface: #111216;
     --bg-surface-hover: #191B21;
     --bg-input: #0D0E12;
-    --bg-search: #14161B;
     --border-1: rgba(235, 238, 246, 0.075);
     --border-2: rgba(235, 238, 246, 0.135);
     --divider-bg: rgba(235, 238, 246, 0.095);
@@ -52,7 +49,6 @@
     --ol-green-soft: rgba(90, 150, 245, 0.12);
     --ol-green-border: rgba(90, 150, 245, 0.28);
     --ol-green-text: #8AB8FF;
-    --accent-bg: rgba(90, 150, 245, 0.12);
     --shadow-focus: 0 0 0 3px rgba(90, 150, 245, 0.20);
     --tree-selected-bg: rgba(90, 150, 245, 0.12);
     --tree-selected-text: #F2F6FC;
@@ -65,21 +61,17 @@
     --rad-xl: 18px;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.34);
     --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.46), 0 0 0 1px rgba(186, 210, 245, 0.06);
-    --shadow-card: 0 18px 46px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(186, 210, 245, 0.07);
   }
   html[data-theme="light"] {
     --bg-1: #F1E8DA;
     --bg-2: #E8DDD0;
     --bg-3: #DFD2C2;
-    --bg-topbar: #F1E8DA;
-    --bg-rail: #ECE1D2;
     --bg-sidebar: #ECE2D3;
     --bg-toolbar: #EDE3D5;
     --bg-pdf-toolbar: #EDE3D5;
     --bg-surface: #FAF6EE;
     --bg-surface-hover: #F1E9DC;
     --bg-input: #FAF6EE;
-    --bg-search: #E7DCCB;
     --border-1: rgba(68, 50, 34, 0.105);
     --border-2: rgba(68, 50, 34, 0.175);
     --divider-bg: rgba(68, 50, 34, 0.12);
@@ -99,7 +91,6 @@
     --ol-green-soft: rgba(196, 93, 62, 0.105);
     --ol-green-border: rgba(196, 93, 62, 0.30);
     --ol-green-text: #A8482B;
-    --accent-bg: rgba(196, 93, 62, 0.105);
     --shadow-focus: 0 0 0 3px rgba(196, 93, 62, 0.15);
     --tree-selected-bg: rgba(26, 23, 20, 0.075);
     --tree-selected-text: #1A1714;
@@ -112,7 +103,6 @@
     --rad-xl: 18px;
     --shadow-sm: 0 1px 2px rgba(42, 28, 16, 0.055);
     --shadow-md: 0 6px 20px rgba(42, 28, 16, 0.075), 0 1px 2px rgba(42, 28, 16, 0.045);
-    --shadow-card: 0 16px 38px rgba(42, 28, 16, 0.095), 0 1px 3px rgba(42, 28, 16, 0.05);
   }
   /* Continuous silky-blurred Sun (Light) & Night-Earth Blue (Dark) horizon spanning full viewport */
   .atmos-backdrop {
@@ -173,10 +163,6 @@
     0%   { transform: translate3d(0%, 0%, 0) scale(1); }
     100% { transform: translate3d(-6%, 5%, 0) scale(1.08); }
   }
-  @keyframes mistDriftB {
-    0%   { transform: translate3d(0%, 0%, 0) scale(1); }
-    100% { transform: translate3d(7%, -5%, 0) scale(1.09); }
-  }
   @keyframes mistDriftC {
     0%   { transform: translate3d(0%, 0%, 0) scale(1); }
     100% { transform: translate3d(-5%, -4%, 0) scale(1.07); }
@@ -203,7 +189,6 @@
     flex-shrink: 0; color: var(--text-1); user-select: none;
     padding: 0 2px;
   }
-  .brand-mark svg { display: block; }
   input[type="checkbox"] { accent-color: var(--accent); }
 
   * { box-sizing: border-box; }
@@ -281,20 +266,6 @@
   .pill-read { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-border); }
   .pill-owner { background: var(--purple-bg); color: var(--purple); border-color: var(--border-2); }
 
-  .badge {
-    display: inline-flex; align-items: center; justify-content: center;
-    min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--rad-pill);
-    background: var(--danger); color: var(--text-on-brand);
-    font-size: var(--text-xs); font-weight: var(--fw-bold);
-  }
-
-  .logo {
-    width: 26px; height: 26px; border-radius: var(--rad-md);
-    background: var(--ol-green); color: var(--text-on-brand);
-    display: inline-flex; align-items: center; justify-content: center;
-    font-weight: var(--fw-bold); font-size: var(--text-sm); letter-spacing: -0.02em;
-    flex-shrink: 0;
-  }
   .avatar {
     width: 24px; height: 24px; border-radius: var(--rad-pill);
     object-fit: cover; background: var(--bg-3); border: 1px solid var(--border-1);
@@ -402,27 +373,8 @@
     font-family: var(--font-mono); font-size: var(--text-xs);
   }
 
-  /* Main App Shell (Overleaf 2025 40px Top Bar) */
+  /* Main App Shell */
   #app-view { display: none; flex-direction: column; height: 100%; }
-  .topbar {
-    display: flex; align-items: center; gap: var(--sp-2);
-    min-height: var(--dim-topbar-h); padding: 4px var(--sp-3);
-    background: var(--bg-topbar); border-bottom: 1px solid var(--border-1);
-    flex-shrink: 0; flex-wrap: wrap;
-  }
-  .tabs { display: flex; align-items: center; gap: var(--sp-1); margin-left: var(--sp-2); }
-  .tab {
-    height: 28px; padding: 0 10px; border-radius: var(--rad-md);
-    border: 1px solid transparent; background: transparent; color: var(--text-2);
-    font-weight: var(--fw-semibold); font-size: var(--text-sm); cursor: pointer;
-    display: inline-flex; align-items: center; gap: 5px;
-    transition: background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
-  }
-  .tab:hover { background: var(--bg-surface-hover); color: var(--text-1); }
-  .tab.active {
-    background: var(--ol-green-soft); color: var(--ol-green-text);
-    border-color: var(--ol-green-border);
-  }
 
   /* Panels & Dashboard */
   .panel { flex: 1; min-height: 0; display: none; flex-direction: column; overflow: hidden; background: var(--bg-1); }
@@ -920,7 +872,6 @@
     border-bottom: 1px solid var(--warn-border); color: var(--warn);
     font-size: var(--text-sm);
   }
-  #app-view.in-editor .topbar { display: none; }
   .ed-home-btn {
     width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: var(--rad-sm);
     background: transparent; color: var(--text-2); cursor: pointer; flex-shrink: 0;
@@ -1392,7 +1343,6 @@
     touch-action: pan-x pan-y;
     --pdf-z: 1;
   }
-  .pdf-pages-wrap.busy { cursor: wait; }
   .pdf-pages-wrap.zooming .pdf-text-layer,
   .pdf-pages-wrap.settling .pdf-text-layer { display: none; }
   .pdf-pages-wrap.zooming .pdf-page-card { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14); }
@@ -1765,12 +1715,11 @@
 
   /* --- Emil Kowalski Design Engineering Polish (tactile press, origin-aware entrances, reduced motion) --- */
   .btn:active:not(:disabled),
-  .tab:active:not(:disabled),
   .fmt-btn:active:not(:disabled),
   .btn-hist-icon:active:not(:disabled) {
     transform: scale(0.97);
   }
-  .btn, .tab, .fmt-btn, .btn-hist-icon {
+  .btn, .fmt-btn, .btn-hist-icon {
     transition: transform var(--tr-fast), background var(--tr-fast), border-color var(--tr-fast), color var(--tr-fast), box-shadow var(--tr-fast);
   }
   .ctx-menu.open,
@@ -1795,7 +1744,7 @@
     to   { opacity: 1; transform: scale(1) translateY(0); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .btn, .tab, .fmt-btn, .btn-hist-icon, .ed-home-btn, .toast,
+    .btn, .fmt-btn, .btn-hist-icon, .ed-home-btn, .toast,
     .panel.active, #app-view:not(.in-editor) #dash-side,
     .ctx-menu.open, .compile-opts-menu.open, .ed-more-menu.open,
     .modal-bg.open > .modal, .math-preview-tip.open {
@@ -1983,7 +1932,6 @@
   #app-view:not(.in-editor) #dash-side { animation: emilSideIn 180ms var(--ease-out-strong); }
   #panel-projects, #panel-requests, #panel-admin { position: relative; z-index: 1; background: transparent; }
   #panel-editor { position: relative; z-index: 2; background: var(--bg-1); }
-  .topbar { display: none !important; }
   .dash-brand {
     display: flex; align-items: center; gap: 9px; padding: 6px 9px 14px; color: var(--text-1);
   }
@@ -2007,7 +1955,6 @@
     background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border);
   }
   .dash-side-footer { flex-direction: column; align-items: stretch; gap: 8px; }
-  .dash-side .lang-sel { width: 100%; height: 30px; }
   @media (max-width: 780px) {
     #app-view { flex-direction: column; }
     #dash-side { width: 100%; max-height: 52vh; border-right: none; border-bottom: 1px solid var(--border-1); }
@@ -2120,7 +2067,7 @@
   .proj-tr:last-child { border-bottom: none; }
   .proj-tr:hover { background: var(--bg-surface-hover); }
   .proj-tr button { transition: opacity 150ms ease, color 150ms ease, background 150ms ease; }
-  .pill, .badge, .pill-priv { border-radius: 9999px; }
+  .pill, .pill-priv { border-radius: 9999px; }
   .pill-write { background: rgba(90, 150, 245, 0.10); color: #8AB8FF; border-color: rgba(90, 150, 245, 0.22); }
   .pill-owner { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
   .pill-read { background: color-mix(in srgb, var(--text-2) 9%, transparent); color: var(--text-2); border-color: var(--border-2); }
@@ -3216,19 +3163,6 @@
     <div class="atmos-blur atmos-blur-orange"></div>
     <div class="atmos-grain"></div>
   </div>
-  <div class="topbar">
-    <span class="brand-mark notranslate" translate="no" aria-label="LaTeXNC" title="LaTeXNC">
-      <img class="lnc-dendrite lnc-mark-dark" src="/brand-mark-dark.png" alt="" width="24" height="24" decoding="async" />
-      <img class="lnc-dendrite lnc-mark-light" src="/brand-mark-light.png" alt="" width="24" height="24" decoding="async" />
-    </span>
-    <div class="tabs">
-      <button class="tab active" data-tab="projects"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Mes projets</button>
-      <button class="tab" data-tab="editor" id="tab-btn-editor" style="display:none !important;">Éditeur</button>
-      <button class="tab" data-tab="requests" id="tab-btn-requests"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Communauté &amp; Invitations <span class="badge" id="req-badge" style="display:none;">0</span></button>
-      <button class="tab" data-tab="admin" id="tab-btn-admin" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Modération</button>
-    </div>
-    <div class="spacer"></div>
-  </div>
   <aside class="dash-side" id="dash-side" aria-label="Navigation">
     <div class="dash-brand notranslate" translate="no" title="LaTeXNC">
       <img class="lnc-dendrite lnc-mark-dark" src="/brand-mark-dark.png" alt="" width="29" height="29" decoding="async" />
@@ -3325,7 +3259,6 @@
         <div style="display:flex;gap:8px;align-items:center;">
           <input type="text" id="proj-search" placeholder="Rechercher dans tous les projets..." style="flex:1;max-width:460px;height:34px;padding:0 12px;" />
         </div>
-        <div id="proj-bulk-bar" style="display:none;" aria-hidden="true"><input type="checkbox" id="proj-check-all" /></div>
         <div class="proj-sel-dock" id="proj-sel-dock" aria-live="polite">
           <div class="proj-sel-dock-inner">
             <span class="proj-dock-summary" id="proj-dock-summary">0 sélectionné</span>
@@ -3481,11 +3414,8 @@
         <div class="ro-banner" id="ro-banner"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> <strong>Lecture seule</strong> — vous pouvez consulter les fichiers, voir l’historique et le PDF, mais pas modifier.</div>
         <div class="ed-bar">
           <button class="ed-home-btn" id="btn-ed-home-collapsed" title="Retour à Mes projets (Accueil)" aria-label="Retour à Mes projets">
-            <svg width="24" height="20" viewBox="0 0 36 28" fill="none" aria-hidden="true">
-              <path d="M3.5 4v20h9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/>
-              <path d="M10.5 20.5V8l9 12.5V8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M32 10.6a6.2 6.2 0 1 0 0 7.2" stroke="var(--ol-green)" stroke-width="2.2" stroke-linecap="round"/>
-            </svg>
+            <img class="lnc-dendrite lnc-mark-dark" src="/brand-mark-dark.png" alt="" width="24" height="24" decoding="async" />
+            <img class="lnc-dendrite lnc-mark-light" src="/brand-mark-light.png" alt="" width="24" height="24" decoding="async" />
           </button>
           <div class="ed-tabs-strip notranslate" id="ed-tabs-strip" translate="no" role="tablist"></div>
           <button class="btn-bib-doi" id="btn-bib-doi" title="Importer une citation BibTeX depuis un DOI">+ DOI</button>
@@ -3663,7 +3593,7 @@
             <button class="btn btn-ghost" id="btn-paste-table-dismiss" style="height:24px;padding:0 6px;font-size:12px;">✕</button>
           </div>
           <div class="ai-review-float" id="ai-review-float" role="region" aria-live="polite">
-            <svg class="ai-rf-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
+            <svg class="ai-rf-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V13.2"/><path d="M12 15.2C10.2 13.6 8.2 12 6.8 9.2"/><path d="M8.6 11.8C6.6 11.4 5 10.6 3.8 9.4"/><path d="M12 14.4C13.8 12.8 15.8 11.4 17.2 8.6"/><path d="M15.4 11.2C17.4 10.8 19 10 20.2 8.8"/><path d="M12 13.2C11.9 10.2 12.1 7.6 12 4.8"/><path d="M12 9.4C10.4 8 9.6 6.4 9.2 4.8"/><path d="M12 8.6C13.6 7.2 14.4 5.8 14.8 4.2"/><circle cx="12" cy="4.2" r="1.2" fill="currentColor" stroke="none"/><circle cx="6.6" cy="8.6" r="1" fill="currentColor" stroke="none"/><circle cx="17.4" cy="8" r="1" fill="currentColor" stroke="none"/></svg>
             <span class="ai-rf-msg" id="ai-rf-msg"></span>
             <div class="ai-rf-acts">
               <button class="rev-btn-sm no" id="btn-ai-rf-reject" type="button">Refuser</button>
@@ -3887,25 +3817,6 @@
         <button class="btn" id="btn-refresh-reqs">↻ Actualiser</button>
       </div>
       <div id="requests-list" style="display:flex;flex-direction:column;gap:10px;"></div>
-
-      <div class="card" style="margin-top:8px;display:none !important;" hidden aria-hidden="true">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <div>
-            <h3 style="margin:0;font-size:15px;display:inline-flex;align-items:center;gap:7px;"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Inviter des membres sur vos projets</h3>
-            <div style="font-size:12px;color:var(--text-2);">1. Sélectionnez un ou plusieurs membres · 2. Cochez les projets à partager · 3. Envoyez l’invitation.</div>
-          </div>
-          <input type="text" id="dir-search" placeholder="Rechercher un profil GitHub..." style="width:230px;height:30px;padding:0 10px;" />
-        </div>
-        <div class="profile-grid" id="dir-profiles-grid"></div>
-        <div style="display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--border-1);">
-          <div style="font-size:12px;font-weight:600;color:var(--text-2);">Vos projets à partager</div>
-          <div id="dir-invite-projects" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto;"></div>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:6px;border-top:1px solid var(--border-1);">
-          <input type="text" id="dir-manual-login" placeholder="Ou saisir un @login GitHub directement..." style="flex:1;min-width:200px;" />
-          <button class="btn btn-ol" id="btn-send-collab-req" disabled><svg class="ui-ico" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg> Inviter (<span id="dir-sel-cnt">0</span>)</button>
-        </div>
-      </div>
     </div>
   </div>
 

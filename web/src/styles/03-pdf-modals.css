@@ -18,7 +18,6 @@
     touch-action: pan-x pan-y;
     --pdf-z: 1;
   }
-  .pdf-pages-wrap.busy { cursor: wait; }
   .pdf-pages-wrap.zooming .pdf-text-layer,
   .pdf-pages-wrap.settling .pdf-text-layer { display: none; }
   .pdf-pages-wrap.zooming .pdf-page-card { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14); }
@@ -391,12 +390,11 @@
 
   /* --- Emil Kowalski Design Engineering Polish (tactile press, origin-aware entrances, reduced motion) --- */
   .btn:active:not(:disabled),
-  .tab:active:not(:disabled),
   .fmt-btn:active:not(:disabled),
   .btn-hist-icon:active:not(:disabled) {
     transform: scale(0.97);
   }
-  .btn, .tab, .fmt-btn, .btn-hist-icon {
+  .btn, .fmt-btn, .btn-hist-icon {
     transition: transform var(--tr-fast), background var(--tr-fast), border-color var(--tr-fast), color var(--tr-fast), box-shadow var(--tr-fast);
   }
   .ctx-menu.open,
@@ -421,7 +419,7 @@
     to   { opacity: 1; transform: scale(1) translateY(0); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .btn, .tab, .fmt-btn, .btn-hist-icon, .ed-home-btn, .toast,
+    .btn, .fmt-btn, .btn-hist-icon, .ed-home-btn, .toast,
     .panel.active, #app-view:not(.in-editor) #dash-side,
     .ctx-menu.open, .compile-opts-menu.open, .ed-more-menu.open,
     .modal-bg.open > .modal, .math-preview-tip.open {

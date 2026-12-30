@@ -150,8 +150,6 @@
     if (safeUserAvatar) { $('user-avatar').src = safeUserAvatar; $('user-avatar').style.display = 'inline-block'; if ($('user-avatar-fallback')) $('user-avatar-fallback').style.display = 'none'; }
     $('user-role-pill').className = 'pill ' + (state.isSiteAdmin ? 'pill-owner' : 'pill-write');
     $('user-role-pill').textContent = state.isSiteAdmin ? 'Admin' : 'Membre';
-    $('tab-btn-requests').style.display = 'inline-flex';
-    if ($('tab-btn-admin')) $('tab-btn-admin').style.display = state.isSiteAdmin ? 'inline-flex' : 'none';
     if ($('dash-go-admin')) $('dash-go-admin').style.display = state.isSiteAdmin ? 'flex' : 'none';
     $('btn-new-shared-proj').style.display = 'inline-flex';
     ensureSelfRegistered().catch(() => {});
@@ -204,19 +202,17 @@
     toast('Déconnecté');
   };
 
-  // --- Tabs ---
+  // --- Views / Navigation ---
   function switchTab(name, { skipReload = false } = {}) {
-    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
     document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${name}`));
     if ($('app-view')) $('app-view').classList.toggle('in-editor', name === 'editor');
     if (name === 'requests' || name === 'admin') {
       document.querySelectorAll('.dash-nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.dashView === name));
     }
     if (name === 'projects' && !skipReload) loadRepos({ force: false });
-    if (name === 'requests') { loadDirectoryAndBans({ force: false }).then(() => { renderDirectoryGrid(); loadRequests(); }); }
+    if (name === 'requests') { loadDirectoryAndBans({ force: false }).then(() => { loadRequests(); }); }
     if (name === 'admin' && state.isSiteAdmin) { loadDirectoryAndBans({ force: false }).then(renderAdminUsers); }
   }
-  document.querySelectorAll('.tab').forEach((b) => b.onclick = () => switchTab(b.dataset.tab));
   if ($('btn-ed-home')) $('btn-ed-home').onclick = () => switchTab('projects');
   if ($('btn-ed-home-collapsed')) $('btn-ed-home-collapsed').onclick = () => switchTab('projects');
 

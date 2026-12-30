@@ -551,8 +551,6 @@
     if (safeUserAvatar) { $('user-avatar').src = safeUserAvatar; $('user-avatar').style.display = 'inline-block'; if ($('user-avatar-fallback')) $('user-avatar-fallback').style.display = 'none'; }
     $('user-role-pill').className = 'pill ' + (state.isSiteAdmin ? 'pill-owner' : 'pill-write');
     $('user-role-pill').textContent = state.isSiteAdmin ? 'Admin' : 'Membre';
-    $('tab-btn-requests').style.display = 'inline-flex';
-    if ($('tab-btn-admin')) $('tab-btn-admin').style.display = state.isSiteAdmin ? 'inline-flex' : 'none';
     if ($('dash-go-admin')) $('dash-go-admin').style.display = state.isSiteAdmin ? 'flex' : 'none';
     $('btn-new-shared-proj').style.display = 'inline-flex';
     ensureSelfRegistered().catch(() => {});
@@ -605,19 +603,17 @@
     toast('Déconnecté');
   };
 
-  // --- Tabs ---
+  // --- Views / Navigation ---
   function switchTab(name, { skipReload = false } = {}) {
-    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
     document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${name}`));
     if ($('app-view')) $('app-view').classList.toggle('in-editor', name === 'editor');
     if (name === 'requests' || name === 'admin') {
       document.querySelectorAll('.dash-nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.dashView === name));
     }
     if (name === 'projects' && !skipReload) loadRepos({ force: false });
-    if (name === 'requests') { loadDirectoryAndBans({ force: false }).then(() => { renderDirectoryGrid(); loadRequests(); }); }
+    if (name === 'requests') { loadDirectoryAndBans({ force: false }).then(() => { loadRequests(); }); }
     if (name === 'admin' && state.isSiteAdmin) { loadDirectoryAndBans({ force: false }).then(renderAdminUsers); }
   }
-  document.querySelectorAll('.tab').forEach((b) => b.onclick = () => switchTab(b.dataset.tab));
   if ($('btn-ed-home')) $('btn-ed-home').onclick = () => switchTab('projects');
   if ($('btn-ed-home-collapsed')) $('btn-ed-home-collapsed').onclick = () => switchTab('projects');
 
@@ -1447,7 +1443,6 @@
   }
 
   function updateProjBulkBar(filtered) {
-    $('proj-bulk-bar').style.display = 'none';
     const isTrash = projFilterMode === 'trash';
     const isArchive = projFilterMode === 'archive';
     const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
@@ -1754,17 +1749,6 @@
   }
 
   if ($('proj-search')) $('proj-search').oninput = renderProjectsList;
-  if ($('proj-check-all')) {
-    $('proj-check-all').onchange = () => {
-      const isTrash = projFilterMode === 'trash';
-      const filtered = getFilteredDashboardRepos();
-      const selectable = isTrash ? filtered.filter((r) => r.isOwner) : filtered;
-      if (!state.selectedRepos) state.selectedRepos = new Set();
-      if ($('proj-check-all').checked) selectable.forEach((r) => state.selectedRepos.add(r.fullName));
-      else selectable.forEach((r) => state.selectedRepos.delete(r.fullName));
-      renderProjectsList();
-    };
-  }
   if ($('btn-proj-bulk-zip')) {
     $('btn-proj-bulk-zip').onclick = () => {
       const list = getFilteredDashboardRepos().filter((r) => state.selectedRepos && state.selectedRepos.has(r.fullName));
@@ -1909,7 +1893,6 @@
         if (state.activeRepo && state.activeRepo.fullName === r.fullName) {
           disconnectRealtime();
           state.activeRepo = null;
-          $('tab-btn-editor').style.display = 'none';
         }
         moved++;
       } catch (e) {
@@ -2000,7 +1983,6 @@
         if (state.activeRepo && state.activeRepo.fullName === r.fullName) {
           disconnectRealtime();
           state.activeRepo = null;
-          $('tab-btn-editor').style.display = 'none';
         }
       } catch (e) {
         const msg = String(e.message || '');
@@ -2057,7 +2039,7 @@
               await gh(repoApi(item.r), { method: 'PATCH', body: { archived: true } });
             }
             if (state.activeRepo && state.activeRepo.fullName === item.r.fullName) {
-              disconnectRealtime(); state.activeRepo = null; $('tab-btn-editor').style.display = 'none';
+              disconnectRealtime(); state.activeRepo = null;
             }
             hidden++;
           } catch (err) { toast(`Erreur archivage : ${err.message}`, 4500); }
@@ -3107,11 +3089,6 @@ jobs:
   function renderPendingInvitations() {
     const invs = state.pendingInvitations || [];
     const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
-    const badge = $('req-badge');
-    if (badge) {
-      badge.style.display = invs.length ? 'inline-flex' : 'none';
-      badge.textContent = String(invs.length);
-    }
     const dashBadge = $('dash-req-badge');
     if (dashBadge) {
       dashBadge.style.display = invs.length ? 'inline-flex' : 'none';
@@ -9475,138 +9452,12 @@ jobs:
     } catch (e) { toast(`Erreur : ${e.message}`, 4500); }
   };
 
-  // --- Community Directory (Step 1: Invite Members Directly to Selected Projects) ---
-  const selectedDirUsers = new Set();
-  const selectedInviteProjects = new Set(); // fullName
-
-  function updateInviteSendBtn() {
-    const manual = ($('dir-manual-login') ? $('dir-manual-login').value : '').trim().replace(/^@/, '');
-    const userCount = selectedDirUsers.size + (manual && !selectedDirUsers.has(manual) ? 1 : 0);
-    const projCount = selectedInviteProjects.size;
-    if ($('dir-sel-cnt')) $('dir-sel-cnt').textContent = `${userCount} × ${projCount}`;
-    if ($('btn-send-collab-req')) $('btn-send-collab-req').disabled = (userCount === 0 || projCount === 0);
-  }
-
-  function renderInviteProjectsList() {
-    const box = $('dir-invite-projects');
-    if (!box) return;
-    const isEn = typeof uiLang !== 'undefined' && uiLang === 'en';
-    const myOwned = (state.repos || []).filter((r) => r.isOwner);
-    box.innerHTML = '';
-    if (!myOwned.length) {
-      box.innerHTML = `<div style="font-size:12px;color:var(--text-3);padding:6px;">${isEn ? 'Create a project in "My projects" first to invite collaborators.' : 'Créez d’abord un projet dans « Mes projets » pour inviter des collaborateurs.'}</div>`;
-      updateInviteSendBtn();
-      return;
-    }
-    for (const r of myOwned) {
-      const checked = selectedInviteProjects.has(r.fullName);
-      const row = document.createElement('label');
-      row.className = 'row-item';
-      row.style.padding = '7px 10px';
-      row.style.cursor = 'pointer';
-      row.innerHTML = `
-        <span style="display:flex;align-items:center;gap:8px;min-width:0;">
-          <input type="checkbox" class="inv-proj-chk" ${checked ? 'checked' : ''} />
-          <strong class="notranslate" translate="no" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.displayName || r.repo)}</strong>
-        </span>
-      `;
-      const chk = row.querySelector('.inv-proj-chk');
-      chk.onchange = () => {
-        if (chk.checked) selectedInviteProjects.add(r.fullName);
-        else selectedInviteProjects.delete(r.fullName);
-        updateInviteSendBtn();
-      };
-      box.appendChild(row);
-    }
-    updateInviteSendBtn();
-  }
-
-  function renderDirectoryGrid() {
-    const grid = $('dir-profiles-grid');
-    if (!grid) return;
-    const q = ($('dir-search') ? $('dir-search').value : '').trim().toLowerCase().replace(/^@/, '');
-    const myL = state.user ? state.user.login.toLowerCase() : '';
-    const list = (state.directory || []).filter((u) => {
-      if (u.banned || u.login.toLowerCase() === myL) return false;
-      return !q || u.login.toLowerCase().includes(q) || (u.name || '').toLowerCase().includes(q);
-    });
-    grid.innerHTML = '';
-    if (!list.length) {
-      grid.innerHTML = '<div style="font-size:12px;color:var(--text-3);padding:8px;">Aucun autre profil inscrit trouvé.</div>';
-    } else {
-      for (const u of list) {
-        const isSel = selectedDirUsers.has(u.login);
-        const card = document.createElement('div');
-        card.className = 'profile-card' + (isSel ? ' selected' : '');
-        const uAvatar = safeAvatarUrl(u.avatar, u.login);
-        card.innerHTML = `
-          ${uAvatar ? `<img class="avatar" src="${esc(uAvatar)}" alt="" />` : ''}
-          <div class="pinfo">
-            <div class="plogin notranslate" translate="no">@${esc(u.login)}</div>
-            ${u.name ? `<div class="pname notranslate" translate="no">${esc(u.name)}</div>` : ''}
-          </div>
-          <span style="font-size:13px;color:var(--ol-green);">${isSel ? '✓' : ''}</span>
-        `;
-        card.onclick = () => {
-          if (selectedDirUsers.has(u.login)) selectedDirUsers.delete(u.login);
-          else selectedDirUsers.add(u.login);
-          renderDirectoryGrid();
-        };
-        grid.appendChild(card);
-      }
-    }
-    renderInviteProjectsList();
-  }
-  if ($('dir-search')) $('dir-search').oninput = renderDirectoryGrid;
-  if ($('dir-manual-login')) $('dir-manual-login').oninput = updateInviteSendBtn;
-  if ($('btn-send-collab-req')) {
-    $('btn-send-collab-req').onclick = async () => {
-      if (!state.user) return;
-      const targets = new Set(selectedDirUsers);
-      const manual = ($('dir-manual-login') ? $('dir-manual-login').value : '').trim().replace(/^@/, '');
-      if (manual) targets.add(manual);
-      if (!targets.size || !selectedInviteProjects.size) return;
-
-      const btn = $('btn-send-collab-req');
-      btn.disabled = true;
-      let sent = 0;
-      for (const target of targets) {
-        if (state.bannedLogins.has(target.toLowerCase())) {
-          toast(`@${target} est banni de LaTeXNC.`, 3500);
-          continue;
-        }
-        for (const fullName of selectedInviteProjects) {
-          const rObj = (state.repos || []).find((x) => x.fullName === fullName && x.isOwner);
-          if (!rObj) continue;
-          try {
-            await gh(`${repoApi(rObj)}/collaborators/${encodeURIComponent(target)}`, {
-              method: 'PUT',
-              body: { permission: 'push' },
-            });
-            sent++;
-          } catch (e) {
-            toast(`Erreur invitation @${target} sur ${rObj.displayName || rObj.repo} : ${e.message}`, 4500);
-          }
-        }
-      }
-      selectedDirUsers.clear();
-      selectedInviteProjects.clear();
-      if ($('dir-manual-login')) $('dir-manual-login').value = '';
-      renderDirectoryGrid();
-      if (sent) {
-        toast(`✓ ${sent} invitation(s) envoyée(s) ! L’invité peut maintenant les accepter dans LaTeXNC.`, 4500);
-        loadRepos({ force: true });
-      }
-    };
-  }
-
-  // --- Incoming Collaboration Invitations (Step 2: Accept / Uncheck to Decline) ---
+  // --- Incoming Collaboration Invitations (Accept / Uncheck to Decline) ---
   async function loadRequests() {
     if (!state.user) return;
     renderPendingInvitations();
-    renderDirectoryGrid();
   }
-  $('btn-refresh-reqs').onclick = () => Promise.all([loadRepos({ force: true }), loadDirectoryAndBans({ force: true })]).then(() => { renderDirectoryGrid(); renderPendingInvitations(); });
+  $('btn-refresh-reqs').onclick = () => Promise.all([loadRepos({ force: true }), loadDirectoryAndBans({ force: true })]).then(() => { renderPendingInvitations(); });
 
   // --- Site Admin Moderation (Numeric-ID Ban / Unban via Worker Admin Routes — Display Only in UI) ---
   async function banGithubUser(login) {
@@ -17250,8 +17101,8 @@ jobs:
 
   // --- UI language (FR / EN native) ---
   const I18N = {
-    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', uploadFiles: 'Importer des fichiers…', uploadFolder: 'Importer un dossier…', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Révision', modeReviewingDesc: 'Commenter chaque ligne et proposer un remplacement', reviewPanel: 'Révision', trackChanges: 'Suivi des modifications', trackForYou: 'Pour moi', trackForAll: 'Pour tous', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashArchive: 'Archives', dashTags: 'Étiquettes', dashInvites: 'Invitations', dashTrash: 'Corbeille', dashModeration: 'Modération', visualMode: 'Visuel', zoomPanel: 'Zoom panneau', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section' },
-    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', uploadFiles: 'Upload files…', uploadFolder: 'Upload folder…', delete: 'Delete', logout: 'Log out', modeEditing: 'Editing', modeEditingDesc: 'Edit content directly', modeReviewing: 'Reviewing', modeReviewingDesc: 'Comment on any line and suggest a replacement', reviewPanel: 'Review', trackChanges: 'Track Changes', trackForYou: 'For you', trackForAll: 'For everyone', dashAll: 'All projects', dashMine: 'Your projects', dashShared: 'Shared with you', dashArchive: 'Archive', dashTags: 'Project tags', dashInvites: 'Invitations', dashTrash: 'Trash', dashModeration: 'Moderation', visualMode: 'Visual', zoomPanel: 'Panel zoom', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections' },
+    fr: { fileTree: 'Fichiers', fileOutline: 'Plan', newFile: 'Nouveau fichier', newFolder: 'Nouveau dossier', upload: 'Importer', delete: 'Supprimer', logout: 'Déconnexion', modeEditing: 'Édition', modeEditingDesc: 'Modifier le contenu directement', modeReviewing: 'Révision', modeReviewingDesc: 'Commenter chaque ligne et proposer un remplacement', reviewPanel: 'Révision', dashAll: 'Tous les projets', dashMine: 'Vos projets', dashShared: 'Partagés avec vous', dashArchive: 'Archives', dashTags: 'Étiquettes', dashInvites: 'Invitations', dashTrash: 'Corbeille', dashModeration: 'Modération', visualMode: 'Visuel', wsPersonal: 'Espace de travail personnel', wsShared: 'Espace de travail partagé', noSearchMatch: 'Aucun fichier correspondant', historyTitle: 'Historique des versions', refresh: '↻ Actualiser', close: 'Fermer', restoreVer: '↺ Restaurer cette version', dropUpload: 'Déposez vos fichiers ou dossiers pour importer', noOutline: 'Aucune section' },
+    en: { fileTree: 'Files', fileOutline: 'Outline', newFile: 'New file', newFolder: 'New folder', upload: 'Upload', delete: 'Delete', logout: 'Log out', modeEditing: 'Editing', modeEditingDesc: 'Edit content directly', modeReviewing: 'Reviewing', modeReviewingDesc: 'Comment on any line and suggest a replacement', reviewPanel: 'Review', dashAll: 'All projects', dashMine: 'Your projects', dashShared: 'Shared with you', dashArchive: 'Archive', dashTags: 'Project tags', dashInvites: 'Invitations', dashTrash: 'Trash', dashModeration: 'Moderation', visualMode: 'Visual', wsPersonal: 'Personal workspace', wsShared: 'Shared workspace', noSearchMatch: 'No matching files', historyTitle: 'Version history', refresh: '↻ Refresh', close: 'Close', restoreVer: '↺ Restore this version', dropUpload: 'Drop files or folders to upload', noOutline: 'No sections' },
   };
   let uiLang = 'fr';
   try { uiLang = localStorage.getItem('latexnc_ui_lang') || 'fr'; } catch (_) {}
@@ -17430,7 +17281,7 @@ jobs:
 
 (() => {
   const EN = {
-    'Mes projets':'My projects','📁 Mes projets':'📁 My projects','📝 Éditeur':'📝 Editor','Éditeur':'Editor','🔔 Demandes':'🔔 Requests','🔐 Gérer les accès':'🔐 Manage access','Déconnexion':'Log out','Se déconnecter':'Log out',
+    'Mes projets':'My projects','Éditeur':'Editor','Déconnexion':'Log out','Se déconnecter':'Log out',
     'Projets autorisés':'Authorized projects','Seuls les projets privés auxquels vous avez accès apparaissent ici.':'Only private projects you can access appear here.',
     '+ Nouveau projet privé':'+ New private project','↻ Actualiser':'↻ Refresh','Actualiser':'Refresh','Lecture seule':'Read only','Demandes d’accès en attente':'Pending access requests',
     'Projets privés de l’organisation auxquels vous êtes autorisé(e) à accéder.':'Private organization projects you are allowed to access.','Projet :':'Project:','+ Ajouter':'+ Add',
@@ -17479,34 +17330,19 @@ jobs:
     'Filtrer les utilisateurs...':'Filter users...','Bannir un @login GitHub...':'Ban a GitHub @login...','Bannir':'Ban','Débannir':'Unban',
     'Rechercher un profil ou saisir un @login...':'Search a profile or enter a @login...','Login GitHub sélectionné ou saisi (ex: prenom-nom)':'Selected or typed GitHub login (e.g. first-last)','Lecture & Écriture':'Read & Write',
     'Connectez-vous avec votre compte GitHub':'Sign in with your GitHub account','Se connecter avec GitHub':'Sign in with GitHub','LaTeXNC Web — Éditeur LaTeX collaboratif':'LaTeXNC Web — Collaborative LaTeX Editor',
-    'Connexion officielle GitHub OAuth en 1 clic — vos projets privés restent 100 % privés et votre abonnement GitHub Copilot est directement compatible.':'Official 1-click GitHub OAuth sign-in — your private projects remain 100% private and your GitHub Copilot subscription works out of the box.',
     'Chargement…':'Loading…',
-    'Votre clé est scellée côté serveur dans un cookie HttpOnly chiffré (aucun stockage dans localStorage) et vos invitations sont acceptées automatiquement.':'Your token is sealed server-side in an encrypted HttpOnly cookie (never stored in localStorage) and your invitations are accepted automatically.',
     'Accès suspendu':'Access suspended','Votre compte GitHub a été banni de LaTeXNC par l’administrateur.':'Your GitHub account has been banned from LaTeXNC by the administrator.',
     'Importer (.zip / dossier / fichiers)':'Import (.zip / folder / files)','Coller du code':'Paste code','Nouveau modèle':'New template','Rapport ULB':'ULB Report',
     'Déposez vos fichiers ou dossiers pour importer':'Drop files or folders to upload','Configuration du hub LaTeXNC':'LaTeXNC hub configuration','Organisation / propriétaire du hub':'Hub organization / owner',
     'Plan':'Outline','Inviter':'Invite','Espace de travail personnel':'Personal workspace','Espace de travail partagé':'Shared workspace',
     'Rechercher un fichier...':'Search files...','Rechercher dans les fichiers':'Search files','Changer de projet':'Switch project',
     'Collaborateurs actuels de ce projet':'Current project collaborators',
-    'Communauté & Invitations':'Community & Invitations','Invitations reçues':'Incoming invitations',
+    'Invitations reçues':'Incoming invitations',
     'Décochez les projets que vous ne souhaitez pas rejoindre, puis validez votre choix en 1 clic.':'Uncheck any projects you do not wish to join, then confirm your choice in 1 click.',
-    'Inviter des membres sur vos projets':'Invite members to your projects',
-    '1. Sélectionnez un ou plusieurs membres · 2. Cochez les projets à partager · 3. Envoyez l’invitation.':'1. Select one or more members · 2. Check projects to share · 3. Send invitation.',
-    'Vos projets à partager':'Your projects to share','Ou saisir un @login GitHub directement...':'Or type a GitHub @login directly...',
     'Invitations de collaboration en attente':'Pending collaboration invitations',
-    'Réduire la colonne':'Collapse sidebar','Ajouter dans ce dossier':'Add to this folder','Aucun fichier correspondant':'No matching files',
-    '· Espace privé personnel & collaboration en équipe':'· Personal private workspace & team collaboration',
-    'Accédez immédiatement à votre':'Get immediate access to your','espace privé personnel':'personal private workspace',
-    '(stocké en privé sur votre propre GitHub), créez ou importez vos projets LaTeX (':'(stored privately on your own GitHub), create or import your LaTeX projects (',
-    ', dossiers, modèles) et collaborez en direct avec d’autres membres LaTeXNC.':', folders, templates) and collaborate live with other LaTeXNC members.',
-    '1. Obtenir ma clé d’accès GitHub':'1. Get my GitHub access token','en bas de la page GitHub)':'at the bottom of the GitHub page)',
-    '2. Collez votre clé d\'accès GitHub (ghp_...)':'2. Paste your GitHub access token (ghp_...)',
-    'Traduit l’interface uniquement — votre code LaTeX, vos formules et vos noms de fichiers restent intacts.':'Translates the interface only — your LaTeX code, formulas and file names remain untouched.',
+    'Aucun fichier correspondant':'No matching files',
     'Supprimer (':'Delete (','Inviter (':'Invite (','Collaborateurs —':'Collaborators —',
-    'En attente':'Pending','Actif':'Active','🚫 Banni':'🚫 Banned','Admin (vous)':'Admin (you)','En direct':'Live',
-    'Importer des fichiers…':'Upload files…','Importer un dossier…':'Upload a folder…',
-    '⬆ Importer des fichiers…':'⬆ Upload files…','⬆ Importer des fichiers dans ce dossier…':'⬆ Upload files into this folder…',
-    '📂 Importer un dossier…':'📂 Upload a folder…','📂 Importer un dossier dans ce dossier…':'📂 Upload a folder into this folder…',
+    'En attente':'Pending','Actif':'Active','Admin (vous)':'Admin (you)','En direct':'Live',
     '0 sélectionné(s)':'0 selected',
     '— vous pouvez consulter les fichiers, voir l’historique et le PDF, mais pas modifier.':'— you can view files, history and the PDF, but cannot edit.',
     'pour afficher le PDF. Vos modifications sont enregistrées automatiquement et synchronisées en direct avec l’équipe.':'to display the PDF. Your changes are saved automatically and synced live with the team.',
@@ -17623,9 +17459,9 @@ jobs:
     'Chemin du nouveau fichier (ex: chapitres/intro.tex) :':'New file path (e.g. chapters/intro.tex):',
     'Restaurer cette version antérieure ? Un nouveau commit de restauration sera créé (aucun historique perdu).':'Restore this earlier version? A new restore commit will be created (no history lost).',
     'Compilation en cours...':'Compiling...','Enregistrement...':'Saving...','Modifications non enregistrées':'Unsaved changes',
-    'Compilation rapide (YtoTech)…':'Fast compile (YtoTech)…','Compilation serveur privé (Render)…':'Private server compile (Render)…',
-    'Corbeille':'Trash','Vider la corbeille':'Empty trash','Mettre à la corbeille':'Trash','Restaurer':'Restore','Supprimer définitivement':'Delete permanently',
-    'Archives':'Archive','Archiver':'Archive','Désarchiver':'Unarchive','Archivé':'Archived','Étiquettes':'Tags','Nouvelle étiquette':'New tag','Nouvelle étiquette…':'New tag…','Modifier l’étiquette':'Edit tag','Options de l’étiquette':'Tag options','Aucune étiquette. Créez-en une ci-dessous.':'No tags yet. Create one below.','Nom de l’étiquette':'Tag name','Couleur':'Color','Non classés':'Uncategorized','Ex: ULB, Mémoire, Cours…':'e.g. ULB, Thesis, Courses…',
+    'Compilation rapide (YtoTech)…':'Fast compile (YtoTech)…',
+    'Corbeille':'Trash','Vider la corbeille':'Empty trash','Restaurer':'Restore','Supprimer définitivement':'Delete permanently',
+    'Archives':'Archive','Archiver':'Archive','Désarchiver':'Unarchive','Archivé':'Archived','Étiquettes':'Tags','Nouvelle étiquette':'New tag','Modifier l’étiquette':'Edit tag','Options de l’étiquette':'Tag options','Nom de l’étiquette':'Tag name','Couleur':'Color','Non classés':'Uncategorized','Ex: ULB, Mémoire, Cours…':'e.g. ULB, Thesis, Courses…',
     'Les projets archivés restent accessibles ici pour les propriétaires comme pour les collaborateurs.':'Archived projects remain accessible here for both owners and collaborators.','Projets actifs sans étiquette attribuée.':'Active projects with no tag assigned.',
     'Télécharger les projets sélectionnés (.zip)':'Download selected projects (.zip)','Gérer les étiquettes des projets sélectionnés':'Manage tags for selected projects',
     'Seul le propriétaire peut archiver ce projet.':'Only the owner can archive this project.','Seul le propriétaire peut désarchiver ce projet.':'Only the owner can unarchive this project.',
@@ -17638,10 +17474,10 @@ jobs:
     'Fichiers / .zip':'Files / .zip','Dossier':'Folder','Dossier vide.':'Empty folder.','Finalisation du commit…':'Finalizing commit…',
     'Ajouter un commentaire / Révision':'Add comment / Review','Éditeur visuel':'Visual Editor','Équation LaTeX':'LaTeX Equation','Appliquer':'Apply','Mode d\'affichage':'Editor view mode',
     'IA':'AI','Assistant IA Copilot (Ctrl+Shift+A)':'AI Copilot Assistant (Ctrl+Shift+A)','Assistant IA LaTeXNC':'LaTeXNC AI Assistant','Fournisseurs IA & clés API personnelles':'AI providers & personal API keys','Choisir le fournisseur et le modèle IA':'Select AI provider and model','Historique des discussions':'Chat history','Nouvelle discussion':'New chat','Fermer l’assistant IA':'Close AI assistant','Glisser horizontalement pour redimensionner Aperçu PDF / Assistant IA':'Drag horizontally to resize PDF Preview / AI Assistant',
-    'Demandez à l’IA de rédiger, corriger ou modifier votre LaTeX…':'Ask AI to write, fix, or edit your LaTeX…','Demandez à l’IA ou déposez un fichier…':'Ask AI or drop a file…','Posez n’importe quelle question':'Ask anything','Joindre un fichier ou une image':'Attach a file or image','Mode IA (Agent / Ask)':'AI mode (Agent / Ask)','Modèle…':'Model…','Envoyer':'Send','Arrêter':'Stop','Mode d’application IA':'AI apply mode',
+    'Posez n’importe quelle question':'Ask anything','Joindre un fichier ou une image':'Attach a file or image','Mode IA (Agent / Ask)':'AI mode (Agent / Ask)','Modèle…':'Model…','Envoyer':'Send','Arrêter':'Stop','Mode d’application IA':'AI apply mode',
     'Corriger avec l’IA':'Fix with AI','Fournisseurs IA & clés personnelles':'AI Providers & Personal Keys','Accepter':'Accept','Refuser':'Reject','Garder':'Keep','Supprimer la clé':'Remove key','Reconnecter via GitHub OAuth →':'Reconnect via GitHub OAuth →',
-    'Demander confirmation avant d’appliquer une modification':'Ask before applying edits','Appliquer automatiquement les modifications (annulable en 1 clic)':'Auto-apply edits (1-click undo)','Appliquer automatiquement éditions & créations (annulable en 1 clic)':'Auto-apply edits & creations (1-click undo)',
-    'Enregistrer':'Save','↻ Actualiser les modèles':'↻ Refresh models','Non configuré':'Not configured','Vérification…':'Checking…','(AI Studio — niveau gratuit)':'(AI Studio — free tier)',
+    'Demander confirmation avant d’appliquer une modification':'Ask before applying edits','Appliquer automatiquement éditions & créations (annulable en 1 clic)':'Auto-apply edits & creations (1-click undo)',
+    'Enregistrer':'Save','Non configuré':'Not configured','Vérification…':'Checking…',
     'Navigation mobile':'Mobile navigation','Propositions de révision':'Review proposals','Fermeture auto des paires ({}, [], (), $$, \\begin)':'Auto-close pairs ({}, [], (), $$, \\begin)',
     '✓ PDF à jour':'✓ PDF up to date','Formule trop longue pour l’aperçu':'Formula too long to preview','Rendu de l’équation…':'Rendering equation…',
     'Nombre de mots et de pages du PDF compilé':'Word and page count of compiled PDF','Nombre de mots estimé depuis le code LaTeX':'Estimated word count from LaTeX source',

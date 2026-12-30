@@ -501,7 +501,6 @@
   }
 
   function updateProjBulkBar(filtered) {
-    $('proj-bulk-bar').style.display = 'none';
     const isTrash = projFilterMode === 'trash';
     const isArchive = projFilterMode === 'archive';
     const isEn = typeof window.getUiLang === 'function' && window.getUiLang() === 'en';
@@ -808,17 +807,6 @@
   }
 
   if ($('proj-search')) $('proj-search').oninput = renderProjectsList;
-  if ($('proj-check-all')) {
-    $('proj-check-all').onchange = () => {
-      const isTrash = projFilterMode === 'trash';
-      const filtered = getFilteredDashboardRepos();
-      const selectable = isTrash ? filtered.filter((r) => r.isOwner) : filtered;
-      if (!state.selectedRepos) state.selectedRepos = new Set();
-      if ($('proj-check-all').checked) selectable.forEach((r) => state.selectedRepos.add(r.fullName));
-      else selectable.forEach((r) => state.selectedRepos.delete(r.fullName));
-      renderProjectsList();
-    };
-  }
   if ($('btn-proj-bulk-zip')) {
     $('btn-proj-bulk-zip').onclick = () => {
       const list = getFilteredDashboardRepos().filter((r) => state.selectedRepos && state.selectedRepos.has(r.fullName));
@@ -963,7 +951,6 @@
         if (state.activeRepo && state.activeRepo.fullName === r.fullName) {
           disconnectRealtime();
           state.activeRepo = null;
-          $('tab-btn-editor').style.display = 'none';
         }
         moved++;
       } catch (e) {
@@ -1054,7 +1041,6 @@
         if (state.activeRepo && state.activeRepo.fullName === r.fullName) {
           disconnectRealtime();
           state.activeRepo = null;
-          $('tab-btn-editor').style.display = 'none';
         }
       } catch (e) {
         const msg = String(e.message || '');
@@ -1111,7 +1097,7 @@
               await gh(repoApi(item.r), { method: 'PATCH', body: { archived: true } });
             }
             if (state.activeRepo && state.activeRepo.fullName === item.r.fullName) {
-              disconnectRealtime(); state.activeRepo = null; $('tab-btn-editor').style.display = 'none';
+              disconnectRealtime(); state.activeRepo = null;
             }
             hidden++;
           } catch (err) { toast(`Erreur archivage : ${err.message}`, 4500); }
