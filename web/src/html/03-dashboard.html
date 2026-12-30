@@ -1,8 +1,15 @@
 <!-- 2. MAIN WEB APPLICATION (AFTER GITHUB LOGIN) -->
 <div id="app-view">
+  <div class="atmos-backdrop app-atmos" aria-hidden="true">
+    <div class="atmos-blur atmos-blur-orange"></div>
+    <div class="atmos-blur atmos-blur-violet"></div>
+    <div class="atmos-blur atmos-blur-blue"></div>
+    <div class="atmos-grain"></div>
+  </div>
   <div class="topbar">
     <span class="brand-mark notranslate" translate="no" aria-label="LaTeXNC" title="LaTeXNC">
-      <img class="lnc-emblem-img lnc-emblem-sm" src="/brand-mark.jpg" alt="" width="24" height="24" decoding="async" />
+      <img class="lnc-dendrite lnc-mark-dark" src="/brand-mark-dark.png" alt="" width="24" height="24" decoding="async" />
+      <img class="lnc-dendrite lnc-mark-light" src="/brand-mark-light.png" alt="" width="24" height="24" decoding="async" />
     </span>
     <div class="tabs">
       <button class="tab active" data-tab="projects"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Mes projets</button>
@@ -14,7 +21,8 @@
   </div>
   <aside class="dash-side" id="dash-side" aria-label="Navigation">
     <div class="dash-brand notranslate" translate="no" title="LaTeXNC">
-      <img class="lnc-emblem-img lnc-emblem-sm" src="/brand-mark.jpg" alt="" width="27" height="27" decoding="async" />
+      <img class="lnc-dendrite lnc-mark-dark" src="/brand-mark-dark.png" alt="" width="29" height="29" decoding="async" />
+      <img class="lnc-dendrite lnc-mark-light" src="/brand-mark-light.png" alt="" width="29" height="29" decoding="async" />
       <span class="dash-brand-name">LaTeXNC</span>
     </div>
     <button class="dash-nav-btn active" type="button" data-dash-view="projects" data-dash-filter="all">
@@ -82,12 +90,6 @@
     </div>
   </aside>
   <div id="app-main">
-    <div class="atmos-backdrop app-atmos" aria-hidden="true">
-      <div class="atmos-photo atmos-photo-solar"></div>
-      <div class="atmos-photo atmos-photo-lunar"></div>
-      <div class="atmos-veil"></div>
-      <div class="atmos-grain"></div>
-    </div>
     <div class="lang-corner">
       <select class="lang-sel notranslate" translate="no" id="lang-select" title="Langue d'affichage / Display language">
         <option value="fr">Français</option>

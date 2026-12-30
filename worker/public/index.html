@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
-<meta name="theme-color" content="#0A0E17" />
+<meta name="theme-color" content="#121110" />
 <meta name="referrer" content="no-referrer" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://latex.ytotech.com https://texlive.net wss://broker.emqx.io:8084; frame-src 'self' blob: https://texlive.net; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://texlive.net;" />
 <title>LaTeXNC Web — Espace de collaboration privé</title>
@@ -17,169 +17,171 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" />
 <link rel="stylesheet" href="/tokens.css" />
 <style>
-  /* LaTeXNC Humanity Design System — Solar Sunset (Light) & Lunar Night-Earth (Dark) */
+  /* LaTeXNC Matte Editorial Design System — Warm Parchment Light & Matte Obsidian Dark (with Sober Terracotta Orange) */
   :root, html[data-theme="dark"] {
     --font-serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-    --bg-1: #070A11;
-    --bg-2: #0E1420;
-    --bg-3: #151E30;
-    --bg-topbar: #090D16;
-    --bg-rail: #080C14;
-    --bg-sidebar: #0B101A;
-    --bg-toolbar: #0B101A;
-    --bg-pdf-toolbar: #0B101A;
-    --bg-surface: #111724;
-    --bg-surface-hover: #182133;
-    --bg-input: #0C121E;
-    --bg-search: #141D2E;
-    --border-1: rgba(176, 206, 250, 0.085);
-    --border-2: rgba(176, 206, 250, 0.155);
-    --divider-bg: rgba(176, 206, 250, 0.11);
-    --text-1: #ECF2FB;
-    --text-2: #96A6C0;
-    --text-3: #64748F;
-    --brand-green: #4684EC;
-    --brand-green-hover: #5A94F6;
-    --brand-green-active: #3872D6;
-    --divider-hover: #5B9BFF;
-    --accent: #5B9BFF;
-    --ol-green: #3E7CE6;
-    --ol-green-hover: #508BF0;
-    --ol-green-active: #326AD0;
-    --text-on-brand: #F8FBFF;
-    --ol-green-soft: rgba(91, 155, 255, 0.12);
-    --ol-green-border: rgba(91, 155, 255, 0.30);
-    --ol-green-text: #8ABAFF;
-    --accent-bg: rgba(91, 155, 255, 0.12);
-    --shadow-focus: 0 0 0 3px rgba(91, 155, 255, 0.22);
-    --tree-selected-bg: rgba(91, 155, 255, 0.13);
-    --tree-selected-text: #F3F7FF;
-    --tree-drop-bg: rgba(91, 155, 255, 0.15);
-    --tree-drop-border: #5B9BFF;
-    --ed-synctex-jump: rgba(91, 155, 255, 0.24);
-    --checkbox-border: rgba(176, 206, 250, 0.28);
+    --bg-1: #121110;
+    --bg-2: #191816;
+    --bg-3: #23211E;
+    --bg-topbar: #121110;
+    --bg-rail: #121110;
+    --bg-sidebar: #161513;
+    --bg-toolbar: #151412;
+    --bg-pdf-toolbar: #151412;
+    --bg-surface: #1B1A18;
+    --bg-surface-hover: #24221F;
+    --bg-input: #161513;
+    --bg-search: #211F1C;
+    --border-1: rgba(245, 240, 232, 0.08);
+    --border-2: rgba(245, 240, 232, 0.14);
+    --divider-bg: rgba(245, 240, 232, 0.10);
+    --text-1: #F3EFE8;
+    --text-2: #A6A096;
+    --text-3: #757067;
+    --brand-green: #DE7A5B;
+    --brand-green-hover: #E78C6F;
+    --brand-green-active: #C96647;
+    --divider-hover: #DE7A5B;
+    --accent: #DE7A5B;
+    --ol-green: #F3EFE8;
+    --ol-green-hover: #FFFFFF;
+    --ol-green-active: #E5DFD5;
+    --text-on-brand: #141312;
+    --ol-green-soft: rgba(222, 122, 91, 0.13);
+    --ol-green-border: rgba(222, 122, 91, 0.32);
+    --ol-green-text: #EE967A;
+    --accent-bg: rgba(222, 122, 91, 0.13);
+    --shadow-focus: 0 0 0 3px rgba(222, 122, 91, 0.18);
+    --tree-selected-bg: rgba(243, 239, 232, 0.08);
+    --tree-selected-text: #FAF8F4;
+    --tree-drop-bg: rgba(222, 122, 91, 0.14);
+    --tree-drop-border: #DE7A5B;
+    --ed-synctex-jump: rgba(222, 122, 91, 0.24);
+    --checkbox-border: #4D4943;
     --rad-md: 8px;
     --rad-lg: 12px;
     --rad-xl: 18px;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
-    --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(176, 206, 250, 0.07);
-    --shadow-card: 0 18px 46px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(176, 206, 250, 0.08);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.40), 0 0 0 1px rgba(245, 240, 232, 0.06);
+    --shadow-card: 0 18px 46px rgba(0, 0, 0, 0.50), 0 0 0 1px rgba(245, 240, 232, 0.07);
   }
   html[data-theme="light"] {
-    --bg-1: #F6F1E9;
-    --bg-2: #EFE8DC;
-    --bg-3: #E6DDD0;
-    --bg-topbar: #F6F1E9;
-    --bg-rail: #F0E9DD;
-    --bg-sidebar: #F2ECE1;
-    --bg-toolbar: #F3EDE3;
-    --bg-pdf-toolbar: #F3EDE3;
+    --bg-1: #FAF7F2;
+    --bg-2: #F2ECE3;
+    --bg-3: #E8E0D4;
+    --bg-topbar: #FAF7F2;
+    --bg-rail: #F3EDE4;
+    --bg-sidebar: #F4EFE7;
+    --bg-toolbar: #F5F0E8;
+    --bg-pdf-toolbar: #F5F0E8;
     --bg-surface: #FFFDF9;
-    --bg-surface-hover: #F7F1E7;
+    --bg-surface-hover: #F4EEE5;
     --bg-input: #FFFDF9;
-    --bg-search: #EFE8DC;
-    --border-1: rgba(70, 48, 30, 0.095);
-    --border-2: rgba(70, 48, 30, 0.165);
-    --divider-bg: rgba(70, 48, 30, 0.11);
-    --text-1: #1C1714;
-    --text-2: #62564C;
-    --text-3: #908275;
-    --brand-green: #C95626;
-    --brand-green-hover: #B3481C;
-    --brand-green-active: #9A3B15;
-    --divider-hover: #C95626;
-    --accent: #C95626;
-    --ol-green: #C95626;
-    --ol-green-hover: #B3481C;
-    --ol-green-active: #9A3B15;
-    --text-on-brand: #FFFDF9;
-    --ol-green-soft: rgba(201, 86, 38, 0.095);
-    --ol-green-border: rgba(201, 86, 38, 0.28);
-    --ol-green-text: #A84218;
-    --accent-bg: rgba(201, 86, 38, 0.095);
-    --shadow-focus: 0 0 0 3px rgba(201, 86, 38, 0.16);
-    --tree-selected-bg: rgba(201, 86, 38, 0.09);
-    --tree-selected-text: #1C1714;
-    --tree-drop-bg: rgba(201, 86, 38, 0.10);
-    --tree-drop-border: #C95626;
-    --ed-synctex-jump: rgba(201, 86, 38, 0.20);
-    --checkbox-border: rgba(70, 48, 30, 0.26);
+    --bg-search: #EFE9DF;
+    --border-1: rgba(68, 52, 38, 0.095);
+    --border-2: rgba(68, 52, 38, 0.16);
+    --divider-bg: rgba(68, 52, 38, 0.11);
+    --text-1: #191715;
+    --text-2: #5E574F;
+    --text-3: #8C847A;
+    --brand-green: #C45D3E;
+    --brand-green-hover: #AD4E31;
+    --brand-green-active: #954128;
+    --divider-hover: #C45D3E;
+    --accent: #C45D3E;
+    --ol-green: #1A1816;
+    --ol-green-hover: #2E2B28;
+    --ol-green-active: #0F0E0D;
+    --text-on-brand: #FAF7F2;
+    --ol-green-soft: rgba(196, 93, 62, 0.095);
+    --ol-green-border: rgba(196, 93, 62, 0.28);
+    --ol-green-text: #B04E31;
+    --accent-bg: rgba(196, 93, 62, 0.095);
+    --shadow-focus: 0 0 0 3px rgba(196, 93, 62, 0.14);
+    --tree-selected-bg: rgba(25, 23, 21, 0.07);
+    --tree-selected-text: #191715;
+    --tree-drop-bg: rgba(196, 93, 62, 0.10);
+    --tree-drop-border: #C45D3E;
+    --ed-synctex-jump: rgba(196, 93, 62, 0.20);
+    --checkbox-border: #C7C0B5;
     --rad-md: 8px;
     --rad-lg: 12px;
     --rad-xl: 18px;
-    --shadow-sm: 0 1px 2px rgba(48, 30, 16, 0.05);
-    --shadow-md: 0 6px 20px rgba(48, 30, 16, 0.07), 0 1px 2px rgba(48, 30, 16, 0.04);
-    --shadow-card: 0 16px 40px rgba(48, 30, 16, 0.09), 0 1px 3px rgba(48, 30, 16, 0.04);
+    --shadow-sm: 0 1px 2px rgba(36, 26, 18, 0.05);
+    --shadow-md: 0 6px 20px rgba(36, 26, 18, 0.065), 0 1px 2px rgba(36, 26, 18, 0.04);
+    --shadow-card: 0 16px 38px rgba(36, 26, 18, 0.08), 0 1px 3px rgba(36, 26, 18, 0.04);
   }
-  /* Photorealistic Solar Storm (Light) & Lunar Orbital Horizon (Dark) backdrops with gentle GPU Ken Burns motion */
+  /* Continuous silky-blurred atmospheric mist spanning full viewport behind matte surfaces */
   .atmos-backdrop {
     position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
   }
-  .atmos-photo {
-    position: absolute; inset: -4%;
-    background-size: cover; background-position: center bottom; background-repeat: no-repeat;
-    will-change: transform;
-    animation: horizonBreathe 34s ease-in-out infinite alternate;
+  .app-atmos { position: fixed; inset: 0; z-index: 0; }
+  .atmos-blur {
+    position: absolute; border-radius: 9999px; pointer-events: none;
+    filter: blur(88px); will-change: transform;
   }
-  .atmos-photo-solar {
-    display: none;
-    background-image: url('/bg-solar.jpg');
-    opacity: 0.84;
+  /* Dark mode: matte obsidian base softly illuminated by warm orange, dusk violet, and misty blue */
+  .atmos-blur-orange {
+    top: -18%; right: -8%; width: 54vmax; height: 48vmax;
+    background: radial-gradient(circle at 50% 50%, rgba(226, 114, 62, 0.16) 0%, rgba(214, 96, 56, 0.06) 52%, transparent 76%);
+    animation: mistDriftA 30s ease-in-out infinite alternate;
   }
-  .atmos-photo-lunar {
-    display: block;
-    background-image: url('/bg-lunar.jpg');
-    opacity: 0.90;
+  .atmos-blur-violet {
+    top: 26%; left: -12%; width: 50vmax; height: 46vmax;
+    background: radial-gradient(circle at 50% 50%, rgba(146, 108, 214, 0.12) 0%, rgba(182, 112, 168, 0.045) 54%, transparent 76%);
+    animation: mistDriftB 36s ease-in-out infinite alternate;
   }
-  html[data-theme="light"] .atmos-photo-solar { display: block; }
-  html[data-theme="light"] .atmos-photo-lunar { display: none; }
-  /* Continuous atmospheric veil ensuring seamless edge continuity & effortless card legibility */
-  .atmos-veil {
-    position: absolute; inset: 0; pointer-events: none;
-    background: linear-gradient(180deg, rgba(5, 7, 12, 0.72) 0%, rgba(5, 7, 12, 0.24) 46%, rgba(5, 7, 12, 0.08) 78%, rgba(5, 7, 12, 0.26) 100%);
+  .atmos-blur-blue {
+    bottom: -24%; right: 16%; width: 52vmax; height: 44vmax;
+    background: radial-gradient(circle at 50% 50%, rgba(74, 134, 232, 0.11) 0%, rgba(62, 164, 186, 0.04) 54%, transparent 76%);
+    animation: mistDriftC 42s ease-in-out infinite alternate;
   }
-  html[data-theme="light"] .atmos-veil {
-    background: linear-gradient(180deg, rgba(248, 242, 233, 0.78) 0%, rgba(248, 242, 233, 0.28) 50%, rgba(248, 242, 233, 0.04) 80%, rgba(248, 242, 233, 0.14) 100%);
+  /* Light mode: warm matte parchment gently tinted by blurred sunset orange, soft mauve, and misty sky */
+  html[data-theme="light"] .atmos-blur-orange {
+    background: radial-gradient(circle at 50% 50%, rgba(232, 124, 64, 0.145) 0%, rgba(238, 162, 108, 0.06) 52%, transparent 76%);
   }
-  /* Whisper-fine analog optical film grain */
+  html[data-theme="light"] .atmos-blur-violet {
+    background: radial-gradient(circle at 50% 50%, rgba(162, 128, 218, 0.095) 0%, rgba(206, 148, 186, 0.04) 54%, transparent 76%);
+  }
+  html[data-theme="light"] .atmos-blur-blue {
+    background: radial-gradient(circle at 50% 50%, rgba(92, 148, 234, 0.085) 0%, rgba(86, 178, 192, 0.035) 54%, transparent 76%);
+  }
+  /* Subtle matte paper / film grain for tactile continuity */
   .atmos-grain {
     position: absolute; inset: 0; pointer-events: none;
-    opacity: 0.028; mix-blend-mode: overlay;
+    opacity: 0.026; mix-blend-mode: overlay;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
     background-size: 160px 160px;
   }
   html[data-theme="light"] .atmos-grain { opacity: 0.022; }
-  @keyframes horizonBreathe {
-    0%   { transform: translate3d(-0.9%, 0.6%, 0) scale(1.02); }
-    100% { transform: translate3d(0.9%, -0.8%, 0) scale(1.075); }
+  @keyframes mistDriftA {
+    0%   { transform: translate3d(0%, 0%, 0) scale(1); }
+    100% { transform: translate3d(-6%, 5%, 0) scale(1.08); }
+  }
+  @keyframes mistDriftB {
+    0%   { transform: translate3d(0%, 0%, 0) scale(1); }
+    100% { transform: translate3d(7%, -5%, 0) scale(1.09); }
+  }
+  @keyframes mistDriftC {
+    0%   { transform: translate3d(0%, 0%, 0) scale(1); }
+    100% { transform: translate3d(-5%, -4%, 0) scale(1.07); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .atmos-photo { animation: none !important; transform: scale(1.02); }
+    .atmos-blur { animation: none !important; }
   }
-  /* Sculptural brand emblem image (fountain nib + orbital ring) */
-  .lnc-emblem-img {
-    display: block; flex-shrink: 0; object-fit: cover;
-    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), filter 320ms ease;
+  /* Frameless organic fractal dendrite brand mark (seamless light/dark continuity) */
+  .lnc-dendrite {
+    display: block; flex-shrink: 0; object-fit: contain;
+    transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
   }
-  .lnc-emblem-sm {
-    border-radius: 7px;
-    border: 1px solid rgba(210, 228, 255, 0.18);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  }
-  html[data-theme="light"] .lnc-emblem-sm {
-    border-color: rgba(48, 30, 16, 0.18);
-    box-shadow: 0 2px 8px rgba(48, 30, 16, 0.18);
-  }
-  .lnc-emblem-xs {
-    border-radius: 6px;
-    border: 1px solid rgba(210, 228, 255, 0.16);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
-  }
-  .landing-logo:hover .lnc-emblem-img,
-  .dash-brand:hover .lnc-emblem-img,
-  .ed-home-btn:hover .lnc-emblem-img {
-    transform: scale(1.05);
-    filter: brightness(1.08);
+  .lnc-mark-light { display: none; }
+  .lnc-mark-dark { display: block; }
+  html[data-theme="light"] .lnc-mark-light { display: block; }
+  html[data-theme="light"] .lnc-mark-dark { display: none; }
+  .landing-logo:hover .lnc-dendrite,
+  .dash-brand:hover .lnc-dendrite,
+  .ed-home-btn:hover .lnc-dendrite {
+    transform: scale(1.04);
   }
   .brand-mark {
     display: inline-flex; align-items: center; gap: 6px;
@@ -284,70 +286,55 @@
     object-fit: cover; background: var(--bg-3); border: 1px solid var(--border-1);
   }
 
-  /* Landing / Login Screen — Continuous Solar Sunset / Lunar Night-Earth Atmosphere + Tactile Folio Card */
+  /* Landing / Login Screen — Matte Editorial Canvas + Continuous Blurred Mist + Tactile Notebook Card */
   #landing-view {
     position: relative; height: 100%; overflow-y: auto;
     display: flex; align-items: center; justify-content: center; padding: var(--sp-6);
-    background: linear-gradient(165deg, #05070C 0%, #0A101C 56%, #070A12 100%);
-  }
-  html[data-theme="light"] #landing-view {
-    background: linear-gradient(155deg, #FAF5EC 0%, #F4E9DA 55%, #EEE0CD 100%);
+    background: var(--bg-1);
   }
   .landing-card {
     position: relative; z-index: 1;
     width: 100%; max-width: 444px;
     background:
-      linear-gradient(90deg, rgba(4, 8, 16, 0.36) 0px, rgba(4, 8, 16, 0.08) 12px, transparent 28px),
+      linear-gradient(90deg, rgba(0, 0, 0, 0.28) 0px, rgba(0, 0, 0, 0.06) 12px, transparent 28px),
       var(--bg-surface);
-    border: 1px solid rgba(176, 206, 250, 0.14);
-    border-left: 1px solid rgba(176, 206, 250, 0.22);
-    border-radius: 20px; padding: 40px 32px 32px;
+    border: 1px solid rgba(245, 240, 232, 0.10);
+    border-left: 1px solid rgba(245, 240, 232, 0.17);
+    border-radius: 20px; padding: 38px 32px 32px;
     box-shadow:
-      inset 1px 0 0 rgba(196, 222, 255, 0.07),
-      inset 10px 0 18px -14px rgba(0, 0, 0, 0.62),
-      inset 0 1px 0 rgba(210, 230, 255, 0.10),
-      0 2px 0 -1px #0D1422,
-      0 2px 0 0 rgba(176, 206, 250, 0.09),
-      0 5px 0 -2px #090E19,
-      0 5px 0 -1px rgba(176, 206, 250, 0.06),
-      0 12px 28px -8px rgba(0, 0, 0, 0.48),
-      0 36px 80px -22px rgba(0, 0, 0, 0.78);
-    display: flex; flex-direction: column; gap: 24px;
+      inset 1px 0 0 rgba(255, 252, 246, 0.05),
+      inset 10px 0 18px -14px rgba(0, 0, 0, 0.60),
+      inset 0 1px 0 rgba(255, 252, 246, 0.07),
+      0 2px 0 -1px #151412,
+      0 2px 0 0 rgba(245, 240, 232, 0.07),
+      0 5px 0 -2px #100F0E,
+      0 5px 0 -1px rgba(245, 240, 232, 0.05),
+      0 12px 26px -8px rgba(0, 0, 0, 0.45),
+      0 34px 74px -22px rgba(0, 0, 0, 0.72);
+    display: flex; flex-direction: column; gap: 22px;
   }
   html[data-theme="light"] .landing-card {
     background:
-      linear-gradient(90deg, rgba(140, 102, 70, 0.05) 0px, rgba(140, 102, 70, 0.012) 12px, transparent 28px),
+      linear-gradient(90deg, rgba(132, 98, 68, 0.05) 0px, rgba(132, 98, 68, 0.012) 12px, transparent 28px),
       var(--bg-surface);
-    border: 1px solid rgba(72, 50, 32, 0.14);
-    border-left: 1px solid rgba(72, 50, 32, 0.22);
+    border: 1px solid rgba(68, 52, 38, 0.13);
+    border-left: 1px solid rgba(68, 52, 38, 0.21);
     box-shadow:
       inset 1px 0 0 rgba(255, 255, 255, 0.9),
-      inset 10px 0 16px -14px rgba(84, 52, 28, 0.20),
+      inset 10px 0 16px -14px rgba(72, 48, 28, 0.19),
       inset 0 1px 0 #FFFFFF,
       0 2px 0 -1px #F3ECE0,
-      0 2px 0 0 rgba(72, 50, 32, 0.11),
-      0 5px 0 -2px #EAE1D2,
-      0 5px 0 -1px rgba(72, 50, 32, 0.08),
-      0 10px 22px -8px rgba(56, 34, 16, 0.09),
-      0 30px 66px -20px rgba(56, 34, 16, 0.18);
+      0 2px 0 0 rgba(68, 52, 38, 0.10),
+      0 5px 0 -2px #EAE1D3,
+      0 5px 0 -1px rgba(68, 52, 38, 0.075),
+      0 10px 22px -8px rgba(48, 32, 18, 0.08),
+      0 28px 62px -20px rgba(48, 32, 18, 0.16);
   }
   .landing-hero {
-    display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px;
+    display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
   }
   .landing-logo {
-    padding: 0; border-radius: 15px; overflow: hidden;
-    background: #0B0E15;
-    border: 1px solid rgba(210, 228, 255, 0.18);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      0 10px 26px -8px rgba(0, 0, 0, 0.58);
-  }
-  html[data-theme="light"] .landing-logo {
-    background: #0B0E15;
-    border-color: rgba(48, 30, 16, 0.22);
-    box-shadow:
-      0 10px 24px -8px rgba(48, 30, 16, 0.28),
-      0 2px 6px rgba(48, 30, 16, 0.12);
+    padding: 0; border: none; background: transparent; box-shadow: none;
   }
   .landing-title {
     margin: 2px 0 0; font-family: var(--font-serif); font-size: 27px; font-weight: 500;
@@ -360,27 +347,22 @@
   .landing-cta {
     width: 100%; height: 42px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
     letter-spacing: -0.01em; gap: 9px;
-    background: linear-gradient(180deg, #F5F9FF 0%, #E3EEFD 100%);
-    border: 1px solid rgba(255, 255, 255, 0.45);
-    color: #0B101A;
-    box-shadow: inset 0 1px 0 #FFFFFF, 0 6px 18px -6px rgba(0, 0, 0, 0.45);
-    transition: opacity .15s ease, transform .14s var(--ease-out-strong, ease), box-shadow .16s ease;
+    background: #F3EFE8; border: 1px solid rgba(255, 255, 255, 0.25); color: #141312;
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 6px 18px -6px rgba(0, 0, 0, 0.42);
+    transition: opacity .15s ease, transform .14s var(--ease-out-strong, ease), box-shadow .16s ease, background .15s ease;
   }
   .landing-cta:hover:not(:disabled) {
-    background: linear-gradient(180deg, #FFFFFF 0%, #ECF3FE 100%);
-    border-color: rgba(176, 206, 250, 0.7); color: #0B101A;
+    background: #FFFFFF; border-color: #FFFFFF; color: #141312;
     transform: translateY(-1px);
-    box-shadow: inset 0 1px 0 #FFFFFF, 0 10px 24px -8px rgba(70, 132, 236, 0.36);
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 10px 24px -8px rgba(222, 122, 91, 0.28);
   }
   html[data-theme="light"] .landing-cta {
-    background: linear-gradient(180deg, #27201C 0%, #17120F 100%);
-    border-color: #17120F; color: #FFFDF9;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 18px -6px rgba(48, 28, 14, 0.32);
+    background: #1C1917; border-color: #1C1917; color: #FAF7F2;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 18px -6px rgba(36, 24, 14, 0.28);
   }
   html[data-theme="light"] .landing-cta:hover:not(:disabled) {
-    background: linear-gradient(180deg, #342A24 0%, #1F1814 100%);
-    border-color: #1F1814; color: #FFFDF9;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 24px -8px rgba(201, 86, 38, 0.28);
+    background: #2C2724; border-color: #2C2724; color: #FAF7F2;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 24px -8px rgba(196, 93, 62, 0.26);
   }
   .landing-cta:active:not(:disabled) { transform: translateY(0.5px); }
   .landing-note {
@@ -1792,11 +1774,19 @@
     }
   }
 
-  /* --- Ultra-sober OpenAI / Anthropic / Google AI Studio Dashboard Layout --- */
+  /* --- Matte Editorial Dashboard Layout with Seamless Full-Viewport Blurred Atmosphere --- */
   .dash-side {
+    position: relative; z-index: 2;
     width: 232px; flex-shrink: 0; display: flex; flex-direction: column;
-    background: var(--bg-sidebar); border-right: 1px solid var(--border-1);
+    background: rgba(20, 19, 17, 0.56);
+    backdrop-filter: blur(22px) saturate(115%);
+    -webkit-backdrop-filter: blur(22px) saturate(115%);
+    border-right: 1px solid rgba(245, 240, 232, 0.075);
     padding: 14px 10px; gap: 3px; overflow-y: auto;
+  }
+  html[data-theme="light"] .dash-side {
+    background: rgba(247, 242, 234, 0.64);
+    border-right: 1px solid rgba(68, 52, 38, 0.085);
   }
   .dash-nav-btn {
     display: flex; align-items: center; gap: 9px; width: 100%;
@@ -1951,15 +1941,11 @@
   }
 
 
-  /* --- App shell: persistent modern left column (hidden inside editor) --- */
-  #app-view { flex-direction: row; }
+  /* --- App shell: persistent modern left column over continuous blurred canvas (hidden inside editor) --- */
+  #app-view { flex-direction: row; position: relative; background: var(--bg-1); }
   #app-main {
     flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%;
-    position: relative;
-    background: linear-gradient(165deg, #05070C 0%, #0A101C 56%, #070A12 100%);
-  }
-  html[data-theme="light"] #app-main {
-    background: linear-gradient(155deg, #FAF5EC 0%, #F4E9DA 55%, #EEE0CD 100%);
+    position: relative; z-index: 1; background: transparent;
   }
   #app-view.in-editor #dash-side { display: none; }
   #app-view.in-editor .app-atmos { display: none; }
@@ -2054,38 +2040,38 @@
   }
   .proj-table {
     border-radius: 16px;
-    border: 1px solid rgba(176, 206, 250, 0.13);
-    border-left: 1px solid rgba(176, 206, 250, 0.21);
+    border: 1px solid rgba(245, 240, 232, 0.10);
+    border-left: 1px solid rgba(245, 240, 232, 0.17);
     background:
-      linear-gradient(90deg, rgba(4, 8, 16, 0.40) 0px, rgba(4, 8, 16, 0.10) 14px, transparent 34px),
+      linear-gradient(90deg, rgba(0, 0, 0, 0.30) 0px, rgba(0, 0, 0, 0.07) 14px, transparent 32px),
       var(--bg-surface);
     box-shadow:
-      inset 1px 0 0 rgba(196, 222, 255, 0.07),
-      inset 12px 0 20px -14px rgba(0, 0, 0, 0.65),
-      inset 0 1px 0 rgba(210, 230, 255, 0.09),
-      0 2px 0 -1px #0D1422,
-      0 2px 0 0 rgba(176, 206, 250, 0.09),
-      0 5px 0 -2px #090E19,
-      0 5px 0 -1px rgba(176, 206, 250, 0.06),
-      0 10px 24px -6px rgba(0, 0, 0, 0.46),
-      0 34px 74px -20px rgba(0, 0, 0, 0.74);
+      inset 1px 0 0 rgba(255, 252, 246, 0.05),
+      inset 12px 0 20px -14px rgba(0, 0, 0, 0.60),
+      inset 0 1px 0 rgba(255, 252, 246, 0.06),
+      0 2px 0 -1px #151412,
+      0 2px 0 0 rgba(245, 240, 232, 0.07),
+      0 5px 0 -2px #100F0E,
+      0 5px 0 -1px rgba(245, 240, 232, 0.05),
+      0 10px 24px -6px rgba(0, 0, 0, 0.44),
+      0 32px 68px -20px rgba(0, 0, 0, 0.68);
   }
   html[data-theme="light"] .proj-table {
-    border: 1px solid rgba(72, 50, 32, 0.14);
-    border-left: 1px solid rgba(72, 50, 32, 0.22);
+    border: 1px solid rgba(68, 52, 38, 0.13);
+    border-left: 1px solid rgba(68, 52, 38, 0.21);
     background:
-      linear-gradient(90deg, rgba(145, 108, 76, 0.055) 0px, rgba(145, 108, 76, 0.015) 14px, transparent 32px),
+      linear-gradient(90deg, rgba(132, 98, 68, 0.05) 0px, rgba(132, 98, 68, 0.014) 14px, transparent 32px),
       var(--bg-surface);
     box-shadow:
-      inset 1px 0 0 rgba(255, 255, 255, 0.88),
-      inset 10px 0 18px -14px rgba(84, 52, 28, 0.22),
+      inset 1px 0 0 rgba(255, 255, 255, 0.90),
+      inset 10px 0 18px -14px rgba(72, 48, 28, 0.20),
       inset 0 1px 0 #FFFFFF,
       0 2px 0 -1px #F3ECE0,
-      0 2px 0 0 rgba(72, 50, 32, 0.11),
-      0 5px 0 -2px #EAE1D2,
-      0 5px 0 -1px rgba(72, 50, 32, 0.08),
-      0 10px 20px -6px rgba(56, 34, 16, 0.08),
-      0 30px 64px -18px rgba(56, 34, 16, 0.17);
+      0 2px 0 0 rgba(68, 52, 38, 0.10),
+      0 5px 0 -2px #EAE1D3,
+      0 5px 0 -1px rgba(68, 52, 38, 0.075),
+      0 10px 20px -6px rgba(48, 32, 18, 0.08),
+      0 28px 60px -18px rgba(48, 32, 18, 0.16);
   }
   .proj-th {
     height: 40px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.045em;
@@ -2102,11 +2088,11 @@
   .proj-tr:hover { background: var(--bg-surface-hover); }
   .proj-tr button { transition: opacity 150ms ease, color 150ms ease, background 150ms ease; }
   .pill, .badge, .pill-priv { border-radius: 9999px; }
-  .pill-write { background: rgba(114, 168, 255, 0.09); color: #9BBBE8; border-color: rgba(114, 168, 255, 0.20); }
+  .pill-write { background: rgba(222, 122, 91, 0.11); color: #E89B81; border-color: rgba(222, 122, 91, 0.24); }
   .pill-owner { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
   .pill-read { background: color-mix(in srgb, var(--text-2) 9%, transparent); color: var(--text-2); border-color: var(--border-2); }
   .pill-priv { background: transparent; color: var(--text-3); border-color: var(--border-1); }
-  html[data-theme="light"] .pill-write { background: rgba(196, 94, 48, 0.075); color: #9E4D29; border-color: rgba(196, 94, 48, 0.19); }
+  html[data-theme="light"] .pill-write { background: rgba(196, 93, 62, 0.08); color: #A64B2E; border-color: rgba(196, 93, 62, 0.20); }
   html[data-theme="light"] .pill-read { color: var(--text-2); }
   /* Ultra-sober project visibility badges (Private / Shared / Read / Trash) */
   .proj-badge {
@@ -2124,10 +2110,10 @@
     color: var(--text-3); background: transparent; border-color: var(--border-1);
   }
   .proj-badge-shared {
-    color: #9BBBE8; background: rgba(114, 168, 255, 0.08); border-color: rgba(114, 168, 255, 0.18);
+    color: #E89B81; background: rgba(222, 122, 91, 0.10); border-color: rgba(222, 122, 91, 0.22);
   }
   html[data-theme="light"] .proj-badge-shared {
-    color: #9E4D29; background: rgba(196, 94, 48, 0.07); border-color: rgba(196, 94, 48, 0.18);
+    color: #A64B2E; background: rgba(196, 93, 62, 0.075); border-color: rgba(196, 93, 62, 0.19);
   }
   .proj-badge-read {
     color: var(--text-2); background: color-mix(in srgb, var(--text-2) 7%, transparent); border-color: var(--border-2);
@@ -2139,23 +2125,21 @@
   .dash-nav-btn.active {
     background: var(--bg-surface); color: var(--text-1); font-weight: 600;
     border-color: var(--border-2);
-    box-shadow: inset 0 1px 0 rgba(210, 230, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.24);
+    box-shadow: inset 0 1px 0 rgba(255, 252, 246, 0.07), 0 2px 6px rgba(0, 0, 0, 0.24);
   }
   html[data-theme="light"] .dash-nav-btn.active {
-    box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 6px rgba(56, 34, 16, 0.06);
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 6px rgba(48, 32, 18, 0.06);
   }
   .dash-nav-btn.active::before {
     content: ""; position: absolute; left: -10px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent);
   }
   .btn-ol {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(0, 0, 0, 0.05) 100%), var(--ol-green);
-    border-color: var(--ol-green); color: var(--text-on-brand);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 8px -2px rgba(0, 0, 0, 0.30);
+    background: var(--ol-green); border-color: var(--ol-green); color: var(--text-on-brand);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 8px -2px rgba(0, 0, 0, 0.26);
   }
   .btn-ol:hover:not(:disabled) {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(0, 0, 0, 0.03) 100%), var(--ol-green-hover);
-    border-color: var(--ol-green-hover); color: var(--text-on-brand);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 6px 16px -4px color-mix(in srgb, var(--accent) 42%, rgba(0, 0, 0, 0.35));
+    background: var(--ol-green-hover); border-color: var(--ol-green-hover); color: var(--text-on-brand);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 14px -4px rgba(0, 0, 0, 0.32);
   }
 
   /* --- Icon-only theme toggle (Overleaf-style, bottom-left) --- */
@@ -3059,18 +3043,19 @@
 </head>
 <body>
 
-<!-- 1. LANDING & LOGIN (PHOTOREALISTIC SOLAR STORM LIGHT / LUNAR HORIZON DARK) -->
+<!-- 1. LANDING & LOGIN (MATTE EDITORIAL + CONTINUOUS BLURRED ATMOSPHERE + FRACTAL DENDRITE MARK) -->
 <div id="landing-view">
   <div class="atmos-backdrop landing-atmos" aria-hidden="true">
-    <div class="atmos-photo atmos-photo-solar"></div>
-    <div class="atmos-photo atmos-photo-lunar"></div>
-    <div class="atmos-veil"></div>
+    <div class="atmos-blur atmos-blur-orange"></div>
+    <div class="atmos-blur atmos-blur-violet"></div>
+    <div class="atmos-blur atmos-blur-blue"></div>
     <div class="atmos-grain"></div>
   </div>
   <div class="landing-card">
     <div class="landing-hero">
       <span class="brand-mark landing-logo notranslate" translate="no" aria-label="LaTeXNC">
-        <img class="lnc-emblem-img" src="/brand-mark.jpg" alt="LaTeXNC" width="58" height="58" decoding="async" />
+        <img class="lnc-dendrite lnc-mark-dark" src="/brand-mark-dark.png" alt="LaTeXNC" width="74" height="74" decoding="async" />
+        <img class="lnc-dendrite lnc-mark-light" src="/brand-mark-light.png" alt="LaTeXNC" width="74" height="74" decoding="async" />
       </span>
       <h1 class="landing-title">Éditeur LaTeX collaboratif</h1>
       <p class="landing-sub" id="login-desc">Hub <strong id="land-org">...</strong> · Projets privés GitHub, compilation rapide et assistant IA intégré.</p>
@@ -3114,9 +3099,16 @@
 
 <!-- 2. MAIN WEB APPLICATION (AFTER GITHUB LOGIN) -->
 <div id="app-view">
+  <div class="atmos-backdrop app-atmos" aria-hidden="true">
+    <div class="atmos-blur atmos-blur-orange"></div>
+    <div class="atmos-blur atmos-blur-violet"></div>
+    <div class="atmos-blur atmos-blur-blue"></div>
+    <div class="atmos-grain"></div>
+  </div>
   <div class="topbar">
     <span class="brand-mark notranslate" translate="no" aria-label="LaTeXNC" title="LaTeXNC">
-      <img class="lnc-emblem-img lnc-emblem-sm" src="/brand-mark.jpg" alt="" width="24" height="24" decoding="async" />
+      <img class="lnc-dendrite lnc-mark-dark" src="/brand-mark-dark.png" alt="" width="24" height="24" decoding="async" />
+      <img class="lnc-dendrite lnc-mark-light" src="/brand-mark-light.png" alt="" width="24" height="24" decoding="async" />
     </span>
     <div class="tabs">
       <button class="tab active" data-tab="projects"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Mes projets</button>
@@ -3128,7 +3120,8 @@
   </div>
   <aside class="dash-side" id="dash-side" aria-label="Navigation">
     <div class="dash-brand notranslate" translate="no" title="LaTeXNC">
-      <img class="lnc-emblem-img lnc-emblem-sm" src="/brand-mark.jpg" alt="" width="27" height="27" decoding="async" />
+      <img class="lnc-dendrite lnc-mark-dark" src="/brand-mark-dark.png" alt="" width="29" height="29" decoding="async" />
+      <img class="lnc-dendrite lnc-mark-light" src="/brand-mark-light.png" alt="" width="29" height="29" decoding="async" />
       <span class="dash-brand-name">LaTeXNC</span>
     </div>
     <button class="dash-nav-btn active" type="button" data-dash-view="projects" data-dash-filter="all">
@@ -3196,12 +3189,6 @@
     </div>
   </aside>
   <div id="app-main">
-    <div class="atmos-backdrop app-atmos" aria-hidden="true">
-      <div class="atmos-photo atmos-photo-solar"></div>
-      <div class="atmos-photo atmos-photo-lunar"></div>
-      <div class="atmos-veil"></div>
-      <div class="atmos-grain"></div>
-    </div>
     <div class="lang-corner">
       <select class="lang-sel notranslate" translate="no" id="lang-select" title="Langue d'affichage / Display language">
         <option value="fr">Français</option>
@@ -3253,7 +3240,8 @@
         <div class="drop-overlay" id="tree-drop-overlay" data-i18n="dropUpload">Déposez vos fichiers ou dossiers pour importer</div>
         <div class="side-top-row">
           <button class="ed-home-btn" id="btn-ed-home" title="Retour à Mes projets (Accueil)" aria-label="Retour à Mes projets">
-            <img class="lnc-emblem-img lnc-emblem-xs" src="/brand-mark.jpg" alt="" width="22" height="22" decoding="async" />
+            <img class="lnc-dendrite lnc-mark-dark" src="/brand-mark-dark.png" alt="" width="24" height="24" decoding="async" />
+            <img class="lnc-dendrite lnc-mark-light" src="/brand-mark-light.png" alt="" width="24" height="24" decoding="async" />
           </button>
         </div>
         <div class="side-proj-row">

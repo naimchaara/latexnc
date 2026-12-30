@@ -1,8 +1,16 @@
-  /* --- Ultra-sober OpenAI / Anthropic / Google AI Studio Dashboard Layout --- */
+  /* --- Matte Editorial Dashboard Layout with Seamless Full-Viewport Blurred Atmosphere --- */
   .dash-side {
+    position: relative; z-index: 2;
     width: 232px; flex-shrink: 0; display: flex; flex-direction: column;
-    background: var(--bg-sidebar); border-right: 1px solid var(--border-1);
+    background: rgba(20, 19, 17, 0.56);
+    backdrop-filter: blur(22px) saturate(115%);
+    -webkit-backdrop-filter: blur(22px) saturate(115%);
+    border-right: 1px solid rgba(245, 240, 232, 0.075);
     padding: 14px 10px; gap: 3px; overflow-y: auto;
+  }
+  html[data-theme="light"] .dash-side {
+    background: rgba(247, 242, 234, 0.64);
+    border-right: 1px solid rgba(68, 52, 38, 0.085);
   }
   .dash-nav-btn {
     display: flex; align-items: center; gap: 9px; width: 100%;
@@ -157,15 +165,11 @@
   }
 
 
-  /* --- App shell: persistent modern left column (hidden inside editor) --- */
-  #app-view { flex-direction: row; }
+  /* --- App shell: persistent modern left column over continuous blurred canvas (hidden inside editor) --- */
+  #app-view { flex-direction: row; position: relative; background: var(--bg-1); }
   #app-main {
     flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%;
-    position: relative;
-    background: linear-gradient(165deg, #05070C 0%, #0A101C 56%, #070A12 100%);
-  }
-  html[data-theme="light"] #app-main {
-    background: linear-gradient(155deg, #FAF5EC 0%, #F4E9DA 55%, #EEE0CD 100%);
+    position: relative; z-index: 1; background: transparent;
   }
   #app-view.in-editor #dash-side { display: none; }
   #app-view.in-editor .app-atmos { display: none; }
@@ -260,38 +264,38 @@
   }
   .proj-table {
     border-radius: 16px;
-    border: 1px solid rgba(176, 206, 250, 0.13);
-    border-left: 1px solid rgba(176, 206, 250, 0.21);
+    border: 1px solid rgba(245, 240, 232, 0.10);
+    border-left: 1px solid rgba(245, 240, 232, 0.17);
     background:
-      linear-gradient(90deg, rgba(4, 8, 16, 0.40) 0px, rgba(4, 8, 16, 0.10) 14px, transparent 34px),
+      linear-gradient(90deg, rgba(0, 0, 0, 0.30) 0px, rgba(0, 0, 0, 0.07) 14px, transparent 32px),
       var(--bg-surface);
     box-shadow:
-      inset 1px 0 0 rgba(196, 222, 255, 0.07),
-      inset 12px 0 20px -14px rgba(0, 0, 0, 0.65),
-      inset 0 1px 0 rgba(210, 230, 255, 0.09),
-      0 2px 0 -1px #0D1422,
-      0 2px 0 0 rgba(176, 206, 250, 0.09),
-      0 5px 0 -2px #090E19,
-      0 5px 0 -1px rgba(176, 206, 250, 0.06),
-      0 10px 24px -6px rgba(0, 0, 0, 0.46),
-      0 34px 74px -20px rgba(0, 0, 0, 0.74);
+      inset 1px 0 0 rgba(255, 252, 246, 0.05),
+      inset 12px 0 20px -14px rgba(0, 0, 0, 0.60),
+      inset 0 1px 0 rgba(255, 252, 246, 0.06),
+      0 2px 0 -1px #151412,
+      0 2px 0 0 rgba(245, 240, 232, 0.07),
+      0 5px 0 -2px #100F0E,
+      0 5px 0 -1px rgba(245, 240, 232, 0.05),
+      0 10px 24px -6px rgba(0, 0, 0, 0.44),
+      0 32px 68px -20px rgba(0, 0, 0, 0.68);
   }
   html[data-theme="light"] .proj-table {
-    border: 1px solid rgba(72, 50, 32, 0.14);
-    border-left: 1px solid rgba(72, 50, 32, 0.22);
+    border: 1px solid rgba(68, 52, 38, 0.13);
+    border-left: 1px solid rgba(68, 52, 38, 0.21);
     background:
-      linear-gradient(90deg, rgba(145, 108, 76, 0.055) 0px, rgba(145, 108, 76, 0.015) 14px, transparent 32px),
+      linear-gradient(90deg, rgba(132, 98, 68, 0.05) 0px, rgba(132, 98, 68, 0.014) 14px, transparent 32px),
       var(--bg-surface);
     box-shadow:
-      inset 1px 0 0 rgba(255, 255, 255, 0.88),
-      inset 10px 0 18px -14px rgba(84, 52, 28, 0.22),
+      inset 1px 0 0 rgba(255, 255, 255, 0.90),
+      inset 10px 0 18px -14px rgba(72, 48, 28, 0.20),
       inset 0 1px 0 #FFFFFF,
       0 2px 0 -1px #F3ECE0,
-      0 2px 0 0 rgba(72, 50, 32, 0.11),
-      0 5px 0 -2px #EAE1D2,
-      0 5px 0 -1px rgba(72, 50, 32, 0.08),
-      0 10px 20px -6px rgba(56, 34, 16, 0.08),
-      0 30px 64px -18px rgba(56, 34, 16, 0.17);
+      0 2px 0 0 rgba(68, 52, 38, 0.10),
+      0 5px 0 -2px #EAE1D3,
+      0 5px 0 -1px rgba(68, 52, 38, 0.075),
+      0 10px 20px -6px rgba(48, 32, 18, 0.08),
+      0 28px 60px -18px rgba(48, 32, 18, 0.16);
   }
   .proj-th {
     height: 40px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.045em;
@@ -308,11 +312,11 @@
   .proj-tr:hover { background: var(--bg-surface-hover); }
   .proj-tr button { transition: opacity 150ms ease, color 150ms ease, background 150ms ease; }
   .pill, .badge, .pill-priv { border-radius: 9999px; }
-  .pill-write { background: rgba(114, 168, 255, 0.09); color: #9BBBE8; border-color: rgba(114, 168, 255, 0.20); }
+  .pill-write { background: rgba(222, 122, 91, 0.11); color: #E89B81; border-color: rgba(222, 122, 91, 0.24); }
   .pill-owner { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
   .pill-read { background: color-mix(in srgb, var(--text-2) 9%, transparent); color: var(--text-2); border-color: var(--border-2); }
   .pill-priv { background: transparent; color: var(--text-3); border-color: var(--border-1); }
-  html[data-theme="light"] .pill-write { background: rgba(196, 94, 48, 0.075); color: #9E4D29; border-color: rgba(196, 94, 48, 0.19); }
+  html[data-theme="light"] .pill-write { background: rgba(196, 93, 62, 0.08); color: #A64B2E; border-color: rgba(196, 93, 62, 0.20); }
   html[data-theme="light"] .pill-read { color: var(--text-2); }
   /* Ultra-sober project visibility badges (Private / Shared / Read / Trash) */
   .proj-badge {
@@ -330,10 +334,10 @@
     color: var(--text-3); background: transparent; border-color: var(--border-1);
   }
   .proj-badge-shared {
-    color: #9BBBE8; background: rgba(114, 168, 255, 0.08); border-color: rgba(114, 168, 255, 0.18);
+    color: #E89B81; background: rgba(222, 122, 91, 0.10); border-color: rgba(222, 122, 91, 0.22);
   }
   html[data-theme="light"] .proj-badge-shared {
-    color: #9E4D29; background: rgba(196, 94, 48, 0.07); border-color: rgba(196, 94, 48, 0.18);
+    color: #A64B2E; background: rgba(196, 93, 62, 0.075); border-color: rgba(196, 93, 62, 0.19);
   }
   .proj-badge-read {
     color: var(--text-2); background: color-mix(in srgb, var(--text-2) 7%, transparent); border-color: var(--border-2);
@@ -345,23 +349,21 @@
   .dash-nav-btn.active {
     background: var(--bg-surface); color: var(--text-1); font-weight: 600;
     border-color: var(--border-2);
-    box-shadow: inset 0 1px 0 rgba(210, 230, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.24);
+    box-shadow: inset 0 1px 0 rgba(255, 252, 246, 0.07), 0 2px 6px rgba(0, 0, 0, 0.24);
   }
   html[data-theme="light"] .dash-nav-btn.active {
-    box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 6px rgba(56, 34, 16, 0.06);
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 6px rgba(48, 32, 18, 0.06);
   }
   .dash-nav-btn.active::before {
     content: ""; position: absolute; left: -10px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent);
   }
   .btn-ol {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(0, 0, 0, 0.05) 100%), var(--ol-green);
-    border-color: var(--ol-green); color: var(--text-on-brand);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 8px -2px rgba(0, 0, 0, 0.30);
+    background: var(--ol-green); border-color: var(--ol-green); color: var(--text-on-brand);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 8px -2px rgba(0, 0, 0, 0.26);
   }
   .btn-ol:hover:not(:disabled) {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(0, 0, 0, 0.03) 100%), var(--ol-green-hover);
-    border-color: var(--ol-green-hover); color: var(--text-on-brand);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 6px 16px -4px color-mix(in srgb, var(--accent) 42%, rgba(0, 0, 0, 0.35));
+    background: var(--ol-green-hover); border-color: var(--ol-green-hover); color: var(--text-on-brand);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 14px -4px rgba(0, 0, 0, 0.32);
   }
 
   /* --- Icon-only theme toggle (Overleaf-style, bottom-left) --- */

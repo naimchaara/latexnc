@@ -29,9 +29,8 @@ const copies = [
   [path.join(repoRoot, 'templates', 'ulb', 'Pictures', 'sceauULB.jpg'), path.join(publicDir, 'templates', 'ulb', 'Pictures', 'sceauULB.jpg')],
   [path.join(repoRoot, 'assets', 'favicon.svg'), path.join(publicDir, 'favicon.svg')],
   [path.join(repoRoot, 'assets', 'latexnc-logo-dark.png'), path.join(publicDir, 'favicon.png')],
-  [path.join(repoRoot, 'assets', 'brand-mark.jpg'), path.join(publicDir, 'brand-mark.jpg')],
-  [path.join(repoRoot, 'assets', 'bg-solar.jpg'), path.join(publicDir, 'bg-solar.jpg')],
-  [path.join(repoRoot, 'assets', 'bg-lunar.jpg'), path.join(publicDir, 'bg-lunar.jpg')],
+  [path.join(repoRoot, 'assets', 'brand-mark-light.png'), path.join(publicDir, 'brand-mark-light.png')],
+  [path.join(repoRoot, 'assets', 'brand-mark-dark.png'), path.join(publicDir, 'brand-mark-dark.png')],
 ];
 
 if (checkOnly) {
