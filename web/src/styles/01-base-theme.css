@@ -86,52 +86,54 @@
     --shadow-sm: 0 1px 2px rgba(42, 28, 16, 0.055);
     --shadow-md: 0 6px 20px rgba(42, 28, 16, 0.075), 0 1px 2px rgba(42, 28, 16, 0.045);
   }
-  /* Continuous silky-blurred Sun (Light) & Night-Earth Blue (Dark) horizon spanning full viewport */
+  /* Continuous logo-inspired softly blurred L-system dendrite backdrop spanning full viewport */
   .atmos-backdrop {
     position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
   }
   .app-atmos { position: fixed; inset: 0; z-index: 0; }
-  .atmos-blur {
-    position: absolute; border-radius: 9999px; pointer-events: none;
+  .atmos-veil {
+    position: absolute; inset: -6%; pointer-events: none;
+    background:
+      radial-gradient(ellipse 58% 52% at 78% 72%, rgba(186, 92, 60, 0.17) 0%, rgba(146, 70, 46, 0.07) 44%, transparent 74%),
+      radial-gradient(ellipse 50% 46% at 16% 22%, rgba(218, 174, 148, 0.055) 0%, transparent 70%);
+  }
+  html[data-theme="light"] .atmos-veil {
+    background:
+      radial-gradient(ellipse 58% 52% at 76% 74%, rgba(226, 126, 68, 0.25) 0%, rgba(238, 174, 114, 0.11) 46%, transparent 76%),
+      radial-gradient(ellipse 52% 48% at 16% 18%, rgba(242, 186, 134, 0.18) 0%, transparent 72%);
+  }
+  .atmos-dendrite {
+    position: absolute; pointer-events: none;
+    background-image: url("/brand-mark-dark.png");
+    background-repeat: no-repeat; background-position: center; background-size: contain;
     will-change: transform;
   }
-  /* Dark mode: Matte black void + blurred blue Earth horizon + subtle warm sunset-orange dawn touch */
-  .atmos-blur-horizon {
-    bottom: -22%; left: -10%; right: -10%; height: 52vmax;
-    border-radius: 50% 50% 0 0 / 100% 100% 0 0;
-    filter: blur(46px);
-    background:
-      radial-gradient(ellipse 64% 48% at 50% 96%, rgba(5, 6, 9, 0.88) 0%, rgba(9, 14, 26, 0.48) 48%, transparent 72%),
-      radial-gradient(ellipse 72% 58% at 50% 82%, rgba(56, 122, 236, 0.40) 0%, rgba(102, 168, 255, 0.20) 38%, rgba(36, 82, 174, 0.08) 62%, transparent 80%);
-    animation: mistDriftC 38s ease-in-out infinite alternate;
+  html[data-theme="light"] .atmos-dendrite {
+    background-image: url("/brand-mark-light.png");
   }
-  .atmos-blur-earth-core {
-    bottom: -36%; left: -8%; right: -8%; height: 42vmax;
-    border-radius: 50% 50% 0 0 / 100% 100% 0 0;
-    filter: blur(26px);
-    background: radial-gradient(ellipse 64% 64% at 50% 78%, rgba(4, 5, 8, 0.94) 0%, rgba(7, 10, 18, 0.56) 56%, transparent 84%);
-    animation: mistDriftC 38s ease-in-out infinite alternate;
+  /* Monumental blurred dendrite canopy rising organically across the right & center-right */
+  .atmos-dendrite-main {
+    width: 86vmax; height: 86vmax;
+    right: -12vmax; bottom: -16vmax;
+    filter: blur(15px) saturate(1.16) brightness(1.06);
+    opacity: 0.42;
+    animation: dendriteSwayA 44s ease-in-out infinite alternate;
   }
-  .atmos-blur-orange {
-    bottom: -10%; right: 4%; width: 34vmax; height: 28vmax;
-    filter: blur(66px);
-    background: radial-gradient(circle at 50% 50%, rgba(224, 114, 58, 0.21) 0%, rgba(232, 148, 86, 0.085) 48%, transparent 76%);
-    animation: mistDriftA 32s ease-in-out infinite alternate;
+  html[data-theme="light"] .atmos-dendrite-main {
+    filter: blur(14px) saturate(1.12);
+    opacity: 0.34;
   }
-  /* Light mode: Clearly visible blurred setting sun rising softly along lower horizon on warm parchment beige */
-  html[data-theme="light"] .atmos-blur-earth-core { display: none; }
-  html[data-theme="light"] .atmos-blur-horizon {
-    bottom: -20%; left: 2%; right: 2%; height: 48vmax;
-    border-radius: 50% 50% 0 0 / 100% 100% 0 0;
-    filter: blur(50px);
-    background:
-      radial-gradient(ellipse 42% 40% at 54% 92%, rgba(235, 118, 46, 0.46) 0%, rgba(242, 156, 78, 0.28) 40%, rgba(244, 194, 132, 0.13) 68%, transparent 86%),
-      radial-gradient(ellipse 74% 52% at 52% 94%, rgba(226, 128, 66, 0.24) 0%, rgba(238, 174, 116, 0.10) 56%, transparent 82%);
+  /* Distant secondary mirrored silhouette sweeping softly behind the translucent left sidebar */
+  .atmos-dendrite-echo {
+    width: 68vmax; height: 68vmax;
+    left: -14vmax; top: -14vmax;
+    filter: blur(26px) saturate(1.08);
+    opacity: 0.21;
+    animation: dendriteSwayB 56s ease-in-out infinite alternate;
   }
-  html[data-theme="light"] .atmos-blur-orange {
-    top: -8%; bottom: auto; right: 2%; width: 36vmax; height: 36vmax;
-    filter: blur(48px);
-    background: radial-gradient(circle at 50% 50%, rgba(236, 120, 48, 0.34) 0%, rgba(245, 174, 102, 0.18) 44%, rgba(245, 204, 152, 0.06) 68%, transparent 82%);
+  html[data-theme="light"] .atmos-dendrite-echo {
+    filter: blur(24px) saturate(1.08);
+    opacity: 0.19;
   }
   /* Subtle matte paper / film grain for tactile continuity */
   .atmos-grain {
@@ -141,16 +143,16 @@
     background-size: 160px 160px;
   }
   html[data-theme="light"] .atmos-grain { opacity: 0.022; }
-  @keyframes mistDriftA {
-    0%   { transform: translate3d(0%, 0%, 0) scale(1); }
-    100% { transform: translate3d(-6%, 5%, 0) scale(1.08); }
+  @keyframes dendriteSwayA {
+    0%   { transform: translate3d(0%, 0%, 0) rotate(-3deg) scale(1); }
+    100% { transform: translate3d(-2.5%, -2%, 0) rotate(1.5deg) scale(1.045); }
   }
-  @keyframes mistDriftC {
-    0%   { transform: translate3d(0%, 0%, 0) scale(1); }
-    100% { transform: translate3d(-5%, -4%, 0) scale(1.07); }
+  @keyframes dendriteSwayB {
+    0%   { transform: scaleX(-1) translate3d(0%, 0%, 0) rotate(14deg) scale(1); }
+    100% { transform: scaleX(-1) translate3d(-2%, 2.5%, 0) rotate(18deg) scale(1.05); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .atmos-blur { animation: none !important; }
+    .atmos-dendrite { animation: none !important; }
   }
   /* Frameless organic fractal dendrite brand mark (seamless light/dark continuity) */
   .lnc-dendrite {
@@ -263,36 +265,38 @@
     position: relative; z-index: 1;
     width: 100%; max-width: 444px;
     background:
-      linear-gradient(90deg, rgba(0, 0, 0, 0.34) 0px, rgba(0, 0, 0, 0.08) 12px, transparent 28px),
-      var(--bg-surface);
-    border: 1px solid rgba(186, 210, 245, 0.11);
-    border-left: 1px solid rgba(186, 210, 245, 0.18);
+      linear-gradient(90deg, rgba(0, 0, 0, 0.30) 0px, rgba(0, 0, 0, 0.07) 12px, transparent 28px),
+      rgba(15, 16, 20, 0.78);
+    backdrop-filter: blur(22px) saturate(116%);
+    -webkit-backdrop-filter: blur(22px) saturate(116%);
+    border: 1px solid rgba(242, 224, 210, 0.105);
+    border-left: 1px solid rgba(242, 224, 210, 0.175);
     border-radius: 20px; padding: 38px 32px 32px;
     box-shadow:
-      inset 1px 0 0 rgba(204, 224, 255, 0.05),
+      inset 1px 0 0 rgba(248, 232, 218, 0.055),
       inset 10px 0 18px -14px rgba(0, 0, 0, 0.64),
-      inset 0 1px 0 rgba(204, 224, 255, 0.07),
-      0 2px 0 -1px #0E121B,
-      0 2px 0 0 rgba(186, 210, 245, 0.07),
-      0 5px 0 -2px #090C13,
-      0 5px 0 -1px rgba(186, 210, 245, 0.05),
-      0 12px 26px -8px rgba(0, 0, 0, 0.50),
-      0 34px 74px -22px rgba(0, 0, 0, 0.78);
+      inset 0 1px 0 rgba(248, 232, 218, 0.085),
+      0 2px 0 -1px rgba(14, 15, 19, 0.92),
+      0 2px 0 0 rgba(242, 224, 210, 0.07),
+      0 5px 0 -2px rgba(9, 10, 13, 0.94),
+      0 5px 0 -1px rgba(242, 224, 210, 0.045),
+      0 12px 26px -8px rgba(0, 0, 0, 0.52),
+      0 34px 74px -22px rgba(0, 0, 0, 0.80);
     display: flex; flex-direction: column; gap: 22px;
   }
   html[data-theme="light"] .landing-card {
     background:
-      linear-gradient(90deg, rgba(124, 88, 56, 0.06) 0px, rgba(124, 88, 56, 0.014) 12px, transparent 28px),
-      var(--bg-surface);
+      linear-gradient(90deg, rgba(124, 88, 56, 0.055) 0px, rgba(124, 88, 56, 0.014) 12px, transparent 28px),
+      rgba(252, 248, 240, 0.80);
     border: 1px solid rgba(68, 50, 34, 0.14);
     border-left: 1px solid rgba(68, 50, 34, 0.22);
     box-shadow:
-      inset 1px 0 0 rgba(255, 252, 246, 0.92),
+      inset 1px 0 0 rgba(255, 252, 246, 0.90),
       inset 10px 0 16px -14px rgba(72, 48, 28, 0.20),
-      inset 0 1px 0 #FFFDF8,
-      0 2px 0 -1px #EAE0D0,
+      inset 0 1px 0 rgba(255, 253, 248, 0.95),
+      0 2px 0 -1px rgba(234, 224, 208, 0.88),
       0 2px 0 0 rgba(68, 50, 34, 0.11),
-      0 5px 0 -2px #DFD3C1,
+      0 5px 0 -2px rgba(223, 211, 193, 0.85),
       0 5px 0 -1px rgba(68, 50, 34, 0.08),
       0 10px 22px -8px rgba(48, 32, 18, 0.09),
       0 28px 62px -20px rgba(48, 32, 18, 0.18);

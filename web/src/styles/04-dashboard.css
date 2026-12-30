@@ -257,60 +257,121 @@
   }
   #proj-search {
     border-radius: 10px;
-    background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14), 0 1px 0 rgba(255, 255, 255, 0.04);
+    background: rgba(15, 16, 20, 0.70);
+    backdrop-filter: blur(16px) saturate(112%);
+    -webkit-backdrop-filter: blur(16px) saturate(112%);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18), 0 1px 0 rgba(248, 232, 218, 0.05);
   }
   html[data-theme="light"] #proj-search {
+    background: rgba(252, 248, 240, 0.78);
     box-shadow: inset 0 1px 2px rgba(56, 34, 16, 0.04), 0 1px 2px rgba(56, 34, 16, 0.04);
   }
   .proj-table {
     border-radius: 16px;
-    border: 1px solid rgba(235, 238, 246, 0.09);
-    border-left: 1px solid rgba(235, 238, 246, 0.155);
+    border: 1px solid rgba(242, 224, 210, 0.095);
+    border-left: 1px solid rgba(242, 224, 210, 0.165);
     background:
-      linear-gradient(90deg, rgba(0, 0, 0, 0.38) 0px, rgba(0, 0, 0, 0.09) 14px, transparent 32px),
-      var(--bg-surface);
+      linear-gradient(90deg, rgba(0, 0, 0, 0.34) 0px, rgba(0, 0, 0, 0.08) 14px, transparent 32px),
+      rgba(15, 16, 20, 0.72);
+    backdrop-filter: blur(22px) saturate(118%);
+    -webkit-backdrop-filter: blur(22px) saturate(118%);
     box-shadow:
-      inset 1px 0 0 rgba(245, 242, 236, 0.045),
-      inset 12px 0 20px -14px rgba(0, 0, 0, 0.70),
-      inset 0 1px 0 rgba(245, 242, 236, 0.06),
-      0 2px 0 -1px #0C0D10,
-      0 2px 0 0 rgba(235, 238, 246, 0.065),
-      0 5px 0 -2px #08090B,
-      0 5px 0 -1px rgba(235, 238, 246, 0.045),
-      0 10px 24px -6px rgba(0, 0, 0, 0.56),
-      0 32px 68px -20px rgba(0, 0, 0, 0.82);
+      inset 1px 0 0 rgba(248, 232, 218, 0.05),
+      inset 12px 0 20px -14px rgba(0, 0, 0, 0.68),
+      inset 0 1px 0 rgba(248, 232, 218, 0.08),
+      0 2px 0 -1px rgba(12, 13, 16, 0.90),
+      0 2px 0 0 rgba(242, 224, 210, 0.065),
+      0 5px 0 -2px rgba(8, 9, 11, 0.92),
+      0 5px 0 -1px rgba(242, 224, 210, 0.045),
+      0 10px 24px -6px rgba(0, 0, 0, 0.54),
+      0 32px 68px -20px rgba(0, 0, 0, 0.80);
   }
   html[data-theme="light"] .proj-table {
     border: 1px solid rgba(68, 50, 34, 0.14);
     border-left: 1px solid rgba(68, 50, 34, 0.22);
     background:
-      linear-gradient(90deg, rgba(124, 88, 56, 0.06) 0px, rgba(124, 88, 56, 0.015) 14px, transparent 32px),
-      var(--bg-surface);
+      linear-gradient(90deg, rgba(124, 88, 56, 0.055) 0px, rgba(124, 88, 56, 0.015) 14px, transparent 32px),
+      rgba(252, 248, 240, 0.76);
     box-shadow:
-      inset 1px 0 0 rgba(255, 252, 246, 0.92),
-      inset 10px 0 18px -14px rgba(72, 48, 28, 0.21),
-      inset 0 1px 0 #FFFDF8,
-      0 2px 0 -1px #EAE0D0,
+      inset 1px 0 0 rgba(255, 252, 246, 0.88),
+      inset 10px 0 18px -14px rgba(72, 48, 28, 0.20),
+      inset 0 1px 0 rgba(255, 253, 248, 0.94),
+      0 2px 0 -1px rgba(234, 224, 208, 0.88),
       0 2px 0 0 rgba(68, 50, 34, 0.11),
-      0 5px 0 -2px #DFD3C1,
+      0 5px 0 -2px rgba(223, 211, 193, 0.85),
       0 5px 0 -1px rgba(68, 50, 34, 0.08),
       0 10px 20px -6px rgba(48, 32, 18, 0.09),
       0 28px 60px -18px rgba(48, 32, 18, 0.18);
   }
   .proj-th {
-    height: 40px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.045em;
+    height: 40px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
     color: var(--text-3);
-    background: color-mix(in srgb, var(--bg-2) 55%, var(--bg-surface));
-    border-bottom: 1px solid var(--border-2);
+    background: rgba(255, 250, 245, 0.026);
+    border-bottom: 1px solid rgba(242, 224, 210, 0.085);
+  }
+  html[data-theme="light"] .proj-th {
+    background: rgba(68, 50, 34, 0.036);
+    border-bottom: 1px solid rgba(68, 50, 34, 0.11);
   }
   .proj-tr {
-    min-height: 49px;
-    border-bottom: 1px solid color-mix(in srgb, var(--border-1) 85%, transparent);
-    transition: background 140ms ease;
+    position: relative;
+    min-height: 52px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border-1) 82%, transparent);
+    transition: background 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: projRowIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .proj-tr:nth-child(2) { animation-delay: 14ms; }
+  .proj-tr:nth-child(3) { animation-delay: 28ms; }
+  .proj-tr:nth-child(4) { animation-delay: 42ms; }
+  .proj-tr:nth-child(5) { animation-delay: 56ms; }
+  .proj-tr:nth-child(6) { animation-delay: 70ms; }
+  .proj-tr:nth-child(7) { animation-delay: 84ms; }
+  .proj-tr:nth-child(8) { animation-delay: 98ms; }
+  .proj-tr:nth-child(9) { animation-delay: 112ms; }
+  .proj-tr:nth-child(10) { animation-delay: 126ms; }
+  .proj-tr:nth-child(n+11) { animation-delay: 140ms; }
+  @keyframes projRowIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .proj-tr::before {
+    content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 2.5px;
+    border-radius: 0 3px 3px 0; background: var(--accent-warm);
+    opacity: 0; transform: scaleY(0.25); transform-origin: center;
+    transition: opacity 160ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .proj-tr:last-child { border-bottom: none; }
-  .proj-tr:hover { background: var(--bg-surface-hover); }
+  .proj-tr:hover {
+    background: linear-gradient(90deg, rgba(196, 102, 71, 0.095) 0%, rgba(255, 250, 245, 0.03) 44%, transparent 100%);
+  }
+  html[data-theme="light"] .proj-tr:hover {
+    background: linear-gradient(90deg, rgba(186, 81, 48, 0.07) 0%, rgba(255, 252, 246, 0.52) 48%, rgba(255, 252, 246, 0.16) 100%);
+  }
+  .proj-tr:hover::before, .proj-tr.is-selected::before {
+    opacity: 1; transform: scaleY(1);
+  }
+  .proj-tr .proj-title-link {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .proj-tr:hover .proj-title-link {
+    transform: translateX(2px);
+  }
+  .proj-tr .proj-acts {
+    opacity: 0.44;
+    transition: opacity 160ms ease;
+  }
+  .proj-tr:hover .proj-acts,
+  .proj-tr:focus-within .proj-acts,
+  .proj-tr.is-selected .proj-acts {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .proj-tr .proj-acts { opacity: 0.85; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .proj-tr { animation: none !important; }
+    .proj-tr:hover .proj-title-link { transform: none !important; }
+  }
   .proj-tr button { transition: opacity 150ms ease, color 150ms ease, background 150ms ease; }
   .pill, .pill-priv { border-radius: 9999px; }
   .pill-write { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
