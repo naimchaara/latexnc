@@ -39,9 +39,6 @@
     --tree-drop-border: #5B9BFF;
     --ed-synctex-jump: rgba(91, 155, 255, 0.24);
     --checkbox-border: rgba(176, 206, 250, 0.28);
-    --lnc-g1: #A9CEFF;
-    --lnc-g2: #5B9BFF;
-    --lnc-g3: #3168D4;
     --rad-md: 8px;
     --rad-lg: 12px;
     --rad-xl: 18px;
@@ -88,9 +85,6 @@
     --tree-drop-border: #C95626;
     --ed-synctex-jump: rgba(201, 86, 38, 0.20);
     --checkbox-border: rgba(70, 48, 30, 0.26);
-    --lnc-g1: #E67E45;
-    --lnc-g2: #C95224;
-    --lnc-g3: #9E3A14;
     --rad-md: 8px;
     --rad-lg: 12px;
     --rad-xl: 18px;
@@ -98,88 +92,75 @@
     --shadow-md: 0 6px 20px rgba(48, 30, 16, 0.07), 0 1px 2px rgba(48, 30, 16, 0.04);
     --shadow-card: 0 16px 40px rgba(48, 30, 16, 0.09), 0 1px 3px rgba(48, 30, 16, 0.04);
   }
-  /* Continuous analog-scientific atmosphere: soft light drift + concentric specular grooves + fine optical film grain */
+  /* Photorealistic Solar Storm (Light) & Lunar Orbital Horizon (Dark) backdrops with gentle GPU Ken Burns motion */
   .atmos-backdrop {
     position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
   }
-  .atmos-orb {
-    position: absolute; border-radius: 9999px; pointer-events: none;
+  .atmos-photo {
+    position: absolute; inset: -4%;
+    background-size: cover; background-position: center bottom; background-repeat: no-repeat;
     will-change: transform;
+    animation: horizonBreathe 34s ease-in-out infinite alternate;
   }
-  /* Dark mode: Deep editorial obsidian void + subtle Rayleigh cyanotype glow */
-  .atmos-orb-1 {
-    top: -30%; right: -12%; width: 76vmax; height: 62vmax;
-    background: radial-gradient(ellipse at 50% 50%, rgba(62, 124, 232, 0.14) 0%, rgba(94, 152, 248, 0.05) 44%, transparent 72%);
-    animation: atmosDriftA 32s ease-in-out infinite alternate;
+  .atmos-photo-solar {
+    display: none;
+    background-image: url('/bg-solar.jpg');
+    opacity: 0.84;
   }
-  .atmos-orb-2 {
-    bottom: -36%; left: -14%; width: 74vmax; height: 58vmax;
-    background: radial-gradient(ellipse at 50% 50%, rgba(132, 178, 252, 0.09) 0%, rgba(52, 98, 188, 0.035) 46%, transparent 72%);
-    animation: atmosDriftB 38s ease-in-out infinite alternate;
+  .atmos-photo-lunar {
+    display: block;
+    background-image: url('/bg-lunar.jpg');
+    opacity: 0.90;
   }
-  /* Light mode: Warm sunlit ochre-parchment studio atmosphere */
-  html[data-theme="light"] .atmos-orb-1 {
-    background: radial-gradient(ellipse at 50% 50%, rgba(232, 130, 62, 0.17) 0%, rgba(242, 178, 118, 0.08) 44%, transparent 72%);
+  html[data-theme="light"] .atmos-photo-solar { display: block; }
+  html[data-theme="light"] .atmos-photo-lunar { display: none; }
+  /* Continuous atmospheric veil ensuring seamless edge continuity & effortless card legibility */
+  .atmos-veil {
+    position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(5, 7, 12, 0.72) 0%, rgba(5, 7, 12, 0.24) 46%, rgba(5, 7, 12, 0.08) 78%, rgba(5, 7, 12, 0.26) 100%);
   }
-  html[data-theme="light"] .atmos-orb-2 {
-    background: radial-gradient(ellipse at 50% 50%, rgba(214, 108, 56, 0.11) 0%, rgba(236, 178, 134, 0.04) 46%, transparent 72%);
+  html[data-theme="light"] .atmos-veil {
+    background: linear-gradient(180deg, rgba(248, 242, 233, 0.78) 0%, rgba(248, 242, 233, 0.28) 50%, rgba(248, 242, 233, 0.04) 80%, rgba(248, 242, 233, 0.14) 100%);
   }
-  /* Discreet concentric instrument/vinyl grooves + traveling specular reflection */
-  .atmos-grooves {
-    position: absolute; inset: 0; width: 100%; height: 100%; display: block;
-  }
-  .atmos-rings circle {
-    stroke: rgba(176, 208, 255, 0.095); stroke-width: 0.8;
-  }
-  html[data-theme="light"] .atmos-rings circle {
-    stroke: rgba(128, 76, 40, 0.085); stroke-width: 0.8;
-  }
-  .atmos-ticks {
-    stroke-width: 4.5 !important; stroke: rgba(176, 208, 255, 0.14) !important;
-  }
-  html[data-theme="light"] .atmos-ticks {
-    stroke: rgba(145, 82, 42, 0.115) !important;
-  }
-  .atmos-sweep {
-    will-change: transform, opacity;
-    animation: grooveSweep 20s ease-in-out infinite alternate;
-  }
-  .atmos-sweep-solar { display: none; }
-  .atmos-sweep-lunar { display: block; }
-  html[data-theme="light"] .atmos-sweep-solar { display: block; }
-  html[data-theme="light"] .atmos-sweep-lunar { display: none; }
-  /* Ultra-fine analog film / paper grain for tactile realism */
+  /* Whisper-fine analog optical film grain */
   .atmos-grain {
     position: absolute; inset: 0; pointer-events: none;
-    opacity: 0.038; mix-blend-mode: overlay;
+    opacity: 0.028; mix-blend-mode: overlay;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
     background-size: 160px 160px;
   }
-  html[data-theme="light"] .atmos-grain { opacity: 0.032; }
-  @keyframes atmosDriftA {
-    0%   { transform: translate3d(0%, 0%, 0) scale(1); }
-    100% { transform: translate3d(-5%, 4%, 0) scale(1.07); }
-  }
-  @keyframes atmosDriftB {
-    0%   { transform: translate3d(0%, 0%, 0) scale(1); }
-    100% { transform: translate3d(6%, -4%, 0) scale(1.08); }
-  }
-  @keyframes grooveSweep {
-    0%   { transform: translate3d(-60px, 34px, 0) scale(0.94); opacity: 0.68; }
-    50%  { transform: translate3d(260px, -46px, 0) scale(1.06); opacity: 1; }
-    100% { transform: translate3d(580px, 38px, 0) scale(0.95); opacity: 0.72; }
+  html[data-theme="light"] .atmos-grain { opacity: 0.022; }
+  @keyframes horizonBreathe {
+    0%   { transform: translate3d(-0.9%, 0.6%, 0) scale(1.02); }
+    100% { transform: translate3d(0.9%, -0.8%, 0) scale(1.075); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .atmos-orb, .atmos-sweep { animation: none !important; }
+    .atmos-photo { animation: none !important; transform: scale(1.02); }
   }
-  .lnc-emblem {
-    display: block; flex-shrink: 0;
-    transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  /* Sculptural brand emblem image (fountain nib + orbital ring) */
+  .lnc-emblem-img {
+    display: block; flex-shrink: 0; object-fit: cover;
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), filter 320ms ease;
   }
-  .landing-logo:hover .lnc-emblem,
-  .dash-brand:hover .lnc-emblem,
-  .ed-home-btn:hover .lnc-emblem {
-    transform: rotate(22.5deg);
+  .lnc-emblem-sm {
+    border-radius: 7px;
+    border: 1px solid rgba(210, 228, 255, 0.18);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+  html[data-theme="light"] .lnc-emblem-sm {
+    border-color: rgba(48, 30, 16, 0.18);
+    box-shadow: 0 2px 8px rgba(48, 30, 16, 0.18);
+  }
+  .lnc-emblem-xs {
+    border-radius: 6px;
+    border: 1px solid rgba(210, 228, 255, 0.16);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  }
+  .landing-logo:hover .lnc-emblem-img,
+  .dash-brand:hover .lnc-emblem-img,
+  .ed-home-btn:hover .lnc-emblem-img {
+    transform: scale(1.05);
+    filter: brightness(1.08);
   }
   .brand-mark {
     display: inline-flex; align-items: center; gap: 6px;
@@ -335,19 +316,19 @@
     display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px;
   }
   .landing-logo {
-    color: var(--text-1); padding: 11px; border-radius: 16px;
-    background: linear-gradient(160deg, #162033 0%, #0D1422 100%);
-    border: 1px solid rgba(176, 206, 250, 0.16);
+    padding: 0; border-radius: 15px; overflow: hidden;
+    background: #0B0E15;
+    border: 1px solid rgba(210, 228, 255, 0.18);
     box-shadow:
-      inset 0 1px 0 rgba(210, 230, 255, 0.12),
-      0 8px 20px -8px rgba(0, 0, 0, 0.52);
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 10px 26px -8px rgba(0, 0, 0, 0.58);
   }
   html[data-theme="light"] .landing-logo {
-    background: linear-gradient(160deg, #FFFDF9 0%, #F5EDE2 100%);
-    border-color: rgba(72, 50, 32, 0.14);
+    background: #0B0E15;
+    border-color: rgba(48, 30, 16, 0.22);
     box-shadow:
-      inset 0 1px 0 #FFFFFF,
-      0 8px 20px -8px rgba(72, 42, 20, 0.16);
+      0 10px 24px -8px rgba(48, 30, 16, 0.28),
+      0 2px 6px rgba(48, 30, 16, 0.12);
   }
   .landing-title {
     margin: 2px 0 0; font-family: var(--font-serif); font-size: 27px; font-weight: 500;
