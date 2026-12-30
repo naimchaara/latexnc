@@ -101,31 +101,34 @@
     position: absolute; border-radius: 9999px; pointer-events: none;
     filter: blur(88px); will-change: transform;
   }
-  /* Dark mode: matte obsidian base softly illuminated by warm orange, dusk violet, and misty blue */
+  /* Dark mode: Blurred Earth-at-night orbital blue horizon + sober sunset-orange solar crest + soft dusk violet */
+  .atmos-blur-horizon {
+    bottom: -34%; left: -12%; right: -12%; height: 56vmax;
+    border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+    filter: blur(76px);
+    background: radial-gradient(ellipse 68% 58% at 52% 84%, rgba(62, 122, 226, 0.21) 0%, rgba(92, 152, 240, 0.085) 48%, transparent 74%);
+    animation: mistDriftC 40s ease-in-out infinite alternate;
+  }
   .atmos-blur-orange {
-    top: -18%; right: -8%; width: 54vmax; height: 48vmax;
-    background: radial-gradient(circle at 50% 50%, rgba(226, 114, 62, 0.16) 0%, rgba(214, 96, 56, 0.06) 52%, transparent 76%);
+    bottom: -14%; right: -4%; width: 52vmax; height: 42vmax;
+    background: radial-gradient(circle at 50% 50%, rgba(226, 114, 62, 0.19) 0%, rgba(232, 152, 92, 0.07) 50%, transparent 76%);
     animation: mistDriftA 30s ease-in-out infinite alternate;
   }
   .atmos-blur-violet {
-    top: 26%; left: -12%; width: 50vmax; height: 46vmax;
-    background: radial-gradient(circle at 50% 50%, rgba(146, 108, 214, 0.12) 0%, rgba(182, 112, 168, 0.045) 54%, transparent 76%);
+    top: -14%; left: -10%; width: 50vmax; height: 44vmax;
+    background: radial-gradient(circle at 50% 50%, rgba(140, 104, 210, 0.11) 0%, rgba(178, 110, 166, 0.04) 54%, transparent 76%);
     animation: mistDriftB 36s ease-in-out infinite alternate;
   }
-  .atmos-blur-blue {
-    bottom: -24%; right: 16%; width: 52vmax; height: 44vmax;
-    background: radial-gradient(circle at 50% 50%, rgba(74, 134, 232, 0.11) 0%, rgba(62, 164, 186, 0.04) 54%, transparent 76%);
-    animation: mistDriftC 42s ease-in-out infinite alternate;
+  /* Light mode: Blurred golden-hour solar horizon arc across warm parchment + soft twilight mauve sky */
+  html[data-theme="light"] .atmos-blur-horizon {
+    background: radial-gradient(ellipse 70% 56% at 50% 88%, rgba(226, 116, 58, 0.21) 0%, rgba(242, 172, 108, 0.105) 48%, transparent 74%);
   }
-  /* Light mode: warm matte parchment gently tinted by blurred sunset orange, soft mauve, and misty sky */
   html[data-theme="light"] .atmos-blur-orange {
-    background: radial-gradient(circle at 50% 50%, rgba(232, 124, 64, 0.145) 0%, rgba(238, 162, 108, 0.06) 52%, transparent 76%);
+    top: -16%; bottom: auto; right: -8%; width: 54vmax; height: 46vmax;
+    background: radial-gradient(circle at 50% 50%, rgba(234, 130, 68, 0.145) 0%, rgba(244, 178, 118, 0.06) 52%, transparent 76%);
   }
   html[data-theme="light"] .atmos-blur-violet {
-    background: radial-gradient(circle at 50% 50%, rgba(162, 128, 218, 0.095) 0%, rgba(206, 148, 186, 0.04) 54%, transparent 76%);
-  }
-  html[data-theme="light"] .atmos-blur-blue {
-    background: radial-gradient(circle at 50% 50%, rgba(92, 148, 234, 0.085) 0%, rgba(86, 178, 192, 0.035) 54%, transparent 76%);
+    background: radial-gradient(circle at 50% 50%, rgba(162, 128, 216, 0.085) 0%, rgba(208, 152, 186, 0.038) 54%, transparent 76%);
   }
   /* Subtle matte paper / film grain for tactile continuity */
   .atmos-grain {
