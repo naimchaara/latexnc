@@ -213,8 +213,8 @@
     cursor: pointer; position: relative; vertical-align: middle; margin: 0;
     transition: background 150ms ease, border-color 150ms ease;
   }
-  input[type="checkbox"]:hover { border-color: var(--accent); }
-  input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+  input[type="checkbox"]:hover { border-color: var(--ol-green-hover); }
+  input[type="checkbox"]:checked { background: var(--ol-green); border-color: var(--ol-green); }
   input[type="checkbox"]:checked::after {
     content: ""; position: absolute; left: 4.5px; top: 1.5px; width: 4px; height: 8px;
     border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
@@ -313,7 +313,7 @@
   .proj-tr:hover { background: var(--bg-surface-hover); }
   .proj-tr button { transition: opacity 150ms ease, color 150ms ease, background 150ms ease; }
   .pill, .pill-priv { border-radius: 9999px; }
-  .pill-write { background: rgba(90, 150, 245, 0.10); color: #8AB8FF; border-color: rgba(90, 150, 245, 0.22); }
+  .pill-write { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
   .pill-owner { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
   .pill-read { background: color-mix(in srgb, var(--text-2) 9%, transparent); color: var(--text-2); border-color: var(--border-2); }
   .pill-priv { background: transparent; color: var(--text-3); border-color: var(--border-1); }

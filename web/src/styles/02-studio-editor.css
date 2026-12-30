@@ -605,7 +605,7 @@
   }
   #studio-shell.in-review .code-gutter .gl:hover .rev-gut-add,
   #studio-shell.in-review .code-gutter .gl.cur-line .rev-gut-add { display: inline-flex; }
-  .code-gutter .gl .rev-gut-add:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .code-gutter .gl .rev-gut-add:hover { background: var(--ol-green); border-color: var(--ol-green); color: var(--text-on-brand); }
   .code-gutter .gl .rev-gut-dot {
     position: absolute; left: 0.08em; top: calc(var(--ed-size) * var(--ed-lh) * 0.5);
     transform: translateY(-50%); min-width: 1.14em; height: 1.14em; padding: 0 0.24em;
@@ -616,8 +616,8 @@
   }
   .code-gutter .gl.has-rev .rev-gut-add { display: none !important; }
   .hl-line.has-review {
-    background: color-mix(in srgb, var(--rev-c, #3B82F6) 11%, transparent);
-    box-shadow: inset 2px 0 0 var(--rev-c, #3B82F6);
+    background: color-mix(in srgb, var(--rev-c, var(--ol-green)) 12%, transparent);
+    box-shadow: inset 2px 0 0 var(--rev-c, var(--ol-green));
     border-radius: 2px;
   }
   /* Inline Review Cards visible inside Code Mode while scrolling (view + Accept/Reject only, no add) */

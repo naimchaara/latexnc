@@ -16,25 +16,26 @@
     --text-1: #EFECE7;
     --text-2: #989BA4;
     --text-3: #666A74;
-    --brand-green: #2558D6;
-    --brand-green-hover: #3568E6;
-    --brand-green-active: #1B47B8;
+    --brand-green: #1B47B8;
+    --brand-green-hover: #2558D6;
+    --brand-green-active: #15399A;
     --divider-hover: #DE7A5B;
-    --accent: #3B7AF5;
+    --accent: #2558D6;
+    --accent-hover: #3166E6;
     --accent-warm: #DE7A5B;
     --ol-green: #1B47B8;
     --ol-green-hover: #2558D6;
     --ol-green-active: #15399A;
     --text-on-brand: #F3F7FF;
-    --ol-green-soft: rgba(90, 150, 245, 0.12);
-    --ol-green-border: rgba(90, 150, 245, 0.28);
-    --ol-green-text: #8AB8FF;
-    --shadow-focus: 0 0 0 3px rgba(90, 150, 245, 0.20);
-    --tree-selected-bg: rgba(90, 150, 245, 0.12);
+    --ol-green-soft: rgba(27, 71, 184, 0.24);
+    --ol-green-border: rgba(46, 98, 224, 0.48);
+    --ol-green-text: #D6E2FF;
+    --shadow-focus: 0 0 0 3px rgba(37, 88, 214, 0.28);
+    --tree-selected-bg: rgba(27, 71, 184, 0.22);
     --tree-selected-text: #F2F6FC;
-    --tree-drop-bg: rgba(90, 150, 245, 0.14);
-    --tree-drop-border: #5A96F5;
-    --ed-synctex-jump: rgba(90, 150, 245, 0.24);
+    --tree-drop-bg: rgba(27, 71, 184, 0.24);
+    --tree-drop-border: #2558D6;
+    --ed-synctex-jump: rgba(27, 71, 184, 0.32);
     --checkbox-border: #3B3F4A;
     --rad-md: 8px;
     --rad-lg: 12px;
@@ -63,6 +64,7 @@
     --brand-green-active: #954128;
     --divider-hover: #C45D3E;
     --accent: #C45D3E;
+    --accent-hover: #A64425;
     --accent-warm: #C45D3E;
     --ol-green: #BA5130;
     --ol-green-hover: #A64425;
@@ -169,7 +171,7 @@
     flex-shrink: 0; color: var(--text-1); user-select: none;
     padding: 0 2px;
   }
-  input[type="checkbox"] { accent-color: var(--accent); }
+  input[type="checkbox"] { accent-color: var(--ol-green); }
 
   * { box-sizing: border-box; }
   html, body {
@@ -181,7 +183,7 @@
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
   }
-  a { color: var(--accent); text-decoration: none; }
+  a { color: var(--accent-warm); text-decoration: none; }
   a:hover { text-decoration: underline; }
   button, input, select, textarea { font-family: inherit; font-size: inherit; color: var(--text-1); }
 

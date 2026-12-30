@@ -265,7 +265,7 @@
   .pdf-pres-btn:hover { background: rgba(255, 255, 255, .14); color: #fff; }
   .pdf-pres-btn:disabled { opacity: .35; cursor: default; }
   .pdf-pres-btn:disabled:hover { background: transparent; }
-  .pdf-pres-btn.active { background: rgba(75, 139, 245, .28); color: #7bb3ff; }
+  .pdf-pres-btn.active { background: rgba(27, 71, 184, 0.45); color: #DCE6FF; }
   .pdf-pres-btn#btn-pres-laser.active { background: rgba(239, 68, 68, .26); color: #ff6b6b; }
   .pdf-pres-counter {
     min-width: 54px; text-align: center; font-size: 12px; font-weight: 600;
