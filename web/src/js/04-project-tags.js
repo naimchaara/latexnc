@@ -537,6 +537,24 @@
     $('btn-proj-bulk-del').style.display = ownedCnt > 0 ? 'inline-flex' : 'none';
     if ($('btn-proj-bulk-restore')) $('btn-proj-bulk-restore').style.display = (isTrash && ownedCnt > 0) ? 'inline-flex' : 'none';
 
+    const dock = $('proj-sel-dock');
+    const summary = $('proj-dock-summary');
+    const hasAnyAction = (isTrash ? ownedCnt > 0 : totalCnt > 0);
+    if (summary) {
+      summary.textContent = isEn
+        ? `${totalCnt} selected`
+        : `${totalCnt} sélectionné${totalCnt > 1 ? 's' : ''}`;
+    }
+    if (dock) dock.classList.toggle('open', hasAnyAction);
+    const clearBtn = $('btn-proj-sel-clear');
+    if (clearBtn && !clearBtn._wired) {
+      clearBtn._wired = true;
+      clearBtn.onclick = () => {
+        if (state.selectedRepos) state.selectedRepos.clear();
+        renderProjectsList();
+      };
+    }
+
     const thChk = $('proj-th-check-all');
     if (thChk) {
       const selectable = isTrash ? filtered.filter((r) => r.isOwner) : filtered;

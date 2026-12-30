@@ -925,7 +925,10 @@
 
     hidePdfErrorView();
     const btn = $('btn-quick-preview');
-    btn.disabled = true; btn.textContent = 'Compilation...';
+    const lbl = $('compile-btn-lbl');
+    btn.disabled = true;
+    btn.classList.add('compiling');
+    if (lbl) lbl.textContent = 'Compilation...'; else btn.textContent = 'Compilation...';
     const t0 = performance.now();
     $('pdf-status').textContent = 'Compilation...';
 
@@ -1332,7 +1335,11 @@
       $('pdf-status').textContent = 'Erreur compilation';
       showPdfErrorView([{ file: state.activeFile || 'main.tex', line: 1, message: e.message || 'Erreur inconnue' }], '', { allowForce: false });
     } finally {
-      setTimeout(() => { btn.disabled = false; btn.textContent = '↻ Recompiler'; }, 900);
+      setTimeout(() => {
+        btn.disabled = false;
+        btn.classList.remove('compiling');
+        if (lbl) lbl.textContent = 'Recompiler'; else btn.textContent = '↻ Recompiler';
+      }, 900);
     }
   }
 

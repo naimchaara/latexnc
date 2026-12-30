@@ -2,8 +2,8 @@
 <div id="app-view">
   <div class="atmos-backdrop app-atmos" aria-hidden="true">
     <div class="atmos-blur atmos-blur-horizon"></div>
+    <div class="atmos-blur atmos-blur-earth-core"></div>
     <div class="atmos-blur atmos-blur-orange"></div>
-    <div class="atmos-blur atmos-blur-violet"></div>
     <div class="atmos-grain"></div>
   </div>
   <div class="topbar">
@@ -107,11 +107,6 @@
             <div id="proj-view-sub" style="font-size:12px;color:var(--text-2);margin-top:2px;">Vos projets privés personnels, vos projets partagés et vos collaborations.</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <button class="btn" id="btn-proj-bulk-zip" style="display:none;" title="Télécharger les projets sélectionnés (.zip)"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg> <span id="proj-zip-lbl">Télécharger (.zip)</span> (<span id="proj-zip-count">0</span>)</button>
-            <button class="btn" id="btn-proj-bulk-tag" style="display:none;" title="Gérer les étiquettes des projets sélectionnés"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg> <span id="proj-tag-lbl">Étiquettes</span></button>
-            <button class="btn" id="btn-proj-bulk-archive" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg> <span id="proj-archive-lbl">Archiver</span> (<span id="proj-archive-count">0</span>)</button>
-            <button class="btn" id="btn-proj-bulk-restore" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg> <span id="proj-restore-lbl">Restaurer</span> (<span id="proj-restore-count">0</span>)</button>
-            <button class="btn btn-danger" id="btn-proj-bulk-del" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg> <span id="proj-del-lbl">Corbeille</span> (<span id="proj-sel-count">0</span>)</button>
             <button class="btn btn-danger" id="btn-empty-trash" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg> <span>Vider la corbeille</span></button>
             <button class="btn btn-ol" id="btn-new-shared-proj">+ Nouveau projet</button>
             <button class="btn" id="btn-refresh-projects">↻ Actualiser</button>
@@ -120,8 +115,20 @@
         <div style="display:flex;gap:8px;align-items:center;">
           <input type="text" id="proj-search" placeholder="Rechercher dans tous les projets..." style="flex:1;max-width:460px;height:34px;padding:0 12px;" />
         </div>
-        <div id="proj-bulk-bar" style="display:none;align-items:center;gap:8px;padding:4px 8px;font-size:12px;color:var(--text-2);">
-          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="proj-check-all" /> <span>Tout sélectionner (mes projets)</span></label>
+        <div id="proj-bulk-bar" style="display:none;" aria-hidden="true"><input type="checkbox" id="proj-check-all" /></div>
+        <div class="proj-sel-dock" id="proj-sel-dock" aria-live="polite">
+          <div class="proj-sel-dock-inner">
+            <span class="proj-dock-summary" id="proj-dock-summary">0 sélectionné</span>
+            <div class="proj-dock-sep"></div>
+            <div class="proj-dock-acts">
+              <button class="proj-dock-btn" id="btn-proj-bulk-zip" style="display:none;" title="Télécharger les projets sélectionnés (.zip)"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/></svg> <span id="proj-zip-lbl">Télécharger (.zip)</span><span class="proj-dock-cnt" id="proj-zip-count">0</span></button>
+              <button class="proj-dock-btn" id="btn-proj-bulk-tag" style="display:none;" title="Gérer les étiquettes des projets sélectionnés"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg> <span id="proj-tag-lbl">Étiquettes</span></button>
+              <button class="proj-dock-btn" id="btn-proj-bulk-archive" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg> <span id="proj-archive-lbl">Archiver</span><span class="proj-dock-cnt" id="proj-archive-count">0</span></button>
+              <button class="proj-dock-btn" id="btn-proj-bulk-restore" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg> <span id="proj-restore-lbl">Restaurer</span><span class="proj-dock-cnt" id="proj-restore-count">0</span></button>
+              <button class="proj-dock-btn proj-dock-danger" id="btn-proj-bulk-del" style="display:none;"><svg class="ui-ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg> <span id="proj-del-lbl">Corbeille</span><span class="proj-dock-cnt" id="proj-sel-count">0</span></button>
+            </div>
+            <button class="proj-dock-clear" id="btn-proj-sel-clear" type="button" title="Tout désélectionner" aria-label="Tout désélectionner">✕</button>
+          </div>
         </div>
         <div class="card" id="pending-invitations-card" style="display:none;border-color:var(--ol-green);background:var(--ol-green-soft);">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
