@@ -419,7 +419,7 @@
   .proj-th-sort:hover { color: var(--ol-green-text); }
   .proj-tr {
     min-height: 44px; font-size: 13.5px; color: var(--text-1);
-    border-bottom: 1px solid var(--border-1); transition: background var(--tr-fast);
+    border-bottom: 1px solid var(--border-1);
   }
   .proj-tr:last-child { border-bottom: none; }
   .proj-tr:hover { background: var(--bg-surface-hover); }

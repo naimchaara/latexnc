@@ -9,12 +9,9 @@
 <meta name="referrer" content="no-referrer" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://latex.ytotech.com https://texlive.net wss://broker.emqx.io:8084; frame-src 'self' blob: https://texlive.net; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://texlive.net;" />
 <title>LaTeXNC Web — Espace de collaboration privé</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=58" />
-<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=58" />
-<link rel="icon" type="image/png" sizes="512x512" href="/favicon.png?v=58" />
-<link rel="icon" type="image/x-icon" href="/favicon.ico?v=58" />
-<link rel="shortcut icon" href="/favicon.ico?v=58" />
-<link rel="apple-touch-icon" href="/favicon.png?v=58" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=60" />
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=60" />
+<link rel="apple-touch-icon" href="/favicon.png?v=60" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" />
@@ -441,7 +438,7 @@
   .proj-th-sort:hover { color: var(--ol-green-text); }
   .proj-tr {
     min-height: 44px; font-size: 13.5px; color: var(--text-1);
-    border-bottom: 1px solid var(--border-1); transition: background var(--tr-fast);
+    border-bottom: 1px solid var(--border-1);
   }
   .proj-tr:last-child { border-bottom: none; }
   .proj-tr:hover { background: var(--bg-surface-hover); }
@@ -613,7 +610,7 @@
   .btn-math-tog { height: 26px; padding: 0 7px; font-size: 12px; font-weight: 700; border-radius: var(--rad-md); }
   .btn-math-tog.on { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
   .btn-hist-icon {
-    width: 28px; height: 28px; padding: 0; border-radius: var(--rad-md);
+    width: 30px; height: 30px; padding: 0; border-radius: var(--rad-md);
     border: 1px solid transparent; background: transparent; color: var(--text-2);
     display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
     transition: background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
@@ -639,7 +636,7 @@
   /* Minimalist Prism-Inspired Sidebar Chrome, File Tree & Outline */
   .side-top-row {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    height: 26px; padding: 3px 10px 0; flex-shrink: 0;
+    height: 36px; padding: 5px 10px 1px; flex-shrink: 0;
   }
   .side-proj-row {
     display: flex; align-items: center; gap: 6px;
@@ -884,7 +881,7 @@
     font-size: var(--text-sm);
   }
   .ed-home-btn {
-    width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: var(--rad-sm);
+    width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--rad-sm);
     background: transparent; color: var(--text-2); cursor: pointer; flex-shrink: 0;
     display: inline-flex; align-items: center; justify-content: center;
     transition: transform var(--tr-fast), background var(--tr-fast), color var(--tr-fast);
@@ -895,8 +892,8 @@
   .sidebar.collapsed ~ .editor-col #btn-ed-home-collapsed { display: inline-flex; }
   /* Minimalist Compact Multi-File Tab Strip + Single-Row Icon Formatting Bar */
   .ed-bar {
-    display: flex; align-items: center; gap: 6px;
-    height: 34px; padding: 0 10px 0 6px;
+    display: flex; align-items: center; gap: 7px;
+    height: 40px; padding: 0 12px 0 8px;
     background: var(--bg-2); border-bottom: 1px solid var(--border-1);
     flex-wrap: nowrap; overflow: hidden; flex-shrink: 0;
   }
@@ -907,10 +904,10 @@
   }
   .ed-tabs-strip::-webkit-scrollbar { display: none; }
   .ed-file-tab {
-    display: inline-flex; align-items: center; gap: 5px; height: 26px;
-    padding: 0 7px 0 9px; background: transparent;
+    display: inline-flex; align-items: center; gap: 6px; height: 29px;
+    padding: 0 8px 0 10px; background: transparent;
     border: 1px solid transparent; border-radius: 8px;
-    color: var(--text-2); font-family: var(--font-ui); font-size: 11.5px; flex-shrink: 0;
+    color: var(--text-2); font-family: var(--font-ui); font-size: 12.5px; flex-shrink: 0;
     cursor: pointer; user-select: none;
     transition: background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
   }
@@ -919,7 +916,7 @@
     background: var(--bg-surface); border-color: var(--border-2); color: var(--text-1);
   }
   .ed-file-tab .tab-name {
-    font-family: var(--font-ui); font-size: 11.5px; font-weight: 400;
+    font-family: var(--font-ui); font-size: 12.5px; font-weight: 400;
     white-space: nowrap;
   }
   .ed-file-tab.active .tab-name { font-weight: 500; }
@@ -1341,7 +1338,7 @@
   }
   .prev-bar {
     display: flex; align-items: center; gap: 6px;
-    min-height: var(--dim-pdf-toolbar-h); padding: 4px 10px;
+    min-height: 40px; padding: 5px 12px;
     background: var(--bg-pdf-toolbar); border-bottom: 1px solid var(--border-1);
     flex-wrap: wrap;
   }
@@ -2083,28 +2080,12 @@
     position: relative;
     min-height: 52px;
     border-bottom: 1px solid color-mix(in srgb, var(--border-1) 82%, transparent);
-    transition: background 180ms cubic-bezier(0.22, 1, 0.36, 1);
-    animation: projRowIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-  .proj-tr:nth-child(2) { animation-delay: 14ms; }
-  .proj-tr:nth-child(3) { animation-delay: 28ms; }
-  .proj-tr:nth-child(4) { animation-delay: 42ms; }
-  .proj-tr:nth-child(5) { animation-delay: 56ms; }
-  .proj-tr:nth-child(6) { animation-delay: 70ms; }
-  .proj-tr:nth-child(7) { animation-delay: 84ms; }
-  .proj-tr:nth-child(8) { animation-delay: 98ms; }
-  .proj-tr:nth-child(9) { animation-delay: 112ms; }
-  .proj-tr:nth-child(10) { animation-delay: 126ms; }
-  .proj-tr:nth-child(n+11) { animation-delay: 140ms; }
-  @keyframes projRowIn {
-    from { opacity: 0; transform: translateY(4px); }
-    to   { opacity: 1; transform: translateY(0); }
+    transition: none;
   }
   .proj-tr::before {
     content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 2.5px;
     border-radius: 0 3px 3px 0; background: var(--accent-warm);
-    opacity: 0; transform: scaleY(0.25); transform-origin: center;
-    transition: opacity 160ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity: 0;
   }
   .proj-tr:last-child { border-bottom: none; }
   .proj-tr:hover {
@@ -2114,17 +2095,17 @@
     background: linear-gradient(90deg, rgba(186, 81, 48, 0.07) 0%, rgba(255, 252, 246, 0.52) 48%, rgba(255, 252, 246, 0.16) 100%);
   }
   .proj-tr:hover::before, .proj-tr.is-selected::before {
-    opacity: 1; transform: scaleY(1);
+    opacity: 1;
   }
   .proj-tr .proj-title-link {
-    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: none;
   }
   .proj-tr:hover .proj-title-link {
     transform: translateX(2px);
   }
   .proj-tr .proj-acts {
     opacity: 0.44;
-    transition: opacity 160ms ease;
+    transition: none;
   }
   .proj-tr:hover .proj-acts,
   .proj-tr:focus-within .proj-acts,
@@ -2135,10 +2116,9 @@
     .proj-tr .proj-acts { opacity: 0.85; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .proj-tr { animation: none !important; }
     .proj-tr:hover .proj-title-link { transform: none !important; }
   }
-  .proj-tr button { transition: opacity 150ms ease, color 150ms ease, background 150ms ease; }
+  .proj-tr button { transition: color 80ms ease, background 80ms ease; }
   .pill, .pill-priv { border-radius: 9999px; }
   .pill-write { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
   .pill-owner { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
@@ -3363,8 +3343,8 @@
         <div class="drop-overlay" id="tree-drop-overlay" data-i18n="dropUpload">Déposez vos fichiers ou dossiers pour importer</div>
         <div class="side-top-row">
           <button class="ed-home-btn" id="btn-ed-home" title="Retour à Mes projets (Accueil)" aria-label="Retour à Mes projets">
-            <img class="lnc-dendrite lnc-mark-dark" src="/brand-mark-dark.png" alt="" width="24" height="24" decoding="async" />
-            <img class="lnc-dendrite lnc-mark-light" src="/brand-mark-light.png" alt="" width="24" height="24" decoding="async" />
+            <img class="lnc-dendrite lnc-mark-dark" src="/brand-mark-dark.png" alt="" width="26" height="26" decoding="async" />
+            <img class="lnc-dendrite lnc-mark-light" src="/brand-mark-light.png" alt="" width="26" height="26" decoding="async" />
           </button>
         </div>
         <div class="side-proj-row">
@@ -3486,8 +3466,8 @@
         <div class="ro-banner" id="ro-banner"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> <strong>Lecture seule</strong> — vous pouvez consulter les fichiers, voir l’historique et le PDF, mais pas modifier.</div>
         <div class="ed-bar">
           <button class="ed-home-btn" id="btn-ed-home-collapsed" title="Retour à Mes projets (Accueil)" aria-label="Retour à Mes projets">
-            <img class="lnc-dendrite lnc-mark-dark" src="/brand-mark-dark.png" alt="" width="24" height="24" decoding="async" />
-            <img class="lnc-dendrite lnc-mark-light" src="/brand-mark-light.png" alt="" width="24" height="24" decoding="async" />
+            <img class="lnc-dendrite lnc-mark-dark" src="/brand-mark-dark.png" alt="" width="26" height="26" decoding="async" />
+            <img class="lnc-dendrite lnc-mark-light" src="/brand-mark-light.png" alt="" width="26" height="26" decoding="async" />
           </button>
           <div class="ed-tabs-strip notranslate" id="ed-tabs-strip" translate="no" role="tablist"></div>
           <button class="btn-bib-doi" id="btn-bib-doi" title="Importer une citation BibTeX depuis un DOI">+ DOI</button>

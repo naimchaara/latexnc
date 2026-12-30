@@ -317,28 +317,12 @@
     position: relative;
     min-height: 52px;
     border-bottom: 1px solid color-mix(in srgb, var(--border-1) 82%, transparent);
-    transition: background 180ms cubic-bezier(0.22, 1, 0.36, 1);
-    animation: projRowIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-  .proj-tr:nth-child(2) { animation-delay: 14ms; }
-  .proj-tr:nth-child(3) { animation-delay: 28ms; }
-  .proj-tr:nth-child(4) { animation-delay: 42ms; }
-  .proj-tr:nth-child(5) { animation-delay: 56ms; }
-  .proj-tr:nth-child(6) { animation-delay: 70ms; }
-  .proj-tr:nth-child(7) { animation-delay: 84ms; }
-  .proj-tr:nth-child(8) { animation-delay: 98ms; }
-  .proj-tr:nth-child(9) { animation-delay: 112ms; }
-  .proj-tr:nth-child(10) { animation-delay: 126ms; }
-  .proj-tr:nth-child(n+11) { animation-delay: 140ms; }
-  @keyframes projRowIn {
-    from { opacity: 0; transform: translateY(4px); }
-    to   { opacity: 1; transform: translateY(0); }
+    transition: none;
   }
   .proj-tr::before {
     content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 2.5px;
     border-radius: 0 3px 3px 0; background: var(--accent-warm);
-    opacity: 0; transform: scaleY(0.25); transform-origin: center;
-    transition: opacity 160ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity: 0;
   }
   .proj-tr:last-child { border-bottom: none; }
   .proj-tr:hover {
@@ -348,17 +332,17 @@
     background: linear-gradient(90deg, rgba(186, 81, 48, 0.07) 0%, rgba(255, 252, 246, 0.52) 48%, rgba(255, 252, 246, 0.16) 100%);
   }
   .proj-tr:hover::before, .proj-tr.is-selected::before {
-    opacity: 1; transform: scaleY(1);
+    opacity: 1;
   }
   .proj-tr .proj-title-link {
-    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: none;
   }
   .proj-tr:hover .proj-title-link {
     transform: translateX(2px);
   }
   .proj-tr .proj-acts {
     opacity: 0.44;
-    transition: opacity 160ms ease;
+    transition: none;
   }
   .proj-tr:hover .proj-acts,
   .proj-tr:focus-within .proj-acts,
@@ -369,10 +353,9 @@
     .proj-tr .proj-acts { opacity: 0.85; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .proj-tr { animation: none !important; }
     .proj-tr:hover .proj-title-link { transform: none !important; }
   }
-  .proj-tr button { transition: opacity 150ms ease, color 150ms ease, background 150ms ease; }
+  .proj-tr button { transition: color 80ms ease, background 80ms ease; }
   .pill, .pill-priv { border-radius: 9999px; }
   .pill-write { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
   .pill-owner { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }

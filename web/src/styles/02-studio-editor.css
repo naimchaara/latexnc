@@ -121,7 +121,7 @@
   .btn-math-tog { height: 26px; padding: 0 7px; font-size: 12px; font-weight: 700; border-radius: var(--rad-md); }
   .btn-math-tog.on { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
   .btn-hist-icon {
-    width: 28px; height: 28px; padding: 0; border-radius: var(--rad-md);
+    width: 30px; height: 30px; padding: 0; border-radius: var(--rad-md);
     border: 1px solid transparent; background: transparent; color: var(--text-2);
     display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
     transition: background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
@@ -147,7 +147,7 @@
   /* Minimalist Prism-Inspired Sidebar Chrome, File Tree & Outline */
   .side-top-row {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    height: 26px; padding: 3px 10px 0; flex-shrink: 0;
+    height: 36px; padding: 5px 10px 1px; flex-shrink: 0;
   }
   .side-proj-row {
     display: flex; align-items: center; gap: 6px;
@@ -392,7 +392,7 @@
     font-size: var(--text-sm);
   }
   .ed-home-btn {
-    width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: var(--rad-sm);
+    width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--rad-sm);
     background: transparent; color: var(--text-2); cursor: pointer; flex-shrink: 0;
     display: inline-flex; align-items: center; justify-content: center;
     transition: transform var(--tr-fast), background var(--tr-fast), color var(--tr-fast);
@@ -403,8 +403,8 @@
   .sidebar.collapsed ~ .editor-col #btn-ed-home-collapsed { display: inline-flex; }
   /* Minimalist Compact Multi-File Tab Strip + Single-Row Icon Formatting Bar */
   .ed-bar {
-    display: flex; align-items: center; gap: 6px;
-    height: 34px; padding: 0 10px 0 6px;
+    display: flex; align-items: center; gap: 7px;
+    height: 40px; padding: 0 12px 0 8px;
     background: var(--bg-2); border-bottom: 1px solid var(--border-1);
     flex-wrap: nowrap; overflow: hidden; flex-shrink: 0;
   }
@@ -415,10 +415,10 @@
   }
   .ed-tabs-strip::-webkit-scrollbar { display: none; }
   .ed-file-tab {
-    display: inline-flex; align-items: center; gap: 5px; height: 26px;
-    padding: 0 7px 0 9px; background: transparent;
+    display: inline-flex; align-items: center; gap: 6px; height: 29px;
+    padding: 0 8px 0 10px; background: transparent;
     border: 1px solid transparent; border-radius: 8px;
-    color: var(--text-2); font-family: var(--font-ui); font-size: 11.5px; flex-shrink: 0;
+    color: var(--text-2); font-family: var(--font-ui); font-size: 12.5px; flex-shrink: 0;
     cursor: pointer; user-select: none;
     transition: background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
   }
@@ -427,7 +427,7 @@
     background: var(--bg-surface); border-color: var(--border-2); color: var(--text-1);
   }
   .ed-file-tab .tab-name {
-    font-family: var(--font-ui); font-size: 11.5px; font-weight: 400;
+    font-family: var(--font-ui); font-size: 12.5px; font-weight: 400;
     white-space: nowrap;
   }
   .ed-file-tab.active .tab-name { font-weight: 500; }

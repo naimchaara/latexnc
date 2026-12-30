@@ -5,7 +5,7 @@
   }
   .prev-bar {
     display: flex; align-items: center; gap: 6px;
-    min-height: var(--dim-pdf-toolbar-h); padding: 4px 10px;
+    min-height: 40px; padding: 5px 12px;
     background: var(--bg-pdf-toolbar); border-bottom: 1px solid var(--border-1);
     flex-wrap: wrap;
   }
