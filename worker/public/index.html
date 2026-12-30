@@ -410,7 +410,6 @@
     min-height: var(--dim-dash-row-h); padding: 10px 14px;
     border-radius: var(--rad-lg); background: var(--bg-surface);
     border: 1px solid var(--border-1);
-    transition: border-color var(--tr-fast), background var(--tr-fast);
   }
   .row-item:hover { border-color: var(--border-2); background: var(--bg-surface-hover); }
   .ui-ico {
@@ -457,14 +456,13 @@
   }
   .proj-acts {
     display: inline-flex; align-items: center; gap: 2px; justify-content: flex-end;
-    opacity: 0.72; transition: opacity var(--tr-fast);
+    opacity: 0.72;
   }
   .proj-tr:hover .proj-acts, .proj-tr:focus-within .proj-acts { opacity: 1; }
   .proj-ico-btn {
     width: 28px; height: 28px; padding: 0; border: none; border-radius: var(--rad-sm);
     background: transparent; color: var(--text-2); cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center;
-    transition: background var(--tr-fast), color var(--tr-fast);
   }
   .proj-ico-btn:hover { background: rgba(128,128,128,0.22); color: var(--text-1); }
   @media (max-width: 720px) {
@@ -674,7 +672,7 @@
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     width: 100%; padding: 7px 10px; border: none; border-radius: var(--rad-md);
     background: transparent; color: var(--text-1); font-size: 13px; text-align: left;
-    cursor: pointer; transition: background var(--tr-fast);
+    cursor: pointer;
   }
   .proj-sw-item:hover { background: var(--bg-surface-hover); }
   .proj-sw-item.active { background: var(--ol-green-soft); color: var(--ol-green-text); font-weight: var(--fw-semibold); }
@@ -738,7 +736,6 @@
     display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
     padding: 8px 14px; border: none; background: transparent;
     color: var(--text-1); font-size: 13px; font-weight: var(--fw-medium); cursor: pointer;
-    transition: background var(--tr-fast);
   }
   .ol-plus-item:hover { background: var(--bg-surface-hover); }
 
@@ -759,7 +756,6 @@
     border-radius: 8px; cursor: pointer;
     font-size: 13.5px; color: var(--text-2);
     border: 1px solid transparent;
-    transition: background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
     user-select: none; flex-shrink: 0;
   }
   .tree-row:hover { background: var(--bg-surface-hover); color: var(--text-1); }
@@ -792,7 +788,6 @@
     cursor: pointer; font-size: 15px; line-height: 1; font-weight: var(--fw-bold);
     width: 20px; height: 20px; border-radius: var(--rad-sm);
     display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-    transition: opacity var(--tr-fast), background var(--tr-fast);
   }
   .tree-row:hover .fmore, .tree-row.active .fmore, .tree-row:focus-within .fmore { opacity: 0.85; }
   .tree-row .fmore:hover { opacity: 1; background: rgba(128,128,128,0.22); }
@@ -821,7 +816,6 @@
   .ol-out-sec {
     display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: var(--rad-md);
     font-size: 13px; font-weight: 500; color: var(--text-1); cursor: pointer; user-select: none;
-    transition: background var(--tr-fast), color var(--tr-fast);
   }
   .ol-out-sec:hover { background: var(--bg-surface-hover); color: var(--text-1); }
   .ol-out-sec .chev {
@@ -840,7 +834,6 @@
     display: flex; align-items: center; gap: 6px;
     padding: 4px 8px; border-radius: var(--rad-md); font-size: 12.2px; color: var(--text-2);
     cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    transition: background var(--tr-fast), color var(--tr-fast);
   }
   .ol-out-child .chev {
     width: 13px; height: 13px; display: inline-flex; align-items: center; justify-content: center;
@@ -863,7 +856,7 @@
     display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
     padding: 7px 10px; border: none; border-radius: var(--rad-sm);
     background: transparent; color: var(--text-1); font-size: var(--text-sm);
-    cursor: pointer; transition: background var(--tr-fast);
+    cursor: pointer;
   }
   .ctx-item:hover { background: var(--bg-surface-hover); }
   .ctx-item.danger { color: var(--danger); }
@@ -909,7 +902,6 @@
     border: 1px solid transparent; border-radius: 8px;
     color: var(--text-2); font-family: var(--font-ui); font-size: 12.5px; flex-shrink: 0;
     cursor: pointer; user-select: none;
-    transition: background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
   }
   .ed-file-tab:hover { background: var(--bg-surface-hover); color: var(--text-1); }
   .ed-file-tab.active {
@@ -1457,7 +1449,6 @@
     display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
     padding: 7px 10px; border: none; border-radius: var(--rad-md);
     background: transparent; color: var(--text-1); font-size: 12.5px; cursor: pointer;
-    transition: background var(--tr-fast);
   }
   .pop-menu-item:hover { background: var(--bg-surface-hover); }
   .pop-menu-chk {
@@ -1781,7 +1772,6 @@
     border: 1px solid transparent; background: transparent; color: var(--text-2);
     font-family: var(--font-ui); font-size: 13px; font-weight: 500; letter-spacing: -0.008em;
     cursor: pointer; text-align: left;
-    transition: transform var(--tr-fast), background var(--tr-fast), color var(--tr-fast);
   }
   .dash-nav-btn:hover { background: var(--bg-surface-hover); color: var(--text-1); }
   .dash-nav-btn:active { transform: scale(0.985); }
@@ -1812,7 +1802,6 @@
     border-radius: var(--rad-md); border: 1px solid transparent; background: transparent;
     color: var(--text-2); font-family: var(--font-ui); font-size: 12.5px; font-weight: 500;
     cursor: pointer; text-align: left; position: relative;
-    transition: background var(--tr-fast), color var(--tr-fast);
   }
   .dash-tag-row:hover { background: var(--bg-surface-hover); color: var(--text-1); }
   .dash-tag-row.active {
@@ -1869,7 +1858,6 @@
   .tag-pop-opt {
     display: flex; align-items: center; gap: 7px; padding: 5px 6px; border-radius: var(--rad-md);
     cursor: pointer; font-size: 12px; color: var(--text-1); user-select: none;
-    transition: background var(--tr-fast);
   }
   .tag-pop-opt:hover { background: var(--bg-surface-hover); }
   .tag-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
@@ -2082,29 +2070,15 @@
     border-bottom: 1px solid color-mix(in srgb, var(--border-1) 82%, transparent);
     transition: none;
   }
-  .proj-tr::before {
-    content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 2.5px;
-    border-radius: 0 3px 3px 0; background: var(--accent-warm);
-    opacity: 0;
-  }
   .proj-tr:last-child { border-bottom: none; }
   .proj-tr:hover {
-    background: linear-gradient(90deg, rgba(196, 102, 71, 0.095) 0%, rgba(255, 250, 245, 0.03) 44%, transparent 100%);
+    background: rgba(255, 255, 255, 0.055);
   }
   html[data-theme="light"] .proj-tr:hover {
-    background: linear-gradient(90deg, rgba(186, 81, 48, 0.07) 0%, rgba(255, 252, 246, 0.52) 48%, rgba(255, 252, 246, 0.16) 100%);
-  }
-  .proj-tr:hover::before, .proj-tr.is-selected::before {
-    opacity: 1;
-  }
-  .proj-tr .proj-title-link {
-    transition: none;
-  }
-  .proj-tr:hover .proj-title-link {
-    transform: translateX(2px);
+    background: rgba(68, 50, 34, 0.055);
   }
   .proj-tr .proj-acts {
-    opacity: 0.44;
+    opacity: 0.72;
     transition: none;
   }
   .proj-tr:hover .proj-acts,
@@ -2115,10 +2089,7 @@
   @media (hover: none) {
     .proj-tr .proj-acts { opacity: 0.85; }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .proj-tr:hover .proj-title-link { transform: none !important; }
-  }
-  .proj-tr button { transition: color 80ms ease, background 80ms ease; }
+  .proj-tr button { transition: none; }
   .pill, .pill-priv { border-radius: 9999px; }
   .pill-write { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
   .pill-owner { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
@@ -2153,7 +2124,7 @@
   .proj-badge-trash {
     color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border);
   }
-  .dash-nav-btn { position: relative; transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 140ms var(--ease-out-strong, ease); }
+  .dash-nav-btn { position: relative; transition: none; }
   .dash-nav-btn.active {
     background: var(--bg-surface); color: var(--text-1); font-weight: 600;
     border-color: var(--border-2);
@@ -2188,7 +2159,7 @@
   .dash-account-btn {
     display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 6px 6px 8px; border-radius: 6px;
     border: 1px solid transparent; background: transparent; color: var(--text-1); cursor: pointer; text-align: left;
-    font-size: 13px; font-weight: 500; transition: background 150ms ease, border-color 150ms ease;
+    font-size: 13px; font-weight: 500;
   }
   .dash-account-btn:hover, .dash-account-btn[aria-expanded="true"] { background: var(--bg-surface-hover); }
   .dash-account-btn .avatar { width: 24px; height: 24px; border-radius: 99px; flex-shrink: 0; }
@@ -2208,7 +2179,6 @@
   .acct-menu-item {
     display: flex; align-items: center; justify-content: space-between; width: 100%; height: 32px; padding: 0 10px; border-radius: 6px;
     border: none; background: transparent; color: var(--text-1); font-size: 13px; cursor: pointer; text-align: left;
-    transition: background 150ms ease;
   }
   .acct-menu-item:hover { background: var(--bg-surface-hover); }
   .acct-menu-item svg { width: 15px; height: 15px; color: var(--text-2); }
@@ -2232,7 +2202,6 @@
   .mode-opt {
     display: flex; align-items: flex-start; gap: 11px; width: 100%; padding: 8px 10px; border-radius: 6px;
     border: none; background: transparent; color: var(--text-1); cursor: pointer; text-align: left;
-    transition: background 150ms ease;
   }
   .mode-opt:hover { background: var(--bg-surface-hover); }
   .mode-opt.active { background: var(--ol-green-soft); }
@@ -2753,7 +2722,6 @@
     display: flex; align-items: center; gap: 6px; padding: 6px 7px; border-radius: var(--rad-md);
     border: 1px solid transparent; background: transparent; color: var(--text-1);
     cursor: pointer; text-align: left; width: 100%;
-    transition: background var(--tr-fast), border-color var(--tr-fast);
   }
   .ai-hist-item:hover { background: var(--bg-surface-hover); }
   .ai-hist-item.active { background: var(--ol-green-soft); border-color: var(--ol-green-border); }
@@ -3035,7 +3003,7 @@
     display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px;
     border-radius: 7px; border: 1px solid transparent; background: transparent;
     color: var(--text-1); font-family: var(--font-ui); font-size: 12px; text-align: left;
-    cursor: pointer; transition: background var(--tr-fast), border-color var(--tr-fast);
+    cursor: pointer;
   }
   .ai-pop-opt:hover { background: var(--bg-surface-hover); }
   .ai-pop-opt.active { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }

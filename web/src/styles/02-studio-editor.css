@@ -185,7 +185,7 @@
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     width: 100%; padding: 7px 10px; border: none; border-radius: var(--rad-md);
     background: transparent; color: var(--text-1); font-size: 13px; text-align: left;
-    cursor: pointer; transition: background var(--tr-fast);
+    cursor: pointer;
   }
   .proj-sw-item:hover { background: var(--bg-surface-hover); }
   .proj-sw-item.active { background: var(--ol-green-soft); color: var(--ol-green-text); font-weight: var(--fw-semibold); }
@@ -249,7 +249,6 @@
     display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
     padding: 8px 14px; border: none; background: transparent;
     color: var(--text-1); font-size: 13px; font-weight: var(--fw-medium); cursor: pointer;
-    transition: background var(--tr-fast);
   }
   .ol-plus-item:hover { background: var(--bg-surface-hover); }
 
@@ -270,7 +269,6 @@
     border-radius: 8px; cursor: pointer;
     font-size: 13.5px; color: var(--text-2);
     border: 1px solid transparent;
-    transition: background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
     user-select: none; flex-shrink: 0;
   }
   .tree-row:hover { background: var(--bg-surface-hover); color: var(--text-1); }
@@ -303,7 +301,6 @@
     cursor: pointer; font-size: 15px; line-height: 1; font-weight: var(--fw-bold);
     width: 20px; height: 20px; border-radius: var(--rad-sm);
     display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-    transition: opacity var(--tr-fast), background var(--tr-fast);
   }
   .tree-row:hover .fmore, .tree-row.active .fmore, .tree-row:focus-within .fmore { opacity: 0.85; }
   .tree-row .fmore:hover { opacity: 1; background: rgba(128,128,128,0.22); }
@@ -332,7 +329,6 @@
   .ol-out-sec {
     display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: var(--rad-md);
     font-size: 13px; font-weight: 500; color: var(--text-1); cursor: pointer; user-select: none;
-    transition: background var(--tr-fast), color var(--tr-fast);
   }
   .ol-out-sec:hover { background: var(--bg-surface-hover); color: var(--text-1); }
   .ol-out-sec .chev {
@@ -351,7 +347,6 @@
     display: flex; align-items: center; gap: 6px;
     padding: 4px 8px; border-radius: var(--rad-md); font-size: 12.2px; color: var(--text-2);
     cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    transition: background var(--tr-fast), color var(--tr-fast);
   }
   .ol-out-child .chev {
     width: 13px; height: 13px; display: inline-flex; align-items: center; justify-content: center;
@@ -374,7 +369,7 @@
     display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
     padding: 7px 10px; border: none; border-radius: var(--rad-sm);
     background: transparent; color: var(--text-1); font-size: var(--text-sm);
-    cursor: pointer; transition: background var(--tr-fast);
+    cursor: pointer;
   }
   .ctx-item:hover { background: var(--bg-surface-hover); }
   .ctx-item.danger { color: var(--danger); }
@@ -420,7 +415,6 @@
     border: 1px solid transparent; border-radius: 8px;
     color: var(--text-2); font-family: var(--font-ui); font-size: 12.5px; flex-shrink: 0;
     cursor: pointer; user-select: none;
-    transition: background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
   }
   .ed-file-tab:hover { background: var(--bg-surface-hover); color: var(--text-1); }
   .ed-file-tab.active {

@@ -391,7 +391,6 @@
     min-height: var(--dim-dash-row-h); padding: 10px 14px;
     border-radius: var(--rad-lg); background: var(--bg-surface);
     border: 1px solid var(--border-1);
-    transition: border-color var(--tr-fast), background var(--tr-fast);
   }
   .row-item:hover { border-color: var(--border-2); background: var(--bg-surface-hover); }
   .ui-ico {
@@ -438,14 +437,13 @@
   }
   .proj-acts {
     display: inline-flex; align-items: center; gap: 2px; justify-content: flex-end;
-    opacity: 0.72; transition: opacity var(--tr-fast);
+    opacity: 0.72;
   }
   .proj-tr:hover .proj-acts, .proj-tr:focus-within .proj-acts { opacity: 1; }
   .proj-ico-btn {
     width: 28px; height: 28px; padding: 0; border: none; border-radius: var(--rad-sm);
     background: transparent; color: var(--text-2); cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center;
-    transition: background var(--tr-fast), color var(--tr-fast);
   }
   .proj-ico-btn:hover { background: rgba(128,128,128,0.22); color: var(--text-1); }
   @media (max-width: 720px) {
