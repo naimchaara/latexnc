@@ -155,7 +155,7 @@
     background: transparent;
   }
   .dash-main .scroll-pad {
-    max-width: 900px;
+    max-width: 980px;
     margin: 0 auto;
     padding: 48px 36px 76px;
     gap: 20px;
@@ -503,10 +503,6 @@
     transition: background 140ms ease, color 140ms ease;
   }
   .proj-dock-clear:hover { background: var(--bg-surface-hover); color: var(--text-1); }
-
-  /* Crisp static Recompile SVG icon (no spin animation) */
-  .compile-main { gap: 5px; }
-  .compile-ico { width: 13px; height: 13px; flex-shrink: 0; display: block; }
 
   /* --- Workspace badge acts like the Collaborators button --- */
   .side-ws-badge { cursor: pointer; border-radius: 6px; transition: background 150ms ease, color 150ms ease; }

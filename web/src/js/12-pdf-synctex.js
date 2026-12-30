@@ -925,8 +925,10 @@
 
     hidePdfErrorView();
     const btn = $('btn-quick-preview');
+    const btnDrop = $('btn-compile-menu');
     const lbl = $('compile-btn-lbl');
     btn.disabled = true;
+    if (btnDrop) btnDrop.disabled = true;
     if (lbl) lbl.textContent = 'Compilation...'; else btn.textContent = 'Compilation...';
     const t0 = performance.now();
     $('pdf-status').textContent = 'Compilation...';
@@ -1336,7 +1338,8 @@
     } finally {
       setTimeout(() => {
         btn.disabled = false;
-        if (lbl) lbl.textContent = 'Recompiler'; else btn.textContent = '↻ Recompiler';
+        if (btnDrop) btnDrop.disabled = false;
+        if (lbl) lbl.textContent = 'Recompiler'; else btn.textContent = 'Recompiler';
       }, 900);
     }
   }

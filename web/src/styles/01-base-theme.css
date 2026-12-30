@@ -222,7 +222,7 @@
     background: var(--bg-surface-hover); border-color: var(--ol-green-border);
     text-decoration: none;
   }
-  .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+  .btn:disabled { opacity: 0.48; cursor: default; }
 
   .btn-ol {
     background: var(--ol-green); border-color: var(--ol-green); color: var(--text-on-brand);
@@ -447,7 +447,7 @@
     border-radius: var(--rad-lg); overflow: hidden;
   }
   .proj-th, .proj-tr {
-    display: grid; grid-template-columns: 28px minmax(180px, 1.8fr) minmax(110px, 0.8fr) minmax(170px, 1.1fr) 96px;
+    display: grid; grid-template-columns: 28px minmax(260px, 3.2fr) minmax(88px, 0.55fr) minmax(150px, 0.95fr) 108px;
     align-items: center; gap: 10px; padding: 0 14px;
   }
   .proj-th {
@@ -467,7 +467,7 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     display: inline-flex; align-items: center; gap: 8px; min-width: 0;
   }
-  .proj-title-link:hover { color: var(--ol-green-text); text-decoration: underline; }
+  .proj-title-link:hover { color: var(--text-1); text-decoration: none; }
   .proj-owner-cell {
     font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     display: inline-flex; align-items: center; gap: 6px;

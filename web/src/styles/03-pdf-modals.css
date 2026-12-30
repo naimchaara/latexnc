@@ -102,12 +102,16 @@
     display: inline-flex; align-items: stretch; position: relative; flex-shrink: 0;
   }
   .compile-split .compile-main {
+    height: 26px; padding: 0 10px; font-size: 12px;
     border-top-right-radius: 0; border-bottom-right-radius: 0;
   }
   .compile-split .compile-drop {
+    height: 26px; padding: 0 6px; min-width: 22px;
     border-top-left-radius: 0; border-bottom-left-radius: 0;
-    border-left: 1px solid rgba(255, 255, 255, 0.28);
-    padding: 0 7px; min-width: 24px;
+    border-left: 1px solid rgba(255, 255, 255, 0.24);
+  }
+  .compile-split .btn:disabled {
+    cursor: default; opacity: 0.48;
   }
   .compile-opts-menu, .ed-more-menu {
     display: none; position: fixed; z-index: var(--z-popover);
