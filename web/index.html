@@ -21,20 +21,20 @@
   :root, html[data-theme="dark"] {
     --font-serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
     --bg-1: #08080A;
-    --bg-2: #0F1013;
-    --bg-3: #17181D;
+    --bg-2: #101115;
+    --bg-3: #1E2028;
     --bg-sidebar: #0B0C0F;
-    --bg-toolbar: #0B0C0F;
-    --bg-pdf-toolbar: #0B0C0F;
-    --bg-surface: #111216;
-    --bg-surface-hover: #191B21;
+    --bg-toolbar: #0C0D11;
+    --bg-pdf-toolbar: #0C0D11;
+    --bg-surface: #121318;
+    --bg-surface-hover: #252730;
     --bg-input: #0D0E12;
-    --border-1: rgba(235, 238, 246, 0.075);
-    --border-2: rgba(235, 238, 246, 0.135);
-    --divider-bg: rgba(235, 238, 246, 0.095);
-    --text-1: #EFECE7;
-    --text-2: #989BA4;
-    --text-3: #666A74;
+    --border-1: rgba(235, 238, 246, 0.095);
+    --border-2: rgba(235, 238, 246, 0.175);
+    --divider-bg: rgba(235, 238, 246, 0.125);
+    --text-1: #F1EEE9;
+    --text-2: #A6A9B4;
+    --text-3: #767B88;
     --brand-green: #A65237;
     --brand-green-hover: #B95E40;
     --brand-green-active: #91442C;
@@ -1979,12 +1979,12 @@
   .proj-th {
     height: 40px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
     color: var(--text-3);
-    background: rgba(255, 250, 245, 0.026);
-    border-bottom: 1px solid rgba(242, 224, 210, 0.085);
+    background: rgba(255, 250, 245, 0.045);
+    border-bottom: 1px solid rgba(242, 224, 210, 0.11);
   }
   html[data-theme="light"] .proj-th {
-    background: rgba(68, 50, 34, 0.036);
-    border-bottom: 1px solid rgba(68, 50, 34, 0.11);
+    background: rgba(68, 50, 34, 0.042);
+    border-bottom: 1px solid rgba(68, 50, 34, 0.12);
   }
   .proj-tr {
     position: relative;
@@ -1995,10 +1995,10 @@
   }
   .proj-tr:last-child { border-bottom: none; }
   .proj-tr:hover {
-    background: rgba(255, 255, 255, 0.055);
+    background: rgba(255, 255, 255, 0.095);
   }
   html[data-theme="light"] .proj-tr:hover {
-    background: rgba(68, 50, 34, 0.055);
+    background: rgba(68, 50, 34, 0.072);
   }
   .proj-tr .proj-acts {
     opacity: 0.72;
@@ -2049,11 +2049,12 @@
   }
   .dash-nav-btn { position: relative; transition: none; }
   .dash-nav-btn.active {
-    background: var(--bg-surface); color: var(--text-1); font-weight: 600;
+    background: #22242C; color: var(--text-1); font-weight: 600;
     border-color: var(--border-2);
     box-shadow: inset 0 1px 0 rgba(255, 252, 246, 0.07), 0 2px 6px rgba(0, 0, 0, 0.24);
   }
   html[data-theme="light"] .dash-nav-btn.active {
+    background: var(--bg-surface);
     box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 6px rgba(48, 32, 18, 0.06);
   }
   .dash-nav-btn.active::before {
