@@ -2,10 +2,10 @@
   .dash-side {
     position: relative; z-index: 2;
     width: 232px; flex-shrink: 0; display: flex; flex-direction: column;
-    background: rgba(12, 15, 22, 0.58);
-    backdrop-filter: blur(22px) saturate(115%);
-    -webkit-backdrop-filter: blur(22px) saturate(115%);
-    border-right: 1px solid rgba(186, 210, 245, 0.075);
+    background: rgba(8, 9, 12, 0.62);
+    backdrop-filter: blur(22px) saturate(112%);
+    -webkit-backdrop-filter: blur(22px) saturate(112%);
+    border-right: 1px solid rgba(235, 238, 246, 0.07);
     padding: 14px 10px; gap: 3px; overflow-y: auto;
   }
   html[data-theme="light"] .dash-side {
@@ -264,21 +264,21 @@
   }
   .proj-table {
     border-radius: 16px;
-    border: 1px solid rgba(186, 210, 245, 0.105);
-    border-left: 1px solid rgba(186, 210, 245, 0.18);
+    border: 1px solid rgba(235, 238, 246, 0.09);
+    border-left: 1px solid rgba(235, 238, 246, 0.155);
     background:
-      linear-gradient(90deg, rgba(0, 0, 0, 0.34) 0px, rgba(0, 0, 0, 0.08) 14px, transparent 32px),
+      linear-gradient(90deg, rgba(0, 0, 0, 0.38) 0px, rgba(0, 0, 0, 0.09) 14px, transparent 32px),
       var(--bg-surface);
     box-shadow:
-      inset 1px 0 0 rgba(204, 224, 255, 0.05),
-      inset 12px 0 20px -14px rgba(0, 0, 0, 0.64),
-      inset 0 1px 0 rgba(204, 224, 255, 0.07),
-      0 2px 0 -1px #0E121B,
-      0 2px 0 0 rgba(186, 210, 245, 0.07),
-      0 5px 0 -2px #090C13,
-      0 5px 0 -1px rgba(186, 210, 245, 0.05),
-      0 10px 24px -6px rgba(0, 0, 0, 0.50),
-      0 32px 68px -20px rgba(0, 0, 0, 0.76);
+      inset 1px 0 0 rgba(245, 242, 236, 0.045),
+      inset 12px 0 20px -14px rgba(0, 0, 0, 0.70),
+      inset 0 1px 0 rgba(245, 242, 236, 0.06),
+      0 2px 0 -1px #0C0D10,
+      0 2px 0 0 rgba(235, 238, 246, 0.065),
+      0 5px 0 -2px #08090B,
+      0 5px 0 -1px rgba(235, 238, 246, 0.045),
+      0 10px 24px -6px rgba(0, 0, 0, 0.56),
+      0 32px 68px -20px rgba(0, 0, 0, 0.82);
   }
   html[data-theme="light"] .proj-table {
     border: 1px solid rgba(68, 50, 34, 0.14);
@@ -334,7 +334,7 @@
     color: var(--text-3); background: transparent; border-color: var(--border-1);
   }
   .proj-badge-shared {
-    color: #96BDF8; background: rgba(90, 150, 245, 0.09); border-color: rgba(90, 150, 245, 0.20);
+    color: #E89C82; background: rgba(222, 122, 91, 0.10); border-color: rgba(222, 122, 91, 0.22);
   }
   html[data-theme="light"] .proj-badge-shared {
     color: #A64B2E; background: rgba(196, 93, 62, 0.08); border-color: rgba(196, 93, 62, 0.20);
@@ -355,7 +355,7 @@
     box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 6px rgba(48, 32, 18, 0.06);
   }
   .dash-nav-btn.active::before {
-    content: ""; position: absolute; left: -10px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent);
+    content: ""; position: absolute; left: -10px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent-warm, var(--accent));
   }
   .btn-ol {
     background: var(--ol-green); border-color: var(--ol-green); color: var(--text-on-brand);

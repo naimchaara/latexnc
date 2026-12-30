@@ -1,29 +1,30 @@
-  /* LaTeXNC Matte Editorial Design System — Warm Parchment & Sunset (Light) + Deep Obsidian & Night-Earth Blue (Dark) */
+  /* LaTeXNC Matte Editorial Design System — Warm Parchment & Sunset (Light) + Matte Black, Blue Earth & Orange Accents (Dark) */
   :root, html[data-theme="dark"] {
     --font-serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-    --bg-1: #0B0D12;
-    --bg-2: #12151D;
-    --bg-3: #1A1F2B;
-    --bg-topbar: #0B0D12;
-    --bg-rail: #0B0D12;
-    --bg-sidebar: #0E1118;
-    --bg-toolbar: #0E1118;
-    --bg-pdf-toolbar: #0E1118;
-    --bg-surface: #131720;
-    --bg-surface-hover: #1B212E;
-    --bg-input: #0F131B;
-    --bg-search: #181D28;
-    --border-1: rgba(186, 210, 245, 0.08);
-    --border-2: rgba(186, 210, 245, 0.145);
-    --divider-bg: rgba(186, 210, 245, 0.10);
-    --text-1: #ECEFF5;
-    --text-2: #94A0B4;
-    --text-3: #647086;
+    --bg-1: #08080A;
+    --bg-2: #0F1013;
+    --bg-3: #17181D;
+    --bg-topbar: #08080A;
+    --bg-rail: #08080A;
+    --bg-sidebar: #0B0C0F;
+    --bg-toolbar: #0B0C0F;
+    --bg-pdf-toolbar: #0B0C0F;
+    --bg-surface: #111216;
+    --bg-surface-hover: #191B21;
+    --bg-input: #0D0E12;
+    --bg-search: #14161B;
+    --border-1: rgba(235, 238, 246, 0.075);
+    --border-2: rgba(235, 238, 246, 0.135);
+    --divider-bg: rgba(235, 238, 246, 0.095);
+    --text-1: #EFECE7;
+    --text-2: #989BA4;
+    --text-3: #666A74;
     --brand-green: #4F8BF0;
     --brand-green-hover: #629AF5;
     --brand-green-active: #3E77D9;
-    --divider-hover: #4F8BF0;
+    --divider-hover: #DE7A5B;
     --accent: #5A96F5;
+    --accent-warm: #DE7A5B;
     --ol-green: #2756A4;
     --ol-green-hover: #3164BA;
     --ol-green-active: #20498C;
@@ -38,7 +39,7 @@
     --tree-drop-bg: rgba(90, 150, 245, 0.14);
     --tree-drop-border: #5A96F5;
     --ed-synctex-jump: rgba(90, 150, 245, 0.24);
-    --checkbox-border: #3B4558;
+    --checkbox-border: #3B3F4A;
     --rad-md: 8px;
     --rad-lg: 12px;
     --rad-xl: 18px;
@@ -70,6 +71,7 @@
     --brand-green-active: #954128;
     --divider-hover: #C45D3E;
     --accent: #C45D3E;
+    --accent-warm: #C45D3E;
     --ol-green: #1D1916;
     --ol-green-hover: #302A25;
     --ol-green-active: #120F0D;
@@ -101,27 +103,27 @@
     position: absolute; border-radius: 9999px; pointer-events: none;
     will-change: transform;
   }
-  /* Dark mode: Clearly visible blurred curved Earth-at-night orbital blue horizon (no pink/rose) */
+  /* Dark mode: Matte black void + blurred blue Earth horizon + subtle warm sunset-orange dawn touch */
   .atmos-blur-horizon {
     bottom: -22%; left: -10%; right: -10%; height: 52vmax;
     border-radius: 50% 50% 0 0 / 100% 100% 0 0;
     filter: blur(46px);
     background:
-      radial-gradient(ellipse 64% 48% at 50% 96%, rgba(8, 12, 22, 0.82) 0%, rgba(12, 20, 38, 0.45) 48%, transparent 72%),
-      radial-gradient(ellipse 72% 58% at 50% 82%, rgba(56, 122, 236, 0.42) 0%, rgba(102, 168, 255, 0.22) 38%, rgba(36, 82, 174, 0.09) 62%, transparent 80%);
+      radial-gradient(ellipse 64% 48% at 50% 96%, rgba(5, 6, 9, 0.88) 0%, rgba(9, 14, 26, 0.48) 48%, transparent 72%),
+      radial-gradient(ellipse 72% 58% at 50% 82%, rgba(56, 122, 236, 0.40) 0%, rgba(102, 168, 255, 0.20) 38%, rgba(36, 82, 174, 0.08) 62%, transparent 80%);
     animation: mistDriftC 38s ease-in-out infinite alternate;
   }
   .atmos-blur-earth-core {
     bottom: -36%; left: -8%; right: -8%; height: 42vmax;
     border-radius: 50% 50% 0 0 / 100% 100% 0 0;
     filter: blur(26px);
-    background: radial-gradient(ellipse 64% 64% at 50% 78%, rgba(5, 8, 15, 0.90) 0%, rgba(8, 14, 26, 0.52) 56%, transparent 84%);
+    background: radial-gradient(ellipse 64% 64% at 50% 78%, rgba(4, 5, 8, 0.94) 0%, rgba(7, 10, 18, 0.56) 56%, transparent 84%);
     animation: mistDriftC 38s ease-in-out infinite alternate;
   }
   .atmos-blur-orange {
-    top: -22%; right: -10%; width: 54vmax; height: 44vmax;
-    filter: blur(86px);
-    background: radial-gradient(circle at 50% 50%, rgba(44, 96, 198, 0.14) 0%, rgba(28, 64, 142, 0.05) 54%, transparent 76%);
+    bottom: -10%; right: 4%; width: 34vmax; height: 28vmax;
+    filter: blur(66px);
+    background: radial-gradient(circle at 50% 50%, rgba(224, 114, 58, 0.21) 0%, rgba(232, 148, 86, 0.085) 48%, transparent 76%);
     animation: mistDriftA 32s ease-in-out infinite alternate;
   }
   /* Light mode: Clearly visible blurred setting sun rising softly along lower horizon on warm parchment beige */
