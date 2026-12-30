@@ -1,17 +1,18 @@
   /* LaTeXNC Humanity Design System — Solar Sunset (Light) & Lunar Night-Earth (Dark) */
   :root, html[data-theme="dark"] {
-    --bg-1: #0A0E17;
-    --bg-2: #101623;
-    --bg-3: #172033;
-    --bg-topbar: #0C111C;
-    --bg-rail: #0B101A;
-    --bg-sidebar: #0D131F;
-    --bg-toolbar: #0D131F;
-    --bg-pdf-toolbar: #0D131F;
-    --bg-surface: #121928;
-    --bg-surface-hover: #192336;
-    --bg-input: #0E1421;
-    --bg-search: #161F31;
+    --font-serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    --bg-1: #070A11;
+    --bg-2: #0E1420;
+    --bg-3: #151E30;
+    --bg-topbar: #090D16;
+    --bg-rail: #080C14;
+    --bg-sidebar: #0B101A;
+    --bg-toolbar: #0B101A;
+    --bg-pdf-toolbar: #0B101A;
+    --bg-surface: #111724;
+    --bg-surface-hover: #182133;
+    --bg-input: #0C121E;
+    --bg-search: #141D2E;
     --border-1: rgba(176, 206, 250, 0.085);
     --border-2: rgba(176, 206, 250, 0.155);
     --divider-bg: rgba(176, 206, 250, 0.11);
@@ -97,7 +98,7 @@
     --shadow-md: 0 6px 20px rgba(48, 30, 16, 0.07), 0 1px 2px rgba(48, 30, 16, 0.04);
     --shadow-card: 0 16px 40px rgba(48, 30, 16, 0.09), 0 1px 3px rgba(48, 30, 16, 0.04);
   }
-  /* Continuous, seamless atmospheric light fields with ultra-slow GPU breathing motion */
+  /* Continuous analog-scientific atmosphere: soft light drift + concentric specular grooves + fine optical film grain */
   .atmos-backdrop {
     position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
   }
@@ -105,33 +106,56 @@
     position: absolute; border-radius: 9999px; pointer-events: none;
     will-change: transform;
   }
-  /* Dark mode: Lunar moonlight & stratospheric Rayleigh night mist */
+  /* Dark mode: Deep editorial obsidian void + subtle Rayleigh cyanotype glow */
   .atmos-orb-1 {
-    top: -28%; right: -14%; width: 78vmax; height: 64vmax;
-    background: radial-gradient(ellipse at 50% 50%, rgba(74, 138, 245, 0.17) 0%, rgba(112, 170, 255, 0.065) 42%, transparent 72%);
-    animation: atmosDriftA 30s ease-in-out infinite alternate;
+    top: -30%; right: -12%; width: 76vmax; height: 62vmax;
+    background: radial-gradient(ellipse at 50% 50%, rgba(62, 124, 232, 0.14) 0%, rgba(94, 152, 248, 0.05) 44%, transparent 72%);
+    animation: atmosDriftA 32s ease-in-out infinite alternate;
   }
   .atmos-orb-2 {
-    bottom: -32%; left: -16%; width: 74vmax; height: 62vmax;
-    background: radial-gradient(ellipse at 50% 50%, rgba(146, 190, 255, 0.10) 0%, rgba(62, 110, 206, 0.038) 46%, transparent 72%);
-    animation: atmosDriftB 36s ease-in-out infinite alternate;
+    bottom: -36%; left: -14%; width: 74vmax; height: 58vmax;
+    background: radial-gradient(ellipse at 50% 50%, rgba(132, 178, 252, 0.09) 0%, rgba(52, 98, 188, 0.035) 46%, transparent 72%);
+    animation: atmosDriftB 38s ease-in-out infinite alternate;
   }
-  .atmos-orb-3 {
-    bottom: -24%; right: 12%; width: 64vmax; height: 42vmax;
-    background: radial-gradient(ellipse at 50% 50%, rgba(214, 152, 98, 0.048) 0%, rgba(91, 155, 255, 0.03) 44%, transparent 72%);
-    animation: atmosDriftC 44s ease-in-out infinite alternate;
-  }
-  /* Light mode: Continuous golden-hour sunset glow across warm parchment */
+  /* Light mode: Warm sunlit ochre-parchment studio atmosphere */
   html[data-theme="light"] .atmos-orb-1 {
-    background: radial-gradient(ellipse at 50% 50%, rgba(232, 130, 64, 0.18) 0%, rgba(242, 176, 116, 0.085) 44%, transparent 72%);
+    background: radial-gradient(ellipse at 50% 50%, rgba(232, 130, 62, 0.17) 0%, rgba(242, 178, 118, 0.08) 44%, transparent 72%);
   }
   html[data-theme="light"] .atmos-orb-2 {
-    background: radial-gradient(ellipse at 50% 50%, rgba(216, 108, 60, 0.115) 0%, rgba(238, 178, 136, 0.045) 46%, transparent 72%);
+    background: radial-gradient(ellipse at 50% 50%, rgba(214, 108, 56, 0.11) 0%, rgba(236, 178, 134, 0.04) 46%, transparent 72%);
   }
-  html[data-theme="light"] .atmos-orb-3 {
-    top: -18%; bottom: auto; left: 18%; right: auto; width: 68vmax; height: 48vmax;
-    background: radial-gradient(ellipse at 50% 50%, rgba(255, 250, 240, 0.62) 0%, rgba(244, 198, 152, 0.075) 46%, transparent 72%);
+  /* Discreet concentric instrument/vinyl grooves + traveling specular reflection */
+  .atmos-grooves {
+    position: absolute; inset: 0; width: 100%; height: 100%; display: block;
   }
+  .atmos-rings circle {
+    stroke: rgba(176, 208, 255, 0.095); stroke-width: 0.8;
+  }
+  html[data-theme="light"] .atmos-rings circle {
+    stroke: rgba(128, 76, 40, 0.085); stroke-width: 0.8;
+  }
+  .atmos-ticks {
+    stroke-width: 4.5 !important; stroke: rgba(176, 208, 255, 0.14) !important;
+  }
+  html[data-theme="light"] .atmos-ticks {
+    stroke: rgba(145, 82, 42, 0.115) !important;
+  }
+  .atmos-sweep {
+    will-change: transform, opacity;
+    animation: grooveSweep 20s ease-in-out infinite alternate;
+  }
+  .atmos-sweep-solar { display: none; }
+  .atmos-sweep-lunar { display: block; }
+  html[data-theme="light"] .atmos-sweep-solar { display: block; }
+  html[data-theme="light"] .atmos-sweep-lunar { display: none; }
+  /* Ultra-fine analog film / paper grain for tactile realism */
+  .atmos-grain {
+    position: absolute; inset: 0; pointer-events: none;
+    opacity: 0.038; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 160px 160px;
+  }
+  html[data-theme="light"] .atmos-grain { opacity: 0.032; }
   @keyframes atmosDriftA {
     0%   { transform: translate3d(0%, 0%, 0) scale(1); }
     100% { transform: translate3d(-5%, 4%, 0) scale(1.07); }
@@ -140,12 +164,13 @@
     0%   { transform: translate3d(0%, 0%, 0) scale(1); }
     100% { transform: translate3d(6%, -4%, 0) scale(1.08); }
   }
-  @keyframes atmosDriftC {
-    0%   { transform: translate3d(0%, 0%, 0) scale(1); }
-    100% { transform: translate3d(-4%, -3%, 0) scale(1.06); }
+  @keyframes grooveSweep {
+    0%   { transform: translate3d(-60px, 34px, 0) scale(0.94); opacity: 0.68; }
+    50%  { transform: translate3d(260px, -46px, 0) scale(1.06); opacity: 1; }
+    100% { transform: translate3d(580px, 38px, 0) scale(0.95); opacity: 0.72; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .atmos-orb { animation: none !important; }
+    .atmos-orb, .atmos-sweep { animation: none !important; }
   }
   .lnc-emblem {
     display: block; flex-shrink: 0;
@@ -154,7 +179,7 @@
   .landing-logo:hover .lnc-emblem,
   .dash-brand:hover .lnc-emblem,
   .ed-home-btn:hover .lnc-emblem {
-    transform: rotate(30deg);
+    transform: rotate(22.5deg);
   }
   .brand-mark {
     display: inline-flex; align-items: center; gap: 6px;
@@ -263,10 +288,10 @@
   #landing-view {
     position: relative; height: 100%; overflow-y: auto;
     display: flex; align-items: center; justify-content: center; padding: var(--sp-6);
-    background: linear-gradient(160deg, #070B13 0%, #0C1322 52%, #080C15 100%);
+    background: linear-gradient(165deg, #05070C 0%, #0A101C 56%, #070A12 100%);
   }
   html[data-theme="light"] #landing-view {
-    background: linear-gradient(155deg, #FBF6EE 0%, #F5ECE0 52%, #F1E4D5 100%);
+    background: linear-gradient(155deg, #FAF5EC 0%, #F4E9DA 55%, #EEE0CD 100%);
   }
   .landing-card {
     position: relative; z-index: 1;
@@ -325,8 +350,8 @@
       0 8px 20px -8px rgba(72, 42, 20, 0.16);
   }
   .landing-title {
-    margin: 2px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -0.025em; color: var(--text-1);
-    line-height: 1.2;
+    margin: 2px 0 0; font-family: var(--font-serif); font-size: 27px; font-weight: 500;
+    letter-spacing: -0.02em; color: var(--text-1); line-height: 1.18;
   }
   .landing-sub {
     margin: 0; font-size: 13.5px; color: var(--text-2); line-height: 1.55; max-width: 340px;

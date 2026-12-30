@@ -12,22 +12,26 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <link rel="icon" type="image/png" sizes="512x512" href="/favicon.png" />
 <link rel="apple-touch-icon" href="/favicon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" />
 <link rel="stylesheet" href="/tokens.css" />
 <style>
   /* LaTeXNC Humanity Design System — Solar Sunset (Light) & Lunar Night-Earth (Dark) */
   :root, html[data-theme="dark"] {
-    --bg-1: #0A0E17;
-    --bg-2: #101623;
-    --bg-3: #172033;
-    --bg-topbar: #0C111C;
-    --bg-rail: #0B101A;
-    --bg-sidebar: #0D131F;
-    --bg-toolbar: #0D131F;
-    --bg-pdf-toolbar: #0D131F;
-    --bg-surface: #121928;
-    --bg-surface-hover: #192336;
-    --bg-input: #0E1421;
-    --bg-search: #161F31;
+    --font-serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    --bg-1: #070A11;
+    --bg-2: #0E1420;
+    --bg-3: #151E30;
+    --bg-topbar: #090D16;
+    --bg-rail: #080C14;
+    --bg-sidebar: #0B101A;
+    --bg-toolbar: #0B101A;
+    --bg-pdf-toolbar: #0B101A;
+    --bg-surface: #111724;
+    --bg-surface-hover: #182133;
+    --bg-input: #0C121E;
+    --bg-search: #141D2E;
     --border-1: rgba(176, 206, 250, 0.085);
     --border-2: rgba(176, 206, 250, 0.155);
     --divider-bg: rgba(176, 206, 250, 0.11);
@@ -113,7 +117,7 @@
     --shadow-md: 0 6px 20px rgba(48, 30, 16, 0.07), 0 1px 2px rgba(48, 30, 16, 0.04);
     --shadow-card: 0 16px 40px rgba(48, 30, 16, 0.09), 0 1px 3px rgba(48, 30, 16, 0.04);
   }
-  /* Continuous, seamless atmospheric light fields with ultra-slow GPU breathing motion */
+  /* Continuous analog-scientific atmosphere: soft light drift + concentric specular grooves + fine optical film grain */
   .atmos-backdrop {
     position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
   }
@@ -121,33 +125,56 @@
     position: absolute; border-radius: 9999px; pointer-events: none;
     will-change: transform;
   }
-  /* Dark mode: Lunar moonlight & stratospheric Rayleigh night mist */
+  /* Dark mode: Deep editorial obsidian void + subtle Rayleigh cyanotype glow */
   .atmos-orb-1 {
-    top: -28%; right: -14%; width: 78vmax; height: 64vmax;
-    background: radial-gradient(ellipse at 50% 50%, rgba(74, 138, 245, 0.17) 0%, rgba(112, 170, 255, 0.065) 42%, transparent 72%);
-    animation: atmosDriftA 30s ease-in-out infinite alternate;
+    top: -30%; right: -12%; width: 76vmax; height: 62vmax;
+    background: radial-gradient(ellipse at 50% 50%, rgba(62, 124, 232, 0.14) 0%, rgba(94, 152, 248, 0.05) 44%, transparent 72%);
+    animation: atmosDriftA 32s ease-in-out infinite alternate;
   }
   .atmos-orb-2 {
-    bottom: -32%; left: -16%; width: 74vmax; height: 62vmax;
-    background: radial-gradient(ellipse at 50% 50%, rgba(146, 190, 255, 0.10) 0%, rgba(62, 110, 206, 0.038) 46%, transparent 72%);
-    animation: atmosDriftB 36s ease-in-out infinite alternate;
+    bottom: -36%; left: -14%; width: 74vmax; height: 58vmax;
+    background: radial-gradient(ellipse at 50% 50%, rgba(132, 178, 252, 0.09) 0%, rgba(52, 98, 188, 0.035) 46%, transparent 72%);
+    animation: atmosDriftB 38s ease-in-out infinite alternate;
   }
-  .atmos-orb-3 {
-    bottom: -24%; right: 12%; width: 64vmax; height: 42vmax;
-    background: radial-gradient(ellipse at 50% 50%, rgba(214, 152, 98, 0.048) 0%, rgba(91, 155, 255, 0.03) 44%, transparent 72%);
-    animation: atmosDriftC 44s ease-in-out infinite alternate;
-  }
-  /* Light mode: Continuous golden-hour sunset glow across warm parchment */
+  /* Light mode: Warm sunlit ochre-parchment studio atmosphere */
   html[data-theme="light"] .atmos-orb-1 {
-    background: radial-gradient(ellipse at 50% 50%, rgba(232, 130, 64, 0.18) 0%, rgba(242, 176, 116, 0.085) 44%, transparent 72%);
+    background: radial-gradient(ellipse at 50% 50%, rgba(232, 130, 62, 0.17) 0%, rgba(242, 178, 118, 0.08) 44%, transparent 72%);
   }
   html[data-theme="light"] .atmos-orb-2 {
-    background: radial-gradient(ellipse at 50% 50%, rgba(216, 108, 60, 0.115) 0%, rgba(238, 178, 136, 0.045) 46%, transparent 72%);
+    background: radial-gradient(ellipse at 50% 50%, rgba(214, 108, 56, 0.11) 0%, rgba(236, 178, 134, 0.04) 46%, transparent 72%);
   }
-  html[data-theme="light"] .atmos-orb-3 {
-    top: -18%; bottom: auto; left: 18%; right: auto; width: 68vmax; height: 48vmax;
-    background: radial-gradient(ellipse at 50% 50%, rgba(255, 250, 240, 0.62) 0%, rgba(244, 198, 152, 0.075) 46%, transparent 72%);
+  /* Discreet concentric instrument/vinyl grooves + traveling specular reflection */
+  .atmos-grooves {
+    position: absolute; inset: 0; width: 100%; height: 100%; display: block;
   }
+  .atmos-rings circle {
+    stroke: rgba(176, 208, 255, 0.095); stroke-width: 0.8;
+  }
+  html[data-theme="light"] .atmos-rings circle {
+    stroke: rgba(128, 76, 40, 0.085); stroke-width: 0.8;
+  }
+  .atmos-ticks {
+    stroke-width: 4.5 !important; stroke: rgba(176, 208, 255, 0.14) !important;
+  }
+  html[data-theme="light"] .atmos-ticks {
+    stroke: rgba(145, 82, 42, 0.115) !important;
+  }
+  .atmos-sweep {
+    will-change: transform, opacity;
+    animation: grooveSweep 20s ease-in-out infinite alternate;
+  }
+  .atmos-sweep-solar { display: none; }
+  .atmos-sweep-lunar { display: block; }
+  html[data-theme="light"] .atmos-sweep-solar { display: block; }
+  html[data-theme="light"] .atmos-sweep-lunar { display: none; }
+  /* Ultra-fine analog film / paper grain for tactile realism */
+  .atmos-grain {
+    position: absolute; inset: 0; pointer-events: none;
+    opacity: 0.038; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 160px 160px;
+  }
+  html[data-theme="light"] .atmos-grain { opacity: 0.032; }
   @keyframes atmosDriftA {
     0%   { transform: translate3d(0%, 0%, 0) scale(1); }
     100% { transform: translate3d(-5%, 4%, 0) scale(1.07); }
@@ -156,12 +183,13 @@
     0%   { transform: translate3d(0%, 0%, 0) scale(1); }
     100% { transform: translate3d(6%, -4%, 0) scale(1.08); }
   }
-  @keyframes atmosDriftC {
-    0%   { transform: translate3d(0%, 0%, 0) scale(1); }
-    100% { transform: translate3d(-4%, -3%, 0) scale(1.06); }
+  @keyframes grooveSweep {
+    0%   { transform: translate3d(-60px, 34px, 0) scale(0.94); opacity: 0.68; }
+    50%  { transform: translate3d(260px, -46px, 0) scale(1.06); opacity: 1; }
+    100% { transform: translate3d(580px, 38px, 0) scale(0.95); opacity: 0.72; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .atmos-orb { animation: none !important; }
+    .atmos-orb, .atmos-sweep { animation: none !important; }
   }
   .lnc-emblem {
     display: block; flex-shrink: 0;
@@ -170,7 +198,7 @@
   .landing-logo:hover .lnc-emblem,
   .dash-brand:hover .lnc-emblem,
   .ed-home-btn:hover .lnc-emblem {
-    transform: rotate(30deg);
+    transform: rotate(22.5deg);
   }
   .brand-mark {
     display: inline-flex; align-items: center; gap: 6px;
@@ -279,10 +307,10 @@
   #landing-view {
     position: relative; height: 100%; overflow-y: auto;
     display: flex; align-items: center; justify-content: center; padding: var(--sp-6);
-    background: linear-gradient(160deg, #070B13 0%, #0C1322 52%, #080C15 100%);
+    background: linear-gradient(165deg, #05070C 0%, #0A101C 56%, #070A12 100%);
   }
   html[data-theme="light"] #landing-view {
-    background: linear-gradient(155deg, #FBF6EE 0%, #F5ECE0 52%, #F1E4D5 100%);
+    background: linear-gradient(155deg, #FAF5EC 0%, #F4E9DA 55%, #EEE0CD 100%);
   }
   .landing-card {
     position: relative; z-index: 1;
@@ -341,8 +369,8 @@
       0 8px 20px -8px rgba(72, 42, 20, 0.16);
   }
   .landing-title {
-    margin: 2px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -0.025em; color: var(--text-1);
-    line-height: 1.2;
+    margin: 2px 0 0; font-family: var(--font-serif); font-size: 27px; font-weight: 500;
+    letter-spacing: -0.02em; color: var(--text-1); line-height: 1.18;
   }
   .landing-sub {
     margin: 0; font-size: 13.5px; color: var(--text-2); line-height: 1.55; max-width: 340px;
@@ -1947,10 +1975,10 @@
   #app-main {
     flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%;
     position: relative;
-    background: linear-gradient(160deg, #070B13 0%, #0C1322 52%, #080C15 100%);
+    background: linear-gradient(165deg, #05070C 0%, #0A101C 56%, #070A12 100%);
   }
   html[data-theme="light"] #app-main {
-    background: linear-gradient(155deg, #FBF6EE 0%, #F5ECE0 52%, #F1E4D5 100%);
+    background: linear-gradient(155deg, #FAF5EC 0%, #F4E9DA 55%, #EEE0CD 100%);
   }
   #app-view.in-editor #dash-side { display: none; }
   #app-view.in-editor .app-atmos { display: none; }
@@ -1963,7 +1991,8 @@
     display: flex; align-items: center; gap: 9px; padding: 6px 9px 14px; color: var(--text-1);
   }
   .dash-brand-name {
-    font-size: 15px; font-weight: 650; letter-spacing: -0.025em; color: var(--text-1);
+    font-family: var(--font-serif); font-size: 18px; font-weight: 500;
+    letter-spacing: -0.015em; color: var(--text-1);
   }
   .dash-badge {
     margin-left: auto; min-width: 19px; height: 18px; padding: 0 5.5px; border-radius: 5px;
@@ -2031,7 +2060,8 @@
   }
   /* Floating archival notebook ("cahier") surface for project list — discreet stacked pages + realistic directional shadow */
   #proj-view-title {
-    font-size: 22px !important; font-weight: 650; letter-spacing: -0.025em !important;
+    font-family: var(--font-serif); font-size: 26px !important; font-weight: 500;
+    letter-spacing: -0.02em !important; line-height: 1.15;
   }
   #proj-search {
     border-radius: 10px;
@@ -3048,17 +3078,61 @@
 </head>
 <body>
 
-<!-- 1. LANDING & LOGIN (HUMANITY — CONTINUOUS SOLAR SUNSET / LUNAR ATMOSPHERE) -->
+<!-- 1. LANDING & LOGIN (ANALOG-SCIENTIFIC CINEMA — SOLAR GROOVES LIGHT / LUNAR CYANOTYPE DARK) -->
 <div id="landing-view">
   <div class="atmos-backdrop landing-atmos" aria-hidden="true">
     <div class="atmos-orb atmos-orb-1"></div>
     <div class="atmos-orb atmos-orb-2"></div>
-    <div class="atmos-orb atmos-orb-3"></div>
+    <svg class="atmos-grooves" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" fill="none">
+      <defs>
+        <radialGradient id="lg-fade" cx="50%" cy="106%" r="64%">
+          <stop offset="0%" stop-color="#fff" stop-opacity="0.95"/>
+          <stop offset="56%" stop-color="#fff" stop-opacity="0.48"/>
+          <stop offset="86%" stop-color="#fff" stop-opacity="0.08"/>
+          <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
+        </radialGradient>
+        <mask id="lg-mask"><rect width="1440" height="900" fill="url(#lg-fade)"/></mask>
+        <radialGradient id="lg-sweep-s" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#F08336" stop-opacity="0.72"/>
+          <stop offset="42%" stop-color="#E5A25D" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="#E5A25D" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="lg-sweep-l" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#9BC7FF" stop-opacity="0.78"/>
+          <stop offset="44%" stop-color="#4A88F0" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="#4A88F0" stop-opacity="0"/>
+        </radialGradient>
+        <mask id="lg-ring-mask">
+          <g stroke="#fff" stroke-width="1.15" fill="none">
+            <circle cx="720" cy="1185" r="460"/><circle cx="720" cy="1185" r="494"/><circle cx="720" cy="1185" r="528"/>
+            <circle cx="720" cy="1185" r="562"/><circle cx="720" cy="1185" r="596"/><circle cx="720" cy="1185" r="630"/>
+            <circle cx="720" cy="1185" r="664"/><circle cx="720" cy="1185" r="698"/><circle cx="720" cy="1185" r="732"/>
+            <circle cx="720" cy="1185" r="766"/><circle cx="720" cy="1185" r="800"/>
+          </g>
+        </mask>
+      </defs>
+      <g mask="url(#lg-mask)">
+        <g class="atmos-rings" fill="none">
+          <circle cx="720" cy="1185" r="426"/><circle cx="720" cy="1185" r="460"/><circle cx="720" cy="1185" r="494"/>
+          <circle cx="720" cy="1185" r="528"/><circle cx="720" cy="1185" r="562"/><circle cx="720" cy="1185" r="596"/>
+          <circle cx="720" cy="1185" r="630"/><circle cx="720" cy="1185" r="664"/><circle cx="720" cy="1185" r="698"/>
+          <circle cx="720" cy="1185" r="732"/><circle cx="720" cy="1185" r="766"/><circle cx="720" cy="1185" r="800"/>
+          <circle cx="720" cy="1185" r="834"/><circle cx="720" cy="1185" r="868"/>
+          <circle class="atmos-ticks" cx="720" cy="1185" r="647" stroke-dasharray="1 18"/>
+          <circle class="atmos-ticks" cx="720" cy="1185" r="749" stroke-dasharray="1 26"/>
+        </g>
+        <g mask="url(#lg-ring-mask)">
+          <ellipse class="atmos-sweep atmos-sweep-solar" cx="460" cy="640" rx="280" ry="155" fill="url(#lg-sweep-s)"/>
+          <ellipse class="atmos-sweep atmos-sweep-lunar" cx="460" cy="640" rx="280" ry="155" fill="url(#lg-sweep-l)"/>
+        </g>
+      </g>
+    </svg>
+    <div class="atmos-grain"></div>
   </div>
   <div class="landing-card">
     <div class="landing-hero">
       <span class="brand-mark landing-logo notranslate" translate="no" aria-label="LaTeXNC">
-        <svg class="lnc-emblem" width="44" height="44" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <svg class="lnc-emblem" width="42" height="42" viewBox="0 0 32 32" fill="none" aria-hidden="true">
           <defs>
             <linearGradient id="lnc-la-g" x1="4" y1="3" x2="28" y2="29" gradientUnits="userSpaceOnUse">
               <stop offset="0%" style="stop-color:var(--lnc-g1)"/>
@@ -3067,12 +3141,14 @@
             </linearGradient>
           </defs>
           <g fill="url(#lnc-la-g)">
-            <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z"/>
-            <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(60 16 16)"/>
-            <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(120 16 16)"/>
-            <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(180 16 16)"/>
-            <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(240 16 16)"/>
-            <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(300 16 16)"/>
+            <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z"/>
+            <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z" transform="rotate(90 16 16)"/>
+            <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z" transform="rotate(180 16 16)"/>
+            <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z" transform="rotate(270 16 16)"/>
+            <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(45 16 16)"/>
+            <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(135 16 16)"/>
+            <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(225 16 16)"/>
+            <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(315 16 16)"/>
           </g>
         </svg>
       </span>
@@ -3120,17 +3196,19 @@
 <div id="app-view">
   <div class="topbar">
     <span class="brand-mark notranslate" translate="no" aria-label="LaTeXNC" title="LaTeXNC">
-      <svg class="lnc-emblem" width="23" height="23" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <svg class="lnc-emblem" width="22" height="22" viewBox="0 0 32 32" fill="none" aria-hidden="true">
         <defs>
           <linearGradient id="lnc-tb-g" x1="4" y1="3" x2="28" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0%" style="stop-color:var(--lnc-g1)"/><stop offset="52%" style="stop-color:var(--lnc-g2)"/><stop offset="100%" style="stop-color:var(--lnc-g3)"/></linearGradient>
         </defs>
         <g fill="url(#lnc-tb-g)">
-          <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z"/>
-          <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(60 16 16)"/>
-          <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(120 16 16)"/>
-          <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(180 16 16)"/>
-          <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(240 16 16)"/>
-          <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(300 16 16)"/>
+          <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z"/>
+          <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z" transform="rotate(90 16 16)"/>
+          <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z" transform="rotate(180 16 16)"/>
+          <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z" transform="rotate(270 16 16)"/>
+          <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(45 16 16)"/>
+          <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(135 16 16)"/>
+          <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(225 16 16)"/>
+          <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(315 16 16)"/>
         </g>
       </svg>
     </span>
@@ -3144,17 +3222,19 @@
   </div>
   <aside class="dash-side" id="dash-side" aria-label="Navigation">
     <div class="dash-brand notranslate" translate="no" title="LaTeXNC">
-      <svg class="lnc-emblem" width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <svg class="lnc-emblem" width="22" height="22" viewBox="0 0 32 32" fill="none" aria-hidden="true">
         <defs>
           <linearGradient id="lnc-sb-g" x1="4" y1="3" x2="28" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0%" style="stop-color:var(--lnc-g1)"/><stop offset="52%" style="stop-color:var(--lnc-g2)"/><stop offset="100%" style="stop-color:var(--lnc-g3)"/></linearGradient>
         </defs>
         <g fill="url(#lnc-sb-g)">
-          <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z"/>
-          <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(60 16 16)"/>
-          <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(120 16 16)"/>
-          <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(180 16 16)"/>
-          <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(240 16 16)"/>
-          <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(300 16 16)"/>
+          <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z"/>
+          <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z" transform="rotate(90 16 16)"/>
+          <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z" transform="rotate(180 16 16)"/>
+          <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z" transform="rotate(270 16 16)"/>
+          <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(45 16 16)"/>
+          <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(135 16 16)"/>
+          <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(225 16 16)"/>
+          <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(315 16 16)"/>
         </g>
       </svg>
       <span class="dash-brand-name">LaTeXNC</span>
@@ -3227,7 +3307,51 @@
     <div class="atmos-backdrop app-atmos" aria-hidden="true">
       <div class="atmos-orb atmos-orb-1"></div>
       <div class="atmos-orb atmos-orb-2"></div>
-      <div class="atmos-orb atmos-orb-3"></div>
+      <svg class="atmos-grooves" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" fill="none">
+        <defs>
+          <radialGradient id="dg-fade" cx="50%" cy="108%" r="64%">
+            <stop offset="0%" stop-color="#fff" stop-opacity="0.92"/>
+            <stop offset="56%" stop-color="#fff" stop-opacity="0.44"/>
+            <stop offset="86%" stop-color="#fff" stop-opacity="0.07"/>
+            <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
+          </radialGradient>
+          <mask id="dg-mask"><rect width="1440" height="900" fill="url(#dg-fade)"/></mask>
+          <radialGradient id="dg-sweep-s" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#F08336" stop-opacity="0.68"/>
+            <stop offset="44%" stop-color="#E5A25D" stop-opacity="0.24"/>
+            <stop offset="100%" stop-color="#E5A25D" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="dg-sweep-l" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#9BC7FF" stop-opacity="0.74"/>
+            <stop offset="44%" stop-color="#4A88F0" stop-opacity="0.26"/>
+            <stop offset="100%" stop-color="#4A88F0" stop-opacity="0"/>
+          </radialGradient>
+          <mask id="dg-ring-mask">
+            <g stroke="#fff" stroke-width="1.15" fill="none">
+              <circle cx="720" cy="1205" r="460"/><circle cx="720" cy="1205" r="494"/><circle cx="720" cy="1205" r="528"/>
+              <circle cx="720" cy="1205" r="562"/><circle cx="720" cy="1205" r="596"/><circle cx="720" cy="1205" r="630"/>
+              <circle cx="720" cy="1205" r="664"/><circle cx="720" cy="1205" r="698"/><circle cx="720" cy="1205" r="732"/>
+              <circle cx="720" cy="1205" r="766"/><circle cx="720" cy="1205" r="800"/>
+            </g>
+          </mask>
+        </defs>
+        <g mask="url(#dg-mask)">
+          <g class="atmos-rings" fill="none">
+            <circle cx="720" cy="1205" r="426"/><circle cx="720" cy="1205" r="460"/><circle cx="720" cy="1205" r="494"/>
+            <circle cx="720" cy="1205" r="528"/><circle cx="720" cy="1205" r="562"/><circle cx="720" cy="1205" r="596"/>
+            <circle cx="720" cy="1205" r="630"/><circle cx="720" cy="1205" r="664"/><circle cx="720" cy="1205" r="698"/>
+            <circle cx="720" cy="1205" r="732"/><circle cx="720" cy="1205" r="766"/><circle cx="720" cy="1205" r="800"/>
+            <circle cx="720" cy="1205" r="834"/><circle cx="720" cy="1205" r="868"/>
+            <circle class="atmos-ticks" cx="720" cy="1205" r="647" stroke-dasharray="1 18"/>
+            <circle class="atmos-ticks" cx="720" cy="1205" r="749" stroke-dasharray="1 26"/>
+          </g>
+          <g mask="url(#dg-ring-mask)">
+            <ellipse class="atmos-sweep atmos-sweep-solar" cx="460" cy="660" rx="280" ry="155" fill="url(#dg-sweep-s)"/>
+            <ellipse class="atmos-sweep atmos-sweep-lunar" cx="460" cy="660" rx="280" ry="155" fill="url(#dg-sweep-l)"/>
+          </g>
+        </g>
+      </svg>
+      <div class="atmos-grain"></div>
     </div>
     <div class="lang-corner">
       <select class="lang-sel notranslate" translate="no" id="lang-select" title="Langue d'affichage / Display language">
@@ -3280,17 +3404,19 @@
         <div class="drop-overlay" id="tree-drop-overlay" data-i18n="dropUpload">Déposez vos fichiers ou dossiers pour importer</div>
         <div class="side-top-row">
           <button class="ed-home-btn" id="btn-ed-home" title="Retour à Mes projets (Accueil)" aria-label="Retour à Mes projets">
-            <svg class="lnc-emblem" width="21" height="21" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <svg class="lnc-emblem" width="20" height="20" viewBox="0 0 32 32" fill="none" aria-hidden="true">
               <defs>
                 <linearGradient id="lnc-ed-g" x1="4" y1="3" x2="28" y2="29" gradientUnits="userSpaceOnUse"><stop offset="0%" style="stop-color:var(--lnc-g1)"/><stop offset="52%" style="stop-color:var(--lnc-g2)"/><stop offset="100%" style="stop-color:var(--lnc-g3)"/></linearGradient>
               </defs>
               <g fill="url(#lnc-ed-g)">
-                <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z"/>
-                <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(60 16 16)"/>
-                <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(120 16 16)"/>
-                <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(180 16 16)"/>
-                <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(240 16 16)"/>
-                <path d="M16 10.6C15.6 6.8 16.8 3.8 18.8 2.5C19.9 5.5 20.1 8.9 19.47 11.86A5.4 5.4 0 0 0 16 10.6Z" transform="rotate(300 16 16)"/>
+                <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z"/>
+                <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z" transform="rotate(90 16 16)"/>
+                <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z" transform="rotate(180 16 16)"/>
+                <path d="M14.85 12.5L15.55 2.7Q16 2.1 16.45 2.7L17.15 12.5Q16 12.85 14.85 12.5Z" transform="rotate(270 16 16)"/>
+                <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(45 16 16)"/>
+                <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(135 16 16)"/>
+                <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(225 16 16)"/>
+                <path d="M15.1 12.35L15.65 5.6Q16 5.1 16.35 5.6L16.9 12.35Q16 12.65 15.1 12.35Z" transform="rotate(315 16 16)"/>
               </g>
             </svg>
           </button>

@@ -162,10 +162,10 @@
   #app-main {
     flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%;
     position: relative;
-    background: linear-gradient(160deg, #070B13 0%, #0C1322 52%, #080C15 100%);
+    background: linear-gradient(165deg, #05070C 0%, #0A101C 56%, #070A12 100%);
   }
   html[data-theme="light"] #app-main {
-    background: linear-gradient(155deg, #FBF6EE 0%, #F5ECE0 52%, #F1E4D5 100%);
+    background: linear-gradient(155deg, #FAF5EC 0%, #F4E9DA 55%, #EEE0CD 100%);
   }
   #app-view.in-editor #dash-side { display: none; }
   #app-view.in-editor .app-atmos { display: none; }
@@ -178,7 +178,8 @@
     display: flex; align-items: center; gap: 9px; padding: 6px 9px 14px; color: var(--text-1);
   }
   .dash-brand-name {
-    font-size: 15px; font-weight: 650; letter-spacing: -0.025em; color: var(--text-1);
+    font-family: var(--font-serif); font-size: 18px; font-weight: 500;
+    letter-spacing: -0.015em; color: var(--text-1);
   }
   .dash-badge {
     margin-left: auto; min-width: 19px; height: 18px; padding: 0 5.5px; border-radius: 5px;
@@ -246,7 +247,8 @@
   }
   /* Floating archival notebook ("cahier") surface for project list — discreet stacked pages + realistic directional shadow */
   #proj-view-title {
-    font-size: 22px !important; font-weight: 650; letter-spacing: -0.025em !important;
+    font-family: var(--font-serif); font-size: 26px !important; font-weight: 500;
+    letter-spacing: -0.02em !important; line-height: 1.15;
   }
   #proj-search {
     border-radius: 10px;
