@@ -729,11 +729,23 @@
       if (menu.classList.contains('open')) { close(); return; }
       if (typeof closeTreeCtxMenu === 'function') closeTreeCtxMenu();
       if (typeof closeTagPickerPopover === 'function') closeTagPickerPopover();
+      if (menu.parentElement !== document.body) document.body.appendChild(menu);
       const r = btn.getBoundingClientRect();
       menu.classList.add('open');
       const mw = menu.offsetWidth || 210;
-      menu.style.left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.left)) + 'px';
-      menu.style.bottom = Math.round(window.innerHeight - r.top + 6) + 'px';
+      const mh = menu.offsetHeight || 96;
+      const openBelow = r.top < mh + 16;
+      const targetLeft = openBelow ? (r.right - mw) : r.left;
+      menu.style.left = Math.max(8, Math.min(window.innerWidth - mw - 8, targetLeft)) + 'px';
+      if (openBelow) {
+        menu.style.bottom = 'auto';
+        menu.style.top = Math.min(window.innerHeight - mh - 8, Math.round(r.bottom + 6)) + 'px';
+        menu.style.transformOrigin = 'top right';
+      } else {
+        menu.style.top = 'auto';
+        menu.style.bottom = Math.round(window.innerHeight - r.top + 6) + 'px';
+        menu.style.transformOrigin = 'bottom left';
+      }
       btn.setAttribute('aria-expanded', 'true');
     };
     document.addEventListener('click', (e) => { if (!e.target.closest('#account-menu') && !e.target.closest('#btn-account-menu')) close(); });

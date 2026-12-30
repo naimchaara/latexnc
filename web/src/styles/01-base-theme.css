@@ -107,26 +107,26 @@
   }
   .atmos-dendrite {
     position: absolute; pointer-events: none;
-    background-image: url("/atmos-dendrite-dark.png");
+    background-image: url("/atmos-dendrite-dark.png?v=2");
     background-repeat: no-repeat; background-position: center; background-size: contain;
   }
   html[data-theme="light"] .atmos-dendrite {
-    background-image: url("/atmos-dendrite-light.png");
+    background-image: url("/atmos-dendrite-light.png?v=2");
   }
   .atmos-dendrite-main {
-    width: 92vmax; height: 92vmax;
-    right: -14vmax; bottom: -18vmax;
+    width: 96vmax; height: 96vmax;
+    right: -12vmax; bottom: -16vmax;
     transform: rotate(-2deg);
-    opacity: 0.46;
+    opacity: 0.56;
   }
-  html[data-theme="light"] .atmos-dendrite-main { opacity: 0.38; }
+  html[data-theme="light"] .atmos-dendrite-main { opacity: 0.66; }
   .atmos-dendrite-echo {
-    width: 74vmax; height: 74vmax;
-    left: -16vmax; top: -16vmax;
+    width: 78vmax; height: 78vmax;
+    left: -14vmax; top: -14vmax;
     transform: scaleX(-1) rotate(15deg);
-    opacity: 0.23;
+    opacity: 0.28;
   }
-  html[data-theme="light"] .atmos-dendrite-echo { opacity: 0.21; }
+  html[data-theme="light"] .atmos-dendrite-echo { opacity: 0.38; }
   /* Frameless organic fractal dendrite brand mark (seamless light/dark continuity) */
   .lnc-dendrite {
     display: block; flex-shrink: 0; object-fit: contain;
