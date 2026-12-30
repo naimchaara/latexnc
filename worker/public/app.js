@@ -1291,7 +1291,6 @@
   }
   function closeTagModal() { if ($('tag-modal')) $('tag-modal').classList.remove('open'); editingTagId = ''; }
   if ($('btn-dash-new-tag')) $('btn-dash-new-tag').onclick = (e) => { e.stopPropagation(); openTagModal(null); };
-  if ($('btn-tag-m-close')) $('btn-tag-m-close').onclick = closeTagModal;
   if ($('btn-tag-m-cancel')) $('btn-tag-m-cancel').onclick = closeTagModal;
   if ($('tag-modal')) $('tag-modal').addEventListener('click', (e) => { if (e.target === $('tag-modal')) closeTagModal(); });
   if ($('btn-tag-m-save')) {
@@ -1969,7 +1968,7 @@
     $('btn-dp-confirm').style.display = 'inline-flex';
     $('del-proj-modal').classList.add('open');
   }
-  $('btn-dp-close').onclick = $('btn-dp-cancel').onclick = () => { $('del-proj-modal').classList.remove('open'); pendingDelRepos = []; };
+  $('btn-dp-cancel').onclick = () => { $('del-proj-modal').classList.remove('open'); pendingDelRepos = []; };
   $('btn-dp-confirm').onclick = async () => {
     const list = [...pendingDelRepos];
     $('del-proj-modal').classList.remove('open');
@@ -3155,7 +3154,7 @@ jobs:
     $('new-proj-modal').classList.add('open');
     setTimeout(() => $('np-name').focus(), 50);
   };
-  $('btn-np-close').onclick = $('btn-np-cancel').onclick = () => $('new-proj-modal').classList.remove('open');
+  $('btn-np-cancel').onclick = () => $('new-proj-modal').classList.remove('open');
 
   $('btn-np-create').onclick = async () => {
     const rawName = $('np-name').value.trim() || 'Nouveau projet';
@@ -6093,7 +6092,7 @@ jobs:
     `;
     $('del-modal').classList.add('open');
   }
-  $('btn-del-close').onclick = $('btn-del-cancel').onclick = () => { $('del-modal').classList.remove('open'); pendingDelItems = []; };
+  $('btn-del-cancel').onclick = () => { $('del-modal').classList.remove('open'); pendingDelItems = []; };
   $('btn-del-confirm').onclick = async () => {
     const items = [...pendingDelItems];
     $('del-modal').classList.remove('open');
@@ -9315,7 +9314,7 @@ jobs:
   }
 
   $('diff-file-sel').onchange = (e) => { if (state.selectedCommit) openCommitDiff(state.selectedCommit, e.target.value); };
-  $('btn-diff-close').onclick = $('btn-diff-cancel').onclick = () => $('diff-modal').classList.remove('open');
+  $('btn-diff-cancel').onclick = () => $('diff-modal').classList.remove('open');
   $('btn-diff-restore').onclick = () => { if (state.selectedCommit) restoreCommit(state.selectedCommit); };
 
   async function restoreCommit(c) {
@@ -9460,7 +9459,7 @@ jobs:
     await Promise.all([loadDirectoryAndBans(), loadProjectCollabsList()]);
     renderCpDirGrid();
   }
-  $('btn-cp-close').onclick = $('btn-cp-done').onclick = () => { $('collab-proj-modal').classList.remove('open'); cpActiveRepo = null; };
+  $('btn-cp-done').onclick = () => { $('collab-proj-modal').classList.remove('open'); cpActiveRepo = null; };
   if ($('cp-dir-search')) $('cp-dir-search').oninput = renderCpDirGrid;
   if ($('cp-add-login')) $('cp-add-login').oninput = renderCpDirGrid;
   $('btn-cp-add').onclick = async () => {
@@ -10952,7 +10951,6 @@ jobs:
     const popInp = $('vis-pop-input');
     const popOk = $('btn-vis-pop-ok');
     const popCancel = $('btn-vis-pop-cancel');
-    const popClose = $('btn-vis-pop-close');
     if (!visShell || !visDoc || !codeShell || !btnCode || !btnVis || !ed) return;
 
     let viewMode = 'code'; // 'code' | 'visual'
@@ -10975,7 +10973,6 @@ jobs:
       popCommitFn = null;
     }
     if (popCancel) popCancel.onclick = closeInlinePop;
-    if (popClose) popClose.onclick = closeInlinePop;
     document.addEventListener('click', (e) => {
       if (pop && pop.classList.contains('open') && !e.target.closest('#vis-inline-pop') && !e.target.closest('.vis-inline-math') && !e.target.closest('.vis-inline-disp-math') && !e.target.closest('.vis-chip') && !e.target.closest('.vis-inline-img')) {
         closeInlinePop();
@@ -13372,7 +13369,6 @@ jobs:
     setTimeout(() => $('doi-input').focus(), 40);
   }
   if ($('btn-bib-doi')) $('btn-bib-doi').onclick = openDoiModal;
-  if ($('btn-doi-close')) $('btn-doi-close').onclick = () => $('doi-modal').classList.remove('open');
   if ($('btn-doi-cancel')) $('btn-doi-cancel').onclick = () => $('doi-modal').classList.remove('open');
   if ($('doi-input')) {
     $('doi-input').onkeydown = (e) => {
@@ -13831,7 +13827,6 @@ jobs:
     }
   }
   if ($('btn-preflight-check')) $('btn-preflight-check').onclick = runPreflightCheck;
-  if ($('btn-preflight-close')) $('btn-preflight-close').onclick = () => $('preflight-modal').classList.remove('open');
   if ($('btn-preflight-done')) $('btn-preflight-done').onclick = () => $('preflight-modal').classList.remove('open');
 
   // --- Editor Overflow Menu (⋯), Split Recompile Options (Auto / Draft), Collapsible Fmt Bar, PDF Page Nav, Fullscreen & Image Hover Preview ---

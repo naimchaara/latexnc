@@ -38,7 +38,7 @@
     `;
     $('del-modal').classList.add('open');
   }
-  $('btn-del-close').onclick = $('btn-del-cancel').onclick = () => { $('del-modal').classList.remove('open'); pendingDelItems = []; };
+  $('btn-del-cancel').onclick = () => { $('del-modal').classList.remove('open'); pendingDelItems = []; };
   $('btn-del-confirm').onclick = async () => {
     const items = [...pendingDelItems];
     $('del-modal').classList.remove('open');

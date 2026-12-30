@@ -1079,7 +1079,7 @@ jobs:
     $('new-proj-modal').classList.add('open');
     setTimeout(() => $('np-name').focus(), 50);
   };
-  $('btn-np-close').onclick = $('btn-np-cancel').onclick = () => $('new-proj-modal').classList.remove('open');
+  $('btn-np-cancel').onclick = () => $('new-proj-modal').classList.remove('open');
 
   $('btn-np-create').onclick = async () => {
     const rawName = $('np-name').value.trim() || 'Nouveau projet';

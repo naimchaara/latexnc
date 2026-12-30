@@ -685,7 +685,6 @@
     setTimeout(() => $('doi-input').focus(), 40);
   }
   if ($('btn-bib-doi')) $('btn-bib-doi').onclick = openDoiModal;
-  if ($('btn-doi-close')) $('btn-doi-close').onclick = () => $('doi-modal').classList.remove('open');
   if ($('btn-doi-cancel')) $('btn-doi-cancel').onclick = () => $('doi-modal').classList.remove('open');
   if ($('doi-input')) {
     $('doi-input').onkeydown = (e) => {
@@ -1144,7 +1143,6 @@
     }
   }
   if ($('btn-preflight-check')) $('btn-preflight-check').onclick = runPreflightCheck;
-  if ($('btn-preflight-close')) $('btn-preflight-close').onclick = () => $('preflight-modal').classList.remove('open');
   if ($('btn-preflight-done')) $('btn-preflight-done').onclick = () => $('preflight-modal').classList.remove('open');
 
   // --- Editor Overflow Menu (⋯), Split Recompile Options (Auto / Draft), Collapsible Fmt Bar, PDF Page Nav, Fullscreen & Image Hover Preview ---

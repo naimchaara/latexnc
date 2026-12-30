@@ -388,7 +388,7 @@
   }
 
   $('diff-file-sel').onchange = (e) => { if (state.selectedCommit) openCommitDiff(state.selectedCommit, e.target.value); };
-  $('btn-diff-close').onclick = $('btn-diff-cancel').onclick = () => $('diff-modal').classList.remove('open');
+  $('btn-diff-cancel').onclick = () => $('diff-modal').classList.remove('open');
   $('btn-diff-restore').onclick = () => { if (state.selectedCommit) restoreCommit(state.selectedCommit); };
 
   async function restoreCommit(c) {
@@ -533,7 +533,7 @@
     await Promise.all([loadDirectoryAndBans(), loadProjectCollabsList()]);
     renderCpDirGrid();
   }
-  $('btn-cp-close').onclick = $('btn-cp-done').onclick = () => { $('collab-proj-modal').classList.remove('open'); cpActiveRepo = null; };
+  $('btn-cp-done').onclick = () => { $('collab-proj-modal').classList.remove('open'); cpActiveRepo = null; };
   if ($('cp-dir-search')) $('cp-dir-search').oninput = renderCpDirGrid;
   if ($('cp-add-login')) $('cp-add-login').oninput = renderCpDirGrid;
   $('btn-cp-add').onclick = async () => {

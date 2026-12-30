@@ -12,7 +12,6 @@
     const popInp = $('vis-pop-input');
     const popOk = $('btn-vis-pop-ok');
     const popCancel = $('btn-vis-pop-cancel');
-    const popClose = $('btn-vis-pop-close');
     if (!visShell || !visDoc || !codeShell || !btnCode || !btnVis || !ed) return;
 
     let viewMode = 'code'; // 'code' | 'visual'
@@ -35,7 +34,6 @@
       popCommitFn = null;
     }
     if (popCancel) popCancel.onclick = closeInlinePop;
-    if (popClose) popClose.onclick = closeInlinePop;
     document.addEventListener('click', (e) => {
       if (pop && pop.classList.contains('open') && !e.target.closest('#vis-inline-pop') && !e.target.closest('.vis-inline-math') && !e.target.closest('.vis-inline-disp-math') && !e.target.closest('.vis-chip') && !e.target.closest('.vis-inline-img')) {
         closeInlinePop();

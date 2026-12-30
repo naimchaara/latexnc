@@ -345,7 +345,6 @@
   }
   function closeTagModal() { if ($('tag-modal')) $('tag-modal').classList.remove('open'); editingTagId = ''; }
   if ($('btn-dash-new-tag')) $('btn-dash-new-tag').onclick = (e) => { e.stopPropagation(); openTagModal(null); };
-  if ($('btn-tag-m-close')) $('btn-tag-m-close').onclick = closeTagModal;
   if ($('btn-tag-m-cancel')) $('btn-tag-m-cancel').onclick = closeTagModal;
   if ($('tag-modal')) $('tag-modal').addEventListener('click', (e) => { if (e.target === $('tag-modal')) closeTagModal(); });
   if ($('btn-tag-m-save')) {
@@ -1023,7 +1022,7 @@
     $('btn-dp-confirm').style.display = 'inline-flex';
     $('del-proj-modal').classList.add('open');
   }
-  $('btn-dp-close').onclick = $('btn-dp-cancel').onclick = () => { $('del-proj-modal').classList.remove('open'); pendingDelRepos = []; };
+  $('btn-dp-cancel').onclick = () => { $('del-proj-modal').classList.remove('open'); pendingDelRepos = []; };
   $('btn-dp-confirm').onclick = async () => {
     const list = [...pendingDelRepos];
     $('del-proj-modal').classList.remove('open');
