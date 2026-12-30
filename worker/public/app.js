@@ -17247,19 +17247,48 @@ jobs:
     const video = $('landing-film-video');
     const btnClose = $('btn-film-close');
     if (!btnWatch || !modal || !video) return;
-    const FILM_SRC = '/latexnc-film.mp4';
+    const FILM_SRC = '/latexnc-film.mp4?v=2';
+    let primed = false;
+    const primeFilm = () => {
+      if (primed) return;
+      primed = true;
+      video.preload = 'auto';
+      if (!video.getAttribute('src')) {
+        video.setAttribute('src', FILM_SRC);
+        try { video.load(); } catch (_) {}
+      }
+    };
+    const revealWhenAdvancing = () => {
+      if (!modal.hidden && !video.paused && video.currentTime > 0.02) {
+        video.classList.add('is-playing');
+      }
+    };
+    video.addEventListener('timeupdate', revealWhenAdvancing);
+    // Warm up the first buffered frames when the user approaches the button so playback starts without stall
+    btnWatch.addEventListener('pointerenter', primeFilm, { once: true, passive: true });
+    btnWatch.addEventListener('touchstart', primeFilm, { once: true, passive: true });
+    btnWatch.addEventListener('focus', primeFilm, { once: true });
+
     const openFilm = () => {
-      if (!video.getAttribute('src')) video.setAttribute('src', FILM_SRC);
+      primeFilm();
+      video.classList.remove('is-playing');
       modal.hidden = false;
+      // Call play() synchronously inside the click gesture (required by iOS Safari);
+      // video stays hidden on pure #09090B black until frames are actively advancing (currentTime > 0.02)
       try {
-        video.currentTime = 0;
+        if (video.readyState >= 1) video.currentTime = 0;
         const p = video.play();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
-      } catch (_) {}
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => { video.classList.add('is-playing'); });
+        }
+      } catch (_) {
+        video.classList.add('is-playing');
+      }
       if (btnClose) btnClose.focus();
     };
     const closeFilm = () => {
       if (modal.hidden) return;
+      video.classList.remove('is-playing');
       try { video.pause(); video.currentTime = 0; } catch (_) {}
       modal.hidden = true;
       btnWatch.focus();
