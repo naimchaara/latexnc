@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
-<meta name="theme-color" content="#151A22" />
+<meta name="theme-color" content="#0A0E17" />
 <meta name="referrer" content="no-referrer" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://latex.ytotech.com https://texlive.net wss://broker.emqx.io:8084; frame-src 'self' blob: https://texlive.net; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://texlive.net;" />
 <title>LaTeXNC Web — Espace de collaboration privé</title>
@@ -14,94 +14,127 @@
 <link rel="apple-touch-icon" href="/favicon.png" />
 <link rel="stylesheet" href="/tokens.css" />
 <style>
-  /* LaTeXNC Ultra-Sober Design System — OpenAI / Anthropic / Google AI Studio inspired */
+  /* LaTeXNC Humanity Design System — Solar Sunset (Light) & Lunar Night-Earth (Dark) */
   :root, html[data-theme="dark"] {
-    --bg-1: #131519;
-    --bg-2: #191C22;
-    --bg-3: #22262F;
-    --bg-topbar: #131519;
-    --bg-sidebar: #16181D;
-    --bg-surface: #1C1F26;
-    --bg-surface-hover: #242832;
-    --bg-input: #16191F;
-    --border-1: rgba(255, 255, 255, 0.08);
-    --border-2: rgba(255, 255, 255, 0.14);
-    --text-1: #F3F4F6;
-    --text-2: #9CA3AF;
-    --text-3: #6B7280;
-    --brand-green: #3B82F6;
-    --brand-green-hover: #2563EB;
-    --brand-green-active: #1D4ED8;
-    --divider-hover: #3B82F6;
-    --accent: #3B82F6;
-    --ol-green: #3B82F6;
-    --ol-green-hover: #2563EB;
-    --ol-green-active: #1D4ED8;
-    --ol-green-soft: rgba(59, 130, 246, 0.14);
-    --ol-green-border: rgba(59, 130, 246, 0.34);
-    --ol-green-text: #60A5FA;
-    --accent-bg: rgba(59, 130, 246, 0.14);
-    --shadow-focus: 0 0 0 3px rgba(59, 130, 246, 0.16);
-    --tree-selected-bg: rgba(255, 255, 255, 0.08);
-    --tree-selected-text: #F9FAFB;
-    --tree-drop-bg: rgba(59, 130, 246, 0.14);
-    --tree-drop-border: #3B82F6;
-    --ed-synctex-jump: rgba(59, 130, 246, 0.24);
-    --checkbox-border: #4B5563;
+    --bg-1: #0A0E17;
+    --bg-2: #101623;
+    --bg-3: #172033;
+    --bg-topbar: #0C111C;
+    --bg-rail: #0B101A;
+    --bg-sidebar: #0D131F;
+    --bg-toolbar: #0D131F;
+    --bg-pdf-toolbar: #0D131F;
+    --bg-surface: #121928;
+    --bg-surface-hover: #192336;
+    --bg-input: #0E1421;
+    --bg-search: #161F31;
+    --border-1: rgba(176, 206, 250, 0.085);
+    --border-2: rgba(176, 206, 250, 0.155);
+    --divider-bg: rgba(176, 206, 250, 0.11);
+    --text-1: #ECF2FB;
+    --text-2: #96A6C0;
+    --text-3: #64748F;
+    --brand-green: #4684EC;
+    --brand-green-hover: #5A94F6;
+    --brand-green-active: #3872D6;
+    --divider-hover: #5B9BFF;
+    --accent: #5B9BFF;
+    --ol-green: #3E7CE6;
+    --ol-green-hover: #508BF0;
+    --ol-green-active: #326AD0;
+    --text-on-brand: #F8FBFF;
+    --ol-green-soft: rgba(91, 155, 255, 0.12);
+    --ol-green-border: rgba(91, 155, 255, 0.30);
+    --ol-green-text: #8ABAFF;
+    --accent-bg: rgba(91, 155, 255, 0.12);
+    --shadow-focus: 0 0 0 3px rgba(91, 155, 255, 0.22);
+    --tree-selected-bg: rgba(91, 155, 255, 0.13);
+    --tree-selected-text: #F3F7FF;
+    --tree-drop-bg: rgba(91, 155, 255, 0.15);
+    --tree-drop-border: #5B9BFF;
+    --ed-synctex-jump: rgba(91, 155, 255, 0.24);
+    --checkbox-border: rgba(176, 206, 250, 0.28);
+    --lnc-g1: #DCEBFF;
+    --lnc-g2: #72ACFF;
+    --lnc-g3: #2E64CC;
+    --lnc-g4: #18367A;
+    --lnc-rim: #C3DEFF;
+    --lnc-spark: #F5C792;
     --rad-md: 8px;
-    --rad-lg: 11px;
-    --rad-xl: 16px;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.24);
-    --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(255, 255, 255, 0.06);
-    --shadow-card: 0 16px 44px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.07);
+    --rad-lg: 12px;
+    --rad-xl: 18px;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(176, 206, 250, 0.07);
+    --shadow-card: 0 18px 46px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(176, 206, 250, 0.08);
   }
   html[data-theme="light"] {
-    --bg-1: #FAF9F6;
-    --bg-2: #F3F2ED;
-    --bg-3: #EAE8E1;
-    --bg-topbar: #FAF9F6;
-    --bg-sidebar: #F6F5F0;
-    --bg-surface: #FFFFFF;
-    --bg-surface-hover: #EFECE5;
-    --bg-input: #FFFFFF;
-    --border-1: #E6E4DD;
-    --border-2: #D6D3C9;
-    --text-1: #141413;
-    --text-2: #57554F;
-    --text-3: #85827A;
-    --brand-green: #2563EB;
-    --brand-green-hover: #1D4ED8;
-    --brand-green-active: #1E40AF;
-    --divider-hover: #2563EB;
-    --accent: #2563EB;
-    --ol-green: #2563EB;
-    --ol-green-hover: #1D4ED8;
-    --ol-green-active: #1E40AF;
-    --ol-green-soft: rgba(37, 99, 235, 0.08);
-    --ol-green-border: rgba(37, 99, 235, 0.26);
-    --ol-green-text: #1D4ED8;
-    --accent-bg: rgba(37, 99, 235, 0.08);
-    --shadow-focus: 0 0 0 3px rgba(37, 99, 235, 0.1);
-    --tree-selected-bg: rgba(20, 20, 19, 0.07);
-    --tree-selected-text: #141413;
-    --tree-drop-bg: rgba(37, 99, 235, 0.08);
-    --tree-drop-border: #2563EB;
-    --ed-synctex-jump: rgba(37, 99, 235, 0.18);
-    --checkbox-border: #C7C4BA;
+    --bg-1: #F6F1E9;
+    --bg-2: #EFE8DC;
+    --bg-3: #E6DDD0;
+    --bg-topbar: #F6F1E9;
+    --bg-rail: #F0E9DD;
+    --bg-sidebar: #F2ECE1;
+    --bg-toolbar: #F3EDE3;
+    --bg-pdf-toolbar: #F3EDE3;
+    --bg-surface: #FFFDF9;
+    --bg-surface-hover: #F7F1E7;
+    --bg-input: #FFFDF9;
+    --bg-search: #EFE8DC;
+    --border-1: rgba(70, 48, 30, 0.095);
+    --border-2: rgba(70, 48, 30, 0.165);
+    --divider-bg: rgba(70, 48, 30, 0.11);
+    --text-1: #1C1714;
+    --text-2: #62564C;
+    --text-3: #908275;
+    --brand-green: #C95626;
+    --brand-green-hover: #B3481C;
+    --brand-green-active: #9A3B15;
+    --divider-hover: #C95626;
+    --accent: #C95626;
+    --ol-green: #C95626;
+    --ol-green-hover: #B3481C;
+    --ol-green-active: #9A3B15;
+    --text-on-brand: #FFFDF9;
+    --ol-green-soft: rgba(201, 86, 38, 0.095);
+    --ol-green-border: rgba(201, 86, 38, 0.28);
+    --ol-green-text: #A84218;
+    --accent-bg: rgba(201, 86, 38, 0.095);
+    --shadow-focus: 0 0 0 3px rgba(201, 86, 38, 0.16);
+    --tree-selected-bg: rgba(201, 86, 38, 0.09);
+    --tree-selected-text: #1C1714;
+    --tree-drop-bg: rgba(201, 86, 38, 0.10);
+    --tree-drop-border: #C95626;
+    --ed-synctex-jump: rgba(201, 86, 38, 0.20);
+    --checkbox-border: rgba(70, 48, 30, 0.26);
+    --lnc-g1: #F4AF6C;
+    --lnc-g2: #DB652E;
+    --lnc-g3: #A63C16;
+    --lnc-g4: #70260C;
+    --lnc-rim: #F8C998;
+    --lnc-spark: #FFF3DE;
     --rad-md: 8px;
-    --rad-lg: 11px;
-    --rad-xl: 16px;
-    --shadow-sm: 0 1px 2px rgba(20, 20, 19, 0.04);
-    --shadow-md: 0 6px 20px rgba(20, 20, 19, 0.06), 0 1px 2px rgba(20, 20, 19, 0.04);
-    --shadow-card: 0 12px 36px rgba(20, 20, 19, 0.06), 0 1px 3px rgba(20, 20, 19, 0.04);
+    --rad-lg: 12px;
+    --rad-xl: 18px;
+    --shadow-sm: 0 1px 2px rgba(48, 30, 16, 0.05);
+    --shadow-md: 0 6px 20px rgba(48, 30, 16, 0.07), 0 1px 2px rgba(48, 30, 16, 0.04);
+    --shadow-card: 0 16px 40px rgba(48, 30, 16, 0.09), 0 1px 3px rgba(48, 30, 16, 0.04);
   }
+  .atmos-backdrop {
+    position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
+  }
+  .atmos-svg { width: 100%; height: 100%; display: block; }
+  .atmos-solar { display: none; }
+  .atmos-lunar { display: block; }
+  html[data-theme="light"] .atmos-solar { display: block; }
+  html[data-theme="light"] .atmos-lunar { display: none; }
+  .lnc-emblem { display: block; flex-shrink: 0; }
   .brand-mark {
     display: inline-flex; align-items: center; gap: 6px;
     flex-shrink: 0; color: var(--text-1); user-select: none;
     padding: 0 2px;
   }
   .brand-mark svg { display: block; }
-  input[type="checkbox"] { accent-color: #2B7DE9; }
+  input[type="checkbox"] { accent-color: var(--accent); }
 
   * { box-sizing: border-box; }
   html, body {
@@ -198,44 +231,70 @@
     object-fit: cover; background: var(--bg-3); border: 1px solid var(--border-1);
   }
 
-  /* Landing / Login Screen (Ultra-sober OpenAI / Anthropic / Google AI Studio aesthetic with tactile 3D depth) */
+  /* Landing / Login Screen — Continuous Solar Sunset / Lunar Night-Earth Atmosphere + Tactile Folio Card */
   #landing-view {
     position: relative; height: 100%; overflow-y: auto;
     display: flex; align-items: center; justify-content: center; padding: var(--sp-6);
-    background-color: var(--bg-1);
-    background-image:
-      radial-gradient(ellipse 68% 50% at 50% 0%, rgba(59, 130, 246, 0.07), transparent 68%),
-      linear-gradient(to right, rgba(128, 128, 128, 0.045) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(128, 128, 128, 0.045) 1px, transparent 1px);
-    background-size: 100% 100%, 28px 28px, 28px 28px;
+    background: linear-gradient(160deg, #070B13 0%, #0C1322 52%, #080C15 100%);
+  }
+  html[data-theme="light"] #landing-view {
+    background: linear-gradient(155deg, #FBF6EE 0%, #F5ECE0 52%, #F1E4D5 100%);
   }
   .landing-card {
-    width: 100%; max-width: 440px;
-    background: var(--bg-surface); border: 1px solid var(--border-2);
-    border-radius: 22px; padding: 40px 32px 32px;
+    position: relative; z-index: 1;
+    width: 100%; max-width: 444px;
+    background:
+      linear-gradient(90deg, rgba(4, 8, 16, 0.36) 0px, rgba(4, 8, 16, 0.08) 12px, transparent 28px),
+      var(--bg-surface);
+    border: 1px solid rgba(176, 206, 250, 0.14);
+    border-left: 1px solid rgba(176, 206, 250, 0.22);
+    border-radius: 20px; padding: 40px 32px 32px;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.09),
-      0 2px 4px rgba(0, 0, 0, 0.14),
-      0 24px 56px -16px rgba(0, 0, 0, 0.42);
+      inset 1px 0 0 rgba(196, 222, 255, 0.07),
+      inset 10px 0 18px -14px rgba(0, 0, 0, 0.62),
+      inset 0 1px 0 rgba(210, 230, 255, 0.10),
+      0 2px 0 -1px #0D1422,
+      0 2px 0 0 rgba(176, 206, 250, 0.09),
+      0 5px 0 -2px #090E19,
+      0 5px 0 -1px rgba(176, 206, 250, 0.06),
+      0 12px 28px -8px rgba(0, 0, 0, 0.48),
+      0 36px 80px -22px rgba(0, 0, 0, 0.78);
     display: flex; flex-direction: column; gap: 24px;
   }
   html[data-theme="light"] .landing-card {
+    background:
+      linear-gradient(90deg, rgba(140, 102, 70, 0.05) 0px, rgba(140, 102, 70, 0.012) 12px, transparent 28px),
+      var(--bg-surface);
+    border: 1px solid rgba(72, 50, 32, 0.14);
+    border-left: 1px solid rgba(72, 50, 32, 0.22);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.95),
-      0 2px 6px rgba(20, 20, 19, 0.05),
-      0 24px 52px -18px rgba(20, 20, 19, 0.12);
+      inset 1px 0 0 rgba(255, 255, 255, 0.9),
+      inset 10px 0 16px -14px rgba(84, 52, 28, 0.20),
+      inset 0 1px 0 #FFFFFF,
+      0 2px 0 -1px #F3ECE0,
+      0 2px 0 0 rgba(72, 50, 32, 0.11),
+      0 5px 0 -2px #EAE1D2,
+      0 5px 0 -1px rgba(72, 50, 32, 0.08),
+      0 10px 22px -8px rgba(56, 34, 16, 0.09),
+      0 30px 66px -20px rgba(56, 34, 16, 0.18);
   }
   .landing-hero {
     display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px;
   }
   .landing-logo {
     color: var(--text-1); padding: 11px; border-radius: 16px;
-    background: var(--bg-2); border: 1px solid var(--border-2);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px -6px rgba(0, 0, 0, 0.28);
+    background: linear-gradient(160deg, #162033 0%, #0D1422 100%);
+    border: 1px solid rgba(176, 206, 250, 0.16);
+    box-shadow:
+      inset 0 1px 0 rgba(210, 230, 255, 0.12),
+      0 8px 20px -8px rgba(0, 0, 0, 0.52);
   }
   html[data-theme="light"] .landing-logo {
-    background: #FFFFFF;
-    box-shadow: inset 0 1px 0 #FFFFFF, 0 6px 18px -8px rgba(20, 20, 19, 0.14);
+    background: linear-gradient(160deg, #FFFDF9 0%, #F5EDE2 100%);
+    border-color: rgba(72, 50, 32, 0.14);
+    box-shadow:
+      inset 0 1px 0 #FFFFFF,
+      0 8px 20px -8px rgba(72, 42, 20, 0.16);
   }
   .landing-title {
     margin: 2px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -0.025em; color: var(--text-1);
@@ -248,13 +307,27 @@
   .landing-cta {
     width: 100%; height: 42px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
     letter-spacing: -0.01em; gap: 9px;
-    background: var(--text-1); border-color: var(--text-1); color: var(--bg-surface);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 12px -3px rgba(0, 0, 0, 0.3);
-    transition: opacity .15s ease, transform .12s ease, box-shadow .15s ease;
+    background: linear-gradient(180deg, #F5F9FF 0%, #E3EEFD 100%);
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    color: #0B101A;
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 6px 18px -6px rgba(0, 0, 0, 0.45);
+    transition: opacity .15s ease, transform .14s var(--ease-out-strong, ease), box-shadow .16s ease;
   }
   .landing-cta:hover:not(:disabled) {
-    background: var(--text-1); border-color: var(--text-1); color: var(--bg-surface);
-    opacity: 0.9; transform: translateY(-1px);
+    background: linear-gradient(180deg, #FFFFFF 0%, #ECF3FE 100%);
+    border-color: rgba(176, 206, 250, 0.7); color: #0B101A;
+    transform: translateY(-1px);
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 10px 24px -8px rgba(70, 132, 236, 0.36);
+  }
+  html[data-theme="light"] .landing-cta {
+    background: linear-gradient(180deg, #27201C 0%, #17120F 100%);
+    border-color: #17120F; color: #FFFDF9;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 18px -6px rgba(48, 28, 14, 0.32);
+  }
+  html[data-theme="light"] .landing-cta:hover:not(:disabled) {
+    background: linear-gradient(180deg, #342A24 0%, #1F1814 100%);
+    border-color: #1F1814; color: #FFFDF9;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 24px -8px rgba(201, 86, 38, 0.28);
   }
   .landing-cta:active:not(:disabled) { transform: translateY(0.5px); }
   .landing-note {
@@ -1812,20 +1885,35 @@
   .dash-theme-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
   .dash-main {
     flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column;
-    background-color: var(--bg-1);
-    background-image:
-      radial-gradient(ellipse 60% 35% at 50% 0%, rgba(59, 130, 246, 0.04), transparent 70%),
-      linear-gradient(to right, rgba(128, 128, 128, 0.03) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(128, 128, 128, 0.03) 1px, transparent 1px);
-    background-size: 100% 100%, 28px 28px, 28px 28px;
+    background: transparent;
+  }
+  .dash-main .scroll-pad {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 48px 36px 76px;
+    gap: 20px;
+  }
+  @media (max-width: 780px) {
+    .dash-main .scroll-pad { padding: 24px 16px 44px; }
   }
 
 
   /* --- App shell: persistent modern left column (hidden inside editor) --- */
   #app-view { flex-direction: row; }
-  #app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; }
+  #app-main {
+    flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%;
+    position: relative;
+    background: linear-gradient(160deg, #070B13 0%, #0C1322 52%, #080C15 100%);
+  }
+  html[data-theme="light"] #app-main {
+    background: linear-gradient(155deg, #FBF6EE 0%, #F5ECE0 52%, #F1E4D5 100%);
+  }
   #app-view.in-editor #dash-side { display: none; }
+  #app-view.in-editor .app-atmos { display: none; }
+  #app-view.in-editor #app-main { background: var(--bg-1); }
   #app-view:not(.in-editor) #dash-side { animation: emilSideIn 180ms var(--ease-out-strong); }
+  #panel-projects, #panel-requests, #panel-admin { position: relative; z-index: 1; background: transparent; }
+  #panel-editor { position: relative; z-index: 2; background: var(--bg-1); }
   .topbar { display: none !important; }
   .dash-brand {
     display: flex; align-items: center; gap: 9px; padding: 6px 9px 14px; color: var(--text-1);
@@ -1834,11 +1922,20 @@
     font-size: 15px; font-weight: 650; letter-spacing: -0.025em; color: var(--text-1);
   }
   .dash-badge {
-    margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px;
-    background: var(--ol-green); color: #fff; font-size: 10.5px; font-weight: 700;
-    display: inline-flex; align-items: center; justify-content: center;
+    margin-left: auto; min-width: 19px; height: 18px; padding: 0 5.5px; border-radius: 5px;
+    background: color-mix(in srgb, var(--text-2) 10%, transparent);
+    color: var(--text-2); border: 1px solid var(--border-1);
+    font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0;
+    line-height: 1; display: inline-flex; align-items: center; justify-content: center;
+    transition: background var(--tr-fast), color var(--tr-fast), border-color var(--tr-fast);
   }
-  .dash-nav-btn.active .dash-badge { background: #fff; color: var(--ol-green); }
+  .dash-nav-btn:hover .dash-badge {
+    color: var(--text-1); border-color: var(--border-2);
+  }
+  .dash-nav-btn.active .dash-badge,
+  #dash-req-badge {
+    background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border);
+  }
   .dash-side-footer { flex-direction: column; align-items: stretch; gap: 8px; }
   .dash-side .lang-sel { width: 100%; height: 30px; }
   @media (max-width: 780px) {
@@ -1875,53 +1972,108 @@
   }
   .btn:hover:not(:disabled) { transform: translateY(-0.5px); }
   .btn:active:not(:disabled) { transform: translateY(0.5px); }
-  .card, .proj-table {
-    border-radius: 14px; border: 1px solid var(--border-2); background: var(--bg-surface);
+  .card {
+    border-radius: 15px; border: 1px solid var(--border-2); background: var(--bg-surface);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.06),
-      0 2px 6px rgba(0, 0, 0, 0.14),
-      0 14px 32px -16px rgba(0, 0, 0, 0.34);
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 2px 6px rgba(0, 0, 0, 0.16),
+      0 18px 38px -18px rgba(0, 0, 0, 0.42);
   }
-  html[data-theme="light"] .card,
-  html[data-theme="light"] .proj-table {
+  html[data-theme="light"] .card {
     box-shadow:
       inset 0 1px 0 #FFFFFF,
-      0 1px 3px rgba(20, 20, 19, 0.05),
-      0 14px 30px -16px rgba(20, 20, 19, 0.1);
+      0 1px 3px rgba(24, 23, 21, 0.05),
+      0 16px 34px -18px rgba(24, 23, 21, 0.12);
   }
-  .proj-tr { border-bottom: 1px solid color-mix(in srgb, var(--border-1) 70%, transparent); transition: background 140ms ease; }
+  /* Floating archival notebook ("cahier") surface for project list — discreet stacked pages + realistic directional shadow */
+  #proj-view-title {
+    font-size: 22px !important; font-weight: 650; letter-spacing: -0.025em !important;
+  }
+  #proj-search {
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14), 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+  html[data-theme="light"] #proj-search {
+    box-shadow: inset 0 1px 2px rgba(56, 34, 16, 0.04), 0 1px 2px rgba(56, 34, 16, 0.04);
+  }
+  .proj-table {
+    border-radius: 16px;
+    border: 1px solid rgba(176, 206, 250, 0.13);
+    border-left: 1px solid rgba(176, 206, 250, 0.21);
+    background:
+      linear-gradient(90deg, rgba(4, 8, 16, 0.40) 0px, rgba(4, 8, 16, 0.10) 14px, transparent 34px),
+      var(--bg-surface);
+    box-shadow:
+      inset 1px 0 0 rgba(196, 222, 255, 0.07),
+      inset 12px 0 20px -14px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 rgba(210, 230, 255, 0.09),
+      0 2px 0 -1px #0D1422,
+      0 2px 0 0 rgba(176, 206, 250, 0.09),
+      0 5px 0 -2px #090E19,
+      0 5px 0 -1px rgba(176, 206, 250, 0.06),
+      0 10px 24px -6px rgba(0, 0, 0, 0.46),
+      0 34px 74px -20px rgba(0, 0, 0, 0.74);
+  }
+  html[data-theme="light"] .proj-table {
+    border: 1px solid rgba(72, 50, 32, 0.14);
+    border-left: 1px solid rgba(72, 50, 32, 0.22);
+    background:
+      linear-gradient(90deg, rgba(145, 108, 76, 0.055) 0px, rgba(145, 108, 76, 0.015) 14px, transparent 32px),
+      var(--bg-surface);
+    box-shadow:
+      inset 1px 0 0 rgba(255, 255, 255, 0.88),
+      inset 10px 0 18px -14px rgba(84, 52, 28, 0.22),
+      inset 0 1px 0 #FFFFFF,
+      0 2px 0 -1px #F3ECE0,
+      0 2px 0 0 rgba(72, 50, 32, 0.11),
+      0 5px 0 -2px #EAE1D2,
+      0 5px 0 -1px rgba(72, 50, 32, 0.08),
+      0 10px 20px -6px rgba(56, 34, 16, 0.08),
+      0 30px 64px -18px rgba(56, 34, 16, 0.17);
+  }
+  .proj-th {
+    height: 40px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.045em;
+    color: var(--text-3);
+    background: color-mix(in srgb, var(--bg-2) 55%, var(--bg-surface));
+    border-bottom: 1px solid var(--border-2);
+  }
+  .proj-tr {
+    min-height: 49px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border-1) 85%, transparent);
+    transition: background 140ms ease;
+  }
   .proj-tr:last-child { border-bottom: none; }
   .proj-tr:hover { background: var(--bg-surface-hover); }
   .proj-tr button { transition: opacity 150ms ease, color 150ms ease, background 150ms ease; }
   .pill, .badge, .pill-priv { border-radius: 9999px; }
-  .pill-write { background: rgba(34, 197, 94, 0.12); color: #4ADE80; border-color: rgba(34, 197, 94, 0.25); }
-  .pill-owner { background: rgba(168, 85, 247, 0.12); color: #C4A1FF; border-color: rgba(168, 85, 247, 0.25); }
-  .pill-read { background: rgba(245, 158, 11, 0.12); color: #FBBF24; border-color: rgba(245, 158, 11, 0.25); }
-  .pill-priv { background: rgba(148, 163, 184, 0.12); border-color: rgba(148, 163, 184, 0.25); }
-  html[data-theme="light"] .pill-write { color: #15803D; }
-  html[data-theme="light"] .pill-owner { color: #7E22CE; }
-  html[data-theme="light"] .pill-read { color: #B45309; }
-  html[data-theme="light"] .pill-priv { color: #475569; }
+  .pill-write { background: rgba(34, 197, 94, 0.11); color: #5AE08C; border-color: rgba(34, 197, 94, 0.24); }
+  .pill-owner { background: var(--ol-green-soft); color: var(--ol-green-text); border-color: var(--ol-green-border); }
+  .pill-read { background: rgba(245, 158, 11, 0.12); color: #F5BC52; border-color: rgba(245, 158, 11, 0.24); }
+  .pill-priv { background: color-mix(in srgb, var(--text-2) 10%, transparent); color: var(--text-2); border-color: var(--border-1); }
+  html[data-theme="light"] .pill-write { color: #16793C; }
+  html[data-theme="light"] .pill-read { color: #A65A0A; }
   .dash-nav-btn { position: relative; transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 140ms var(--ease-out-strong, ease); }
   .dash-nav-btn.active {
     background: var(--bg-surface); color: var(--text-1); font-weight: 600;
     border-color: var(--border-2);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.16);
+    box-shadow: inset 0 1px 0 rgba(210, 230, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.24);
   }
   html[data-theme="light"] .dash-nav-btn.active {
-    box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 6px rgba(20, 20, 19, 0.06);
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 6px rgba(56, 34, 16, 0.06);
   }
   .dash-nav-btn.active::before {
     content: ""; position: absolute; left: -10px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent);
   }
-  .dash-nav-btn.active .dash-badge { background: var(--accent); color: #fff; }
   .btn-ol {
-    background: var(--accent); border-color: var(--accent); color: #fff;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 8px -2px rgba(37, 99, 235, 0.45);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(0, 0, 0, 0.05) 100%), var(--ol-green);
+    border-color: var(--ol-green); color: var(--text-on-brand);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 8px -2px rgba(0, 0, 0, 0.30);
   }
   .btn-ol:hover:not(:disabled) {
-    background: var(--ol-green-hover); border-color: var(--ol-green-hover);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 12px -2px rgba(37, 99, 235, 0.55);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(0, 0, 0, 0.03) 100%), var(--ol-green-hover);
+    border-color: var(--ol-green-hover); color: var(--text-on-brand);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 6px 16px -4px color-mix(in srgb, var(--accent) 42%, rgba(0, 0, 0, 0.35));
   }
 
   /* --- Icon-only theme toggle (Overleaf-style, bottom-left) --- */
@@ -2825,12 +2977,124 @@
 </head>
 <body>
 
-<!-- 1. LANDING & LOGIN (ULTRA-SOBER OPENAI / ANTHROPIC / GOOGLE AI STUDIO STYLE) -->
+<!-- 1. LANDING & LOGIN (HUMANITY HORIZON — SOLAR SUNSET LIGHT / LUNAR NIGHT-EARTH DARK) -->
 <div id="landing-view">
+  <div class="atmos-backdrop landing-atmos" aria-hidden="true">
+    <svg class="atmos-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none">
+      <defs>
+        <radialGradient id="ls-sun-bloom" cx="80%" cy="6%" r="64%">
+          <stop offset="0%" stop-color="#E8894A" stop-opacity="0.22"/>
+          <stop offset="38%" stop-color="#F0B17A" stop-opacity="0.11"/>
+          <stop offset="72%" stop-color="#F4D5B6" stop-opacity="0.04"/>
+          <stop offset="100%" stop-color="#F6F1E9" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="ls-warm-low" cx="18%" cy="94%" r="58%">
+          <stop offset="0%" stop-color="#D9743B" stop-opacity="0.13"/>
+          <stop offset="50%" stop-color="#E8B288" stop-opacity="0.05"/>
+          <stop offset="100%" stop-color="#F6F1E9" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="ls-limb" x1="120" y1="840" x2="1320" y2="840" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#D96A2B" stop-opacity="0"/>
+          <stop offset="28%" stop-color="#DF7C3E" stop-opacity="0.34"/>
+          <stop offset="54%" stop-color="#F3B878" stop-opacity="0.72"/>
+          <stop offset="78%" stop-color="#D96A2B" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="#D96A2B" stop-opacity="0"/>
+        </linearGradient>
+        <radialGradient id="ls-flare" cx="760" cy="798" r="145" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#FFF5E2" stop-opacity="0.88"/>
+          <stop offset="22%" stop-color="#F2A45E" stop-opacity="0.34"/>
+          <stop offset="60%" stop-color="#DE783B" stop-opacity="0.08"/>
+          <stop offset="100%" stop-color="#DE783B" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="ll-rayleigh" cx="78%" cy="10%" r="64%">
+          <stop offset="0%" stop-color="#4A89F2" stop-opacity="0.18"/>
+          <stop offset="42%" stop-color="#3566C4" stop-opacity="0.08"/>
+          <stop offset="100%" stop-color="#0A0E17" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="ll-moonwash" cx="18%" cy="88%" r="58%">
+          <stop offset="0%" stop-color="#79AEFF" stop-opacity="0.12"/>
+          <stop offset="52%" stop-color="#3B6AC0" stop-opacity="0.04"/>
+          <stop offset="100%" stop-color="#0A0E17" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="ll-airglow" x1="80" y1="840" x2="1360" y2="840" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#3C76DB" stop-opacity="0"/>
+          <stop offset="26%" stop-color="#5B9BFF" stop-opacity="0.38"/>
+          <stop offset="52%" stop-color="#BED9FF" stop-opacity="0.72"/>
+          <stop offset="76%" stop-color="#4C86E8" stop-opacity="0.34"/>
+          <stop offset="100%" stop-color="#3C76DB" stop-opacity="0"/>
+        </linearGradient>
+        <radialGradient id="ll-city" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#F6CA8E" stop-opacity="0.32"/>
+          <stop offset="50%" stop-color="#E59B56" stop-opacity="0.09"/>
+          <stop offset="100%" stop-color="#E59B56" stop-opacity="0"/>
+        </radialGradient>
+        <filter id="l-blur-lg" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="16"/></filter>
+      </defs>
+      <g class="atmos-solar">
+        <rect width="1440" height="900" fill="url(#ls-sun-bloom)"/>
+        <rect width="1440" height="900" fill="url(#ls-warm-low)"/>
+        <ellipse cx="720" cy="1160" rx="1120" ry="430" stroke="#9B5C34" stroke-opacity="0.055" stroke-width="0.9"/>
+        <ellipse cx="720" cy="1210" rx="1240" ry="490" stroke="#9B5C34" stroke-opacity="0.04" stroke-width="0.75" stroke-dasharray="3 9"/>
+        <path d="M-140 945 Q740 650 1580 945" stroke="url(#ls-limb)" stroke-width="26" filter="url(#l-blur-lg)" opacity="0.38"/>
+        <path d="M-140 945 Q740 650 1580 945" stroke="url(#ls-limb)" stroke-width="1.2" opacity="0.65"/>
+        <circle cx="760" cy="798" r="145" fill="url(#ls-flare)"/>
+        <circle cx="760" cy="798" r="2.2" fill="#FFF9EE" opacity="0.9"/>
+      </g>
+      <g class="atmos-lunar">
+        <rect width="1440" height="900" fill="url(#ll-rayleigh)"/>
+        <rect width="1440" height="900" fill="url(#ll-moonwash)"/>
+        <circle cx="195" cy="145" r="0.8" fill="#DCEAFF" opacity="0.36"/><circle cx="318" cy="92" r="0.65" fill="#BBD5FF" opacity="0.28"/>
+        <circle cx="482" cy="176" r="0.7" fill="#F5E4C8" opacity="0.26"/><circle cx="645" cy="74" r="0.9" fill="#DCEAFF" opacity="0.32"/>
+        <circle cx="892" cy="118" r="0.75" fill="#BBD5FF" opacity="0.34"/><circle cx="1074" cy="86" r="0.65" fill="#F5E4C8" opacity="0.25"/>
+        <circle cx="1220" cy="162" r="0.85" fill="#DCEAFF" opacity="0.32"/><circle cx="1340" cy="242" r="0.7" fill="#BBD5FF" opacity="0.24"/>
+        <circle cx="122" cy="312" r="0.65" fill="#DCEAFF" opacity="0.22"/><circle cx="1290" cy="410" r="0.75" fill="#DCEAFF" opacity="0.25"/>
+        <circle cx="240" cy="120" r="320" stroke="#9AC2FF" stroke-opacity="0.042" stroke-width="0.8"/>
+        <circle cx="210" cy="90" r="460" stroke="#9AC2FF" stroke-opacity="0.03" stroke-width="0.7" stroke-dasharray="2 10"/>
+        <path d="M-140 950 Q730 658 1580 950 L1580 960 L-140 960 Z" fill="#050810" fill-opacity="0.62"/>
+        <path d="M-140 950 Q730 658 1580 950" stroke="url(#ll-airglow)" stroke-width="22" filter="url(#l-blur-lg)" opacity="0.45"/>
+        <path d="M-140 950 Q730 658 1580 950" stroke="url(#ll-airglow)" stroke-width="1.25" opacity="0.74"/>
+        <ellipse cx="445" cy="865" rx="46" ry="14" fill="url(#ll-city)"/><ellipse cx="860" cy="848" rx="54" ry="15" fill="url(#ll-city)"/>
+        <circle cx="432" cy="864" r="1.05" fill="#F8D29D" opacity="0.52"/><circle cx="444" cy="861" r="0.85" fill="#FCE5BE" opacity="0.44"/>
+        <circle cx="456" cy="868" r="0.7" fill="#F2BA78" opacity="0.38"/><circle cx="468" cy="866" r="0.6" fill="#F8D29D" opacity="0.32"/>
+        <circle cx="842" cy="848" r="0.95" fill="#FCE5BE" opacity="0.50"/><circle cx="855" cy="845" r="1.1" fill="#F8D29D" opacity="0.56"/>
+        <circle cx="870" cy="850" r="0.8" fill="#F2BA78" opacity="0.42"/><circle cx="886" cy="854" r="0.65" fill="#F8D29D" opacity="0.32"/>
+        <circle cx="1095" cy="872" r="0.85" fill="#F8D29D" opacity="0.38"/><circle cx="1108" cy="876" r="0.65" fill="#F2BA78" opacity="0.28"/>
+      </g>
+    </svg>
+  </div>
   <div class="landing-card">
     <div class="landing-hero">
       <span class="brand-mark landing-logo notranslate" translate="no" aria-label="LaTeXNC">
-        <svg width="46" height="46" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M5 4.5C5 3.67 5.67 3 6.5 3H21.5C22.33 3 23 3.67 23 4.5V9.2L9.4 17.8C7.1 19.25 5 17.6 5 14.9V4.5Z" fill="currentColor"/><path d="M23 23.5C23 24.33 22.33 25 21.5 25H6.5C5.67 25 5 24.33 5 23.5V18.8L18.6 10.2C20.9 8.75 23 10.4 23 13.1V23.5Z" fill="currentColor" fill-opacity="0.52"/></svg>
+        <svg class="lnc-emblem" width="46" height="46" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="lnc-la-l" x1="17" y1="5" x2="8" y2="23" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" style="stop-color:var(--lnc-g1)"/>
+              <stop offset="46%" style="stop-color:var(--lnc-g2)"/>
+              <stop offset="100%" style="stop-color:var(--lnc-g3)"/>
+            </linearGradient>
+            <linearGradient id="lnc-la-r" x1="19" y1="5" x2="29" y2="23" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" style="stop-color:var(--lnc-g2)"/>
+              <stop offset="56%" style="stop-color:var(--lnc-g3)"/>
+              <stop offset="100%" style="stop-color:var(--lnc-g4)"/>
+            </linearGradient>
+            <linearGradient id="lnc-la-arc" x1="4" y1="27" x2="32" y2="27" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" style="stop-color:var(--lnc-g3);stop-opacity:0.45"/>
+              <stop offset="50%" style="stop-color:var(--lnc-rim);stop-opacity:0.98"/>
+              <stop offset="100%" style="stop-color:var(--lnc-g3);stop-opacity:0.45"/>
+            </linearGradient>
+            <radialGradient id="lnc-la-gl" cx="18" cy="22.8" r="5.6" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" style="stop-color:var(--lnc-spark);stop-opacity:0.92"/>
+              <stop offset="42%" style="stop-color:var(--lnc-g2);stop-opacity:0.32"/>
+              <stop offset="100%" style="stop-color:var(--lnc-g2);stop-opacity:0"/>
+            </radialGradient>
+          </defs>
+          <circle cx="18" cy="22.8" r="5.6" fill="url(#lnc-la-gl)"/>
+          <path d="M17.25 5.4C13.2 10.7 9.9 16.4 7.7 22.7C11.3 21.8 14.3 21.2 16.65 21.15L17.25 5.4Z" fill="url(#lnc-la-l)"/>
+          <path d="M18.75 5.4L19.35 21.15C21.7 21.2 24.7 21.8 28.3 22.7C26.1 16.4 22.8 10.7 18.75 5.4Z" fill="url(#lnc-la-r)"/>
+          <path d="M18.75 5.4L22.5 18.2L19.35 21.15Z" fill="#000" fill-opacity="0.14"/>
+          <path d="M4.8 27.6Q18 20.8 31.2 27.6Q18 24.2 4.8 27.6Z" fill="url(#lnc-la-arc)"/>
+          <circle cx="18" cy="22.6" r="1.35" style="fill:var(--lnc-spark)"/>
+        </svg>
       </span>
       <h1 class="landing-title">Éditeur LaTeX collaboratif</h1>
       <p class="landing-sub" id="login-desc">Hub <strong id="land-org">...</strong> · Projets privés GitHub, compilation rapide et assistant IA intégré.</p>
@@ -2876,7 +3140,17 @@
 <div id="app-view">
   <div class="topbar">
     <span class="brand-mark notranslate" translate="no" aria-label="LaTeXNC" title="LaTeXNC">
-      <svg width="24" height="24" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M5 4.5C5 3.67 5.67 3 6.5 3H21.5C22.33 3 23 3.67 23 4.5V9.2L9.4 17.8C7.1 19.25 5 17.6 5 14.9V4.5Z" fill="currentColor"/><path d="M23 23.5C23 24.33 22.33 25 21.5 25H6.5C5.67 25 5 24.33 5 23.5V18.8L18.6 10.2C20.9 8.75 23 10.4 23 13.1V23.5Z" fill="currentColor" fill-opacity="0.52"/></svg>
+      <svg class="lnc-emblem" width="24" height="24" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="lnc-tb-l" x1="17" y1="5" x2="8" y2="23" gradientUnits="userSpaceOnUse"><stop offset="0%" style="stop-color:var(--lnc-g1)"/><stop offset="46%" style="stop-color:var(--lnc-g2)"/><stop offset="100%" style="stop-color:var(--lnc-g3)"/></linearGradient>
+          <linearGradient id="lnc-tb-r" x1="19" y1="5" x2="29" y2="23" gradientUnits="userSpaceOnUse"><stop offset="0%" style="stop-color:var(--lnc-g2)"/><stop offset="56%" style="stop-color:var(--lnc-g3)"/><stop offset="100%" style="stop-color:var(--lnc-g4)"/></linearGradient>
+          <linearGradient id="lnc-tb-arc" x1="4" y1="27" x2="32" y2="27" gradientUnits="userSpaceOnUse"><stop offset="0%" style="stop-color:var(--lnc-g3);stop-opacity:0.45"/><stop offset="50%" style="stop-color:var(--lnc-rim);stop-opacity:0.98"/><stop offset="100%" style="stop-color:var(--lnc-g3);stop-opacity:0.45"/></linearGradient>
+        </defs>
+        <path d="M17.25 5.4C13.2 10.7 9.9 16.4 7.7 22.7C11.3 21.8 14.3 21.2 16.65 21.15L17.25 5.4Z" fill="url(#lnc-tb-l)"/>
+        <path d="M18.75 5.4L19.35 21.15C21.7 21.2 24.7 21.8 28.3 22.7C26.1 16.4 22.8 10.7 18.75 5.4Z" fill="url(#lnc-tb-r)"/>
+        <path d="M4.8 27.6Q18 20.8 31.2 27.6Q18 24.2 4.8 27.6Z" fill="url(#lnc-tb-arc)"/>
+        <circle cx="18" cy="22.6" r="1.4" style="fill:var(--lnc-spark)"/>
+      </svg>
     </span>
     <div class="tabs">
       <button class="tab active" data-tab="projects"><svg class="ui-ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Mes projets</button>
@@ -2888,7 +3162,20 @@
   </div>
   <aside class="dash-side" id="dash-side" aria-label="Navigation">
     <div class="dash-brand notranslate" translate="no" title="LaTeXNC">
-      <svg width="24" height="24" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M5 4.5C5 3.67 5.67 3 6.5 3H21.5C22.33 3 23 3.67 23 4.5V9.2L9.4 17.8C7.1 19.25 5 17.6 5 14.9V4.5Z" fill="currentColor"/><path d="M23 23.5C23 24.33 22.33 25 21.5 25H6.5C5.67 25 5 24.33 5 23.5V18.8L18.6 10.2C20.9 8.75 23 10.4 23 13.1V23.5Z" fill="currentColor" fill-opacity="0.52"/></svg>
+      <svg class="lnc-emblem" width="26" height="26" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="lnc-sb-l" x1="17" y1="5" x2="8" y2="23" gradientUnits="userSpaceOnUse"><stop offset="0%" style="stop-color:var(--lnc-g1)"/><stop offset="46%" style="stop-color:var(--lnc-g2)"/><stop offset="100%" style="stop-color:var(--lnc-g3)"/></linearGradient>
+          <linearGradient id="lnc-sb-r" x1="19" y1="5" x2="29" y2="23" gradientUnits="userSpaceOnUse"><stop offset="0%" style="stop-color:var(--lnc-g2)"/><stop offset="56%" style="stop-color:var(--lnc-g3)"/><stop offset="100%" style="stop-color:var(--lnc-g4)"/></linearGradient>
+          <linearGradient id="lnc-sb-arc" x1="4" y1="27" x2="32" y2="27" gradientUnits="userSpaceOnUse"><stop offset="0%" style="stop-color:var(--lnc-g3);stop-opacity:0.45"/><stop offset="50%" style="stop-color:var(--lnc-rim);stop-opacity:0.98"/><stop offset="100%" style="stop-color:var(--lnc-g3);stop-opacity:0.45"/></linearGradient>
+          <radialGradient id="lnc-sb-gl" cx="18" cy="22.8" r="5.4" gradientUnits="userSpaceOnUse"><stop offset="0%" style="stop-color:var(--lnc-spark);stop-opacity:0.88"/><stop offset="45%" style="stop-color:var(--lnc-g2);stop-opacity:0.28"/><stop offset="100%" style="stop-color:var(--lnc-g2);stop-opacity:0"/></radialGradient>
+        </defs>
+        <circle cx="18" cy="22.8" r="5.4" fill="url(#lnc-sb-gl)"/>
+        <path d="M17.25 5.4C13.2 10.7 9.9 16.4 7.7 22.7C11.3 21.8 14.3 21.2 16.65 21.15L17.25 5.4Z" fill="url(#lnc-sb-l)"/>
+        <path d="M18.75 5.4L19.35 21.15C21.7 21.2 24.7 21.8 28.3 22.7C26.1 16.4 22.8 10.7 18.75 5.4Z" fill="url(#lnc-sb-r)"/>
+        <path d="M18.75 5.4L22.5 18.2L19.35 21.15Z" fill="#000" fill-opacity="0.14"/>
+        <path d="M4.8 27.6Q18 20.8 31.2 27.6Q18 24.2 4.8 27.6Z" fill="url(#lnc-sb-arc)"/>
+        <circle cx="18" cy="22.6" r="1.35" style="fill:var(--lnc-spark)"/>
+      </svg>
       <span class="dash-brand-name">LaTeXNC</span>
     </div>
     <button class="dash-nav-btn active" type="button" data-dash-view="projects" data-dash-filter="all">
@@ -2956,6 +3243,88 @@
     </div>
   </aside>
   <div id="app-main">
+    <div class="atmos-backdrop app-atmos" aria-hidden="true">
+      <svg class="atmos-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none">
+        <defs>
+          <radialGradient id="ds-sun-bloom" cx="84%" cy="4%" r="68%">
+            <stop offset="0%" stop-color="#E68342" stop-opacity="0.19"/>
+            <stop offset="36%" stop-color="#F0B17A" stop-opacity="0.10"/>
+            <stop offset="70%" stop-color="#F4D7BA" stop-opacity="0.035"/>
+            <stop offset="100%" stop-color="#F6F1E9" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="ds-warm-low" cx="14%" cy="92%" r="58%">
+            <stop offset="0%" stop-color="#D77036" stop-opacity="0.11"/>
+            <stop offset="50%" stop-color="#E8B48B" stop-opacity="0.04"/>
+            <stop offset="100%" stop-color="#F6F1E9" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="ds-limb" x1="80" y1="860" x2="1380" y2="860" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#D46528" stop-opacity="0"/>
+            <stop offset="28%" stop-color="#DF7C3E" stop-opacity="0.30"/>
+            <stop offset="58%" stop-color="#F4BA7A" stop-opacity="0.66"/>
+            <stop offset="84%" stop-color="#D46528" stop-opacity="0.24"/>
+            <stop offset="100%" stop-color="#D46528" stop-opacity="0"/>
+          </linearGradient>
+          <radialGradient id="ds-flare" cx="840" cy="816" r="150" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#FFF6E6" stop-opacity="0.82"/>
+            <stop offset="24%" stop-color="#F2A45E" stop-opacity="0.28"/>
+            <stop offset="62%" stop-color="#DC7438" stop-opacity="0.07"/>
+            <stop offset="100%" stop-color="#DC7438" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="dl-rayleigh" cx="82%" cy="6%" r="66%">
+            <stop offset="0%" stop-color="#4A89F2" stop-opacity="0.16"/>
+            <stop offset="40%" stop-color="#315EB5" stop-opacity="0.07"/>
+            <stop offset="100%" stop-color="#0A0E17" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="dl-moonwash" cx="14%" cy="90%" r="58%">
+            <stop offset="0%" stop-color="#7CB0FF" stop-opacity="0.11"/>
+            <stop offset="52%" stop-color="#3662B5" stop-opacity="0.035"/>
+            <stop offset="100%" stop-color="#0A0E17" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="dl-airglow" x1="60" y1="860" x2="1400" y2="860" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#3C76DB" stop-opacity="0"/>
+            <stop offset="26%" stop-color="#5B9BFF" stop-opacity="0.34"/>
+            <stop offset="56%" stop-color="#C2DCFF" stop-opacity="0.68"/>
+            <stop offset="82%" stop-color="#4C86E8" stop-opacity="0.30"/>
+            <stop offset="100%" stop-color="#3C76DB" stop-opacity="0"/>
+          </linearGradient>
+          <radialGradient id="dl-city" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#F6CA8E" stop-opacity="0.28"/>
+            <stop offset="52%" stop-color="#E59B56" stop-opacity="0.08"/>
+            <stop offset="100%" stop-color="#E59B56" stop-opacity="0"/>
+          </radialGradient>
+          <filter id="d-blur-lg" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="16"/></filter>
+        </defs>
+        <g class="atmos-solar">
+          <rect width="1440" height="900" fill="url(#ds-sun-bloom)"/>
+          <rect width="1440" height="900" fill="url(#ds-warm-low)"/>
+          <ellipse cx="760" cy="1185" rx="1160" ry="430" stroke="#9B5C34" stroke-opacity="0.05" stroke-width="0.9"/>
+          <ellipse cx="760" cy="1235" rx="1280" ry="490" stroke="#9B5C34" stroke-opacity="0.036" stroke-width="0.75" stroke-dasharray="3 9"/>
+          <path d="M-140 960 Q790 676 1600 955" stroke="url(#ds-limb)" stroke-width="26" filter="url(#d-blur-lg)" opacity="0.35"/>
+          <path d="M-140 960 Q790 676 1600 955" stroke="url(#ds-limb)" stroke-width="1.15" opacity="0.62"/>
+          <circle cx="840" cy="816" r="150" fill="url(#ds-flare)"/>
+          <circle cx="840" cy="816" r="2" fill="#FFF9EE" opacity="0.86"/>
+        </g>
+        <g class="atmos-lunar">
+          <rect width="1440" height="900" fill="url(#dl-rayleigh)"/>
+          <rect width="1440" height="900" fill="url(#dl-moonwash)"/>
+          <circle cx="165" cy="130" r="0.8" fill="#DCEAFF" opacity="0.32"/><circle cx="342" cy="84" r="0.65" fill="#BBD5FF" opacity="0.26"/>
+          <circle cx="520" cy="164" r="0.7" fill="#F5E4C8" opacity="0.24"/><circle cx="710" cy="68" r="0.85" fill="#DCEAFF" opacity="0.30"/>
+          <circle cx="945" cy="112" r="0.75" fill="#BBD5FF" opacity="0.30"/><circle cx="1140" cy="78" r="0.65" fill="#F5E4C8" opacity="0.24"/>
+          <circle cx="1288" cy="170" r="0.85" fill="#DCEAFF" opacity="0.30"/><circle cx="1365" cy="295" r="0.7" fill="#BBD5FF" opacity="0.22"/>
+          <circle cx="95" cy="360" r="0.65" fill="#DCEAFF" opacity="0.22"/><circle cx="1320" cy="480" r="0.75" fill="#DCEAFF" opacity="0.24"/>
+          <circle cx="185" cy="110" r="340" stroke="#9AC2FF" stroke-opacity="0.038" stroke-width="0.8"/>
+          <circle cx="160" cy="80" r="490" stroke="#9AC2FF" stroke-opacity="0.026" stroke-width="0.7" stroke-dasharray="2 10"/>
+          <path d="M-140 962 Q780 680 1600 956 L1600 970 L-140 970 Z" fill="#050810" fill-opacity="0.58"/>
+          <path d="M-140 962 Q780 680 1600 956" stroke="url(#dl-airglow)" stroke-width="22" filter="url(#d-blur-lg)" opacity="0.42"/>
+          <path d="M-140 962 Q780 680 1600 956" stroke="url(#dl-airglow)" stroke-width="1.2" opacity="0.68"/>
+          <ellipse cx="420" cy="874" rx="48" ry="14" fill="url(#dl-city)"/><ellipse cx="920" cy="856" rx="56" ry="15" fill="url(#dl-city)"/>
+          <circle cx="404" cy="874" r="1.0" fill="#F8D29D" opacity="0.48"/><circle cx="418" cy="870" r="0.85" fill="#FCE5BE" opacity="0.40"/>
+          <circle cx="433" cy="876" r="0.7" fill="#F2BA78" opacity="0.34"/><circle cx="904" cy="856" r="0.95" fill="#FCE5BE" opacity="0.46"/>
+          <circle cx="918" cy="852" r="1.1" fill="#F8D29D" opacity="0.52"/><circle cx="934" cy="858" r="0.8" fill="#F2BA78" opacity="0.38"/>
+          <circle cx="952" cy="862" r="0.65" fill="#F8D29D" opacity="0.28"/><circle cx="1175" cy="878" r="0.85" fill="#F8D29D" opacity="0.36"/>
+        </g>
+      </svg>
+    </div>
     <div class="lang-corner">
       <select class="lang-sel notranslate" translate="no" id="lang-select" title="Langue d'affichage / Display language">
         <option value="fr">Français</option>
@@ -3007,7 +3376,17 @@
         <div class="drop-overlay" id="tree-drop-overlay" data-i18n="dropUpload">Déposez vos fichiers ou dossiers pour importer</div>
         <div class="side-top-row">
           <button class="ed-home-btn" id="btn-ed-home" title="Retour à Mes projets (Accueil)" aria-label="Retour à Mes projets">
-            <svg width="20" height="20" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M5 4.5C5 3.67 5.67 3 6.5 3H21.5C22.33 3 23 3.67 23 4.5V9.2L9.4 17.8C7.1 19.25 5 17.6 5 14.9V4.5Z" fill="currentColor"/><path d="M23 23.5C23 24.33 22.33 25 21.5 25H6.5C5.67 25 5 24.33 5 23.5V18.8L18.6 10.2C20.9 8.75 23 10.4 23 13.1V23.5Z" fill="currentColor" fill-opacity="0.52"/></svg>
+            <svg class="lnc-emblem" width="22" height="22" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="lnc-ed-l" x1="17" y1="5" x2="8" y2="23" gradientUnits="userSpaceOnUse"><stop offset="0%" style="stop-color:var(--lnc-g1)"/><stop offset="46%" style="stop-color:var(--lnc-g2)"/><stop offset="100%" style="stop-color:var(--lnc-g3)"/></linearGradient>
+                <linearGradient id="lnc-ed-r" x1="19" y1="5" x2="29" y2="23" gradientUnits="userSpaceOnUse"><stop offset="0%" style="stop-color:var(--lnc-g2)"/><stop offset="56%" style="stop-color:var(--lnc-g3)"/><stop offset="100%" style="stop-color:var(--lnc-g4)"/></linearGradient>
+                <linearGradient id="lnc-ed-arc" x1="4" y1="27" x2="32" y2="27" gradientUnits="userSpaceOnUse"><stop offset="0%" style="stop-color:var(--lnc-g3);stop-opacity:0.45"/><stop offset="50%" style="stop-color:var(--lnc-rim);stop-opacity:0.98"/><stop offset="100%" style="stop-color:var(--lnc-g3);stop-opacity:0.45"/></linearGradient>
+              </defs>
+              <path d="M17.25 5.4C13.2 10.7 9.9 16.4 7.7 22.7C11.3 21.8 14.3 21.2 16.65 21.15L17.25 5.4Z" fill="url(#lnc-ed-l)"/>
+              <path d="M18.75 5.4L19.35 21.15C21.7 21.2 24.7 21.8 28.3 22.7C26.1 16.4 22.8 10.7 18.75 5.4Z" fill="url(#lnc-ed-r)"/>
+              <path d="M4.8 27.6Q18 20.8 31.2 27.6Q18 24.2 4.8 27.6Z" fill="url(#lnc-ed-arc)"/>
+              <circle cx="18" cy="22.6" r="1.45" style="fill:var(--lnc-spark)"/>
+            </svg>
           </button>
         </div>
         <div class="side-proj-row">

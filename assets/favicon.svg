@@ -1,1 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#141413"/><g transform="translate(12 12) scale(1.4285)"><path d="M5 4.5C5 3.67 5.67 3 6.5 3H21.5C22.33 3 23 3.67 23 4.5V9.2L9.4 17.8C7.1 19.25 5 17.6 5 14.9V4.5Z" fill="#FAF9F6"/><path d="M23 23.5C23 24.33 22.33 25 21.5 25H6.5C5.67 25 5 24.33 5 23.5V18.8L18.6 10.2C20.9 8.75 23 10.4 23 13.1V23.5Z" fill="#FAF9F6" fill-opacity="0.52"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="fv-bg" x1="4" y1="2" x2="32" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141D2E"/>
+      <stop offset="100%" stop-color="#090D16"/>
+    </linearGradient>
+    <linearGradient id="fv-wing-l" x1="17" y1="5" x2="9" y2="23" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBE0C2"/>
+      <stop offset="38%" stop-color="#EC9854"/>
+      <stop offset="100%" stop-color="#C85524"/>
+    </linearGradient>
+    <linearGradient id="fv-wing-r" x1="19" y1="6" x2="28" y2="23" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D8E8FF"/>
+      <stop offset="45%" stop-color="#6EA6FF"/>
+      <stop offset="100%" stop-color="#2D62C8"/>
+    </linearGradient>
+    <linearGradient id="fv-arc" x1="4" y1="27" x2="32" y2="27" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C85524" stop-opacity="0.78"/>
+      <stop offset="50%" stop-color="#F6CE9C" stop-opacity="0.98"/>
+      <stop offset="100%" stop-color="#5B9BFF" stop-opacity="0.88"/>
+    </linearGradient>
+    <radialGradient id="fv-glow" cx="18" cy="22.8" r="5.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF2DC" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#F0A15B" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#F0A15B" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="36" height="36" rx="9.5" fill="url(#fv-bg)"/>
+  <rect x="0.6" y="0.6" width="34.8" height="34.8" rx="9" stroke="rgba(220,235,255,0.14)" stroke-width="1"/>
+  <circle cx="18" cy="22.8" r="5.5" fill="url(#fv-glow)"/>
+  <path d="M17.25 5.4C13.2 10.7 9.9 16.4 7.7 22.7C11.3 21.8 14.3 21.2 16.65 21.15L17.25 5.4Z" fill="url(#fv-wing-l)"/>
+  <path d="M18.75 5.4L19.35 21.15C21.7 21.2 24.7 21.8 28.3 22.7C26.1 16.4 22.8 10.7 18.75 5.4Z" fill="url(#fv-wing-r)"/>
+  <path d="M18.75 5.4L22.5 18.2L19.35 21.15Z" fill="#0B1120" fill-opacity="0.22"/>
+  <path d="M4.8 27.6Q18 20.8 31.2 27.6Q18 24.2 4.8 27.6Z" fill="url(#fv-arc)"/>
+  <circle cx="18" cy="22.6" r="1.35" fill="#FFF7EB"/>
+</svg>

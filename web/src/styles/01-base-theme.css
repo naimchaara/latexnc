@@ -1,91 +1,124 @@
-  /* LaTeXNC Ultra-Sober Design System — OpenAI / Anthropic / Google AI Studio inspired */
+  /* LaTeXNC Humanity Design System — Solar Sunset (Light) & Lunar Night-Earth (Dark) */
   :root, html[data-theme="dark"] {
-    --bg-1: #131519;
-    --bg-2: #191C22;
-    --bg-3: #22262F;
-    --bg-topbar: #131519;
-    --bg-sidebar: #16181D;
-    --bg-surface: #1C1F26;
-    --bg-surface-hover: #242832;
-    --bg-input: #16191F;
-    --border-1: rgba(255, 255, 255, 0.08);
-    --border-2: rgba(255, 255, 255, 0.14);
-    --text-1: #F3F4F6;
-    --text-2: #9CA3AF;
-    --text-3: #6B7280;
-    --brand-green: #3B82F6;
-    --brand-green-hover: #2563EB;
-    --brand-green-active: #1D4ED8;
-    --divider-hover: #3B82F6;
-    --accent: #3B82F6;
-    --ol-green: #3B82F6;
-    --ol-green-hover: #2563EB;
-    --ol-green-active: #1D4ED8;
-    --ol-green-soft: rgba(59, 130, 246, 0.14);
-    --ol-green-border: rgba(59, 130, 246, 0.34);
-    --ol-green-text: #60A5FA;
-    --accent-bg: rgba(59, 130, 246, 0.14);
-    --shadow-focus: 0 0 0 3px rgba(59, 130, 246, 0.16);
-    --tree-selected-bg: rgba(255, 255, 255, 0.08);
-    --tree-selected-text: #F9FAFB;
-    --tree-drop-bg: rgba(59, 130, 246, 0.14);
-    --tree-drop-border: #3B82F6;
-    --ed-synctex-jump: rgba(59, 130, 246, 0.24);
-    --checkbox-border: #4B5563;
+    --bg-1: #0A0E17;
+    --bg-2: #101623;
+    --bg-3: #172033;
+    --bg-topbar: #0C111C;
+    --bg-rail: #0B101A;
+    --bg-sidebar: #0D131F;
+    --bg-toolbar: #0D131F;
+    --bg-pdf-toolbar: #0D131F;
+    --bg-surface: #121928;
+    --bg-surface-hover: #192336;
+    --bg-input: #0E1421;
+    --bg-search: #161F31;
+    --border-1: rgba(176, 206, 250, 0.085);
+    --border-2: rgba(176, 206, 250, 0.155);
+    --divider-bg: rgba(176, 206, 250, 0.11);
+    --text-1: #ECF2FB;
+    --text-2: #96A6C0;
+    --text-3: #64748F;
+    --brand-green: #4684EC;
+    --brand-green-hover: #5A94F6;
+    --brand-green-active: #3872D6;
+    --divider-hover: #5B9BFF;
+    --accent: #5B9BFF;
+    --ol-green: #3E7CE6;
+    --ol-green-hover: #508BF0;
+    --ol-green-active: #326AD0;
+    --text-on-brand: #F8FBFF;
+    --ol-green-soft: rgba(91, 155, 255, 0.12);
+    --ol-green-border: rgba(91, 155, 255, 0.30);
+    --ol-green-text: #8ABAFF;
+    --accent-bg: rgba(91, 155, 255, 0.12);
+    --shadow-focus: 0 0 0 3px rgba(91, 155, 255, 0.22);
+    --tree-selected-bg: rgba(91, 155, 255, 0.13);
+    --tree-selected-text: #F3F7FF;
+    --tree-drop-bg: rgba(91, 155, 255, 0.15);
+    --tree-drop-border: #5B9BFF;
+    --ed-synctex-jump: rgba(91, 155, 255, 0.24);
+    --checkbox-border: rgba(176, 206, 250, 0.28);
+    --lnc-g1: #DCEBFF;
+    --lnc-g2: #72ACFF;
+    --lnc-g3: #2E64CC;
+    --lnc-g4: #18367A;
+    --lnc-rim: #C3DEFF;
+    --lnc-spark: #F5C792;
     --rad-md: 8px;
-    --rad-lg: 11px;
-    --rad-xl: 16px;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.24);
-    --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(255, 255, 255, 0.06);
-    --shadow-card: 0 16px 44px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.07);
+    --rad-lg: 12px;
+    --rad-xl: 18px;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(176, 206, 250, 0.07);
+    --shadow-card: 0 18px 46px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(176, 206, 250, 0.08);
   }
   html[data-theme="light"] {
-    --bg-1: #FAF9F6;
-    --bg-2: #F3F2ED;
-    --bg-3: #EAE8E1;
-    --bg-topbar: #FAF9F6;
-    --bg-sidebar: #F6F5F0;
-    --bg-surface: #FFFFFF;
-    --bg-surface-hover: #EFECE5;
-    --bg-input: #FFFFFF;
-    --border-1: #E6E4DD;
-    --border-2: #D6D3C9;
-    --text-1: #141413;
-    --text-2: #57554F;
-    --text-3: #85827A;
-    --brand-green: #2563EB;
-    --brand-green-hover: #1D4ED8;
-    --brand-green-active: #1E40AF;
-    --divider-hover: #2563EB;
-    --accent: #2563EB;
-    --ol-green: #2563EB;
-    --ol-green-hover: #1D4ED8;
-    --ol-green-active: #1E40AF;
-    --ol-green-soft: rgba(37, 99, 235, 0.08);
-    --ol-green-border: rgba(37, 99, 235, 0.26);
-    --ol-green-text: #1D4ED8;
-    --accent-bg: rgba(37, 99, 235, 0.08);
-    --shadow-focus: 0 0 0 3px rgba(37, 99, 235, 0.1);
-    --tree-selected-bg: rgba(20, 20, 19, 0.07);
-    --tree-selected-text: #141413;
-    --tree-drop-bg: rgba(37, 99, 235, 0.08);
-    --tree-drop-border: #2563EB;
-    --ed-synctex-jump: rgba(37, 99, 235, 0.18);
-    --checkbox-border: #C7C4BA;
+    --bg-1: #F6F1E9;
+    --bg-2: #EFE8DC;
+    --bg-3: #E6DDD0;
+    --bg-topbar: #F6F1E9;
+    --bg-rail: #F0E9DD;
+    --bg-sidebar: #F2ECE1;
+    --bg-toolbar: #F3EDE3;
+    --bg-pdf-toolbar: #F3EDE3;
+    --bg-surface: #FFFDF9;
+    --bg-surface-hover: #F7F1E7;
+    --bg-input: #FFFDF9;
+    --bg-search: #EFE8DC;
+    --border-1: rgba(70, 48, 30, 0.095);
+    --border-2: rgba(70, 48, 30, 0.165);
+    --divider-bg: rgba(70, 48, 30, 0.11);
+    --text-1: #1C1714;
+    --text-2: #62564C;
+    --text-3: #908275;
+    --brand-green: #C95626;
+    --brand-green-hover: #B3481C;
+    --brand-green-active: #9A3B15;
+    --divider-hover: #C95626;
+    --accent: #C95626;
+    --ol-green: #C95626;
+    --ol-green-hover: #B3481C;
+    --ol-green-active: #9A3B15;
+    --text-on-brand: #FFFDF9;
+    --ol-green-soft: rgba(201, 86, 38, 0.095);
+    --ol-green-border: rgba(201, 86, 38, 0.28);
+    --ol-green-text: #A84218;
+    --accent-bg: rgba(201, 86, 38, 0.095);
+    --shadow-focus: 0 0 0 3px rgba(201, 86, 38, 0.16);
+    --tree-selected-bg: rgba(201, 86, 38, 0.09);
+    --tree-selected-text: #1C1714;
+    --tree-drop-bg: rgba(201, 86, 38, 0.10);
+    --tree-drop-border: #C95626;
+    --ed-synctex-jump: rgba(201, 86, 38, 0.20);
+    --checkbox-border: rgba(70, 48, 30, 0.26);
+    --lnc-g1: #F4AF6C;
+    --lnc-g2: #DB652E;
+    --lnc-g3: #A63C16;
+    --lnc-g4: #70260C;
+    --lnc-rim: #F8C998;
+    --lnc-spark: #FFF3DE;
     --rad-md: 8px;
-    --rad-lg: 11px;
-    --rad-xl: 16px;
-    --shadow-sm: 0 1px 2px rgba(20, 20, 19, 0.04);
-    --shadow-md: 0 6px 20px rgba(20, 20, 19, 0.06), 0 1px 2px rgba(20, 20, 19, 0.04);
-    --shadow-card: 0 12px 36px rgba(20, 20, 19, 0.06), 0 1px 3px rgba(20, 20, 19, 0.04);
+    --rad-lg: 12px;
+    --rad-xl: 18px;
+    --shadow-sm: 0 1px 2px rgba(48, 30, 16, 0.05);
+    --shadow-md: 0 6px 20px rgba(48, 30, 16, 0.07), 0 1px 2px rgba(48, 30, 16, 0.04);
+    --shadow-card: 0 16px 40px rgba(48, 30, 16, 0.09), 0 1px 3px rgba(48, 30, 16, 0.04);
   }
+  .atmos-backdrop {
+    position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
+  }
+  .atmos-svg { width: 100%; height: 100%; display: block; }
+  .atmos-solar { display: none; }
+  .atmos-lunar { display: block; }
+  html[data-theme="light"] .atmos-solar { display: block; }
+  html[data-theme="light"] .atmos-lunar { display: none; }
+  .lnc-emblem { display: block; flex-shrink: 0; }
   .brand-mark {
     display: inline-flex; align-items: center; gap: 6px;
     flex-shrink: 0; color: var(--text-1); user-select: none;
     padding: 0 2px;
   }
   .brand-mark svg { display: block; }
-  input[type="checkbox"] { accent-color: #2B7DE9; }
+  input[type="checkbox"] { accent-color: var(--accent); }
 
   * { box-sizing: border-box; }
   html, body {
@@ -182,44 +215,70 @@
     object-fit: cover; background: var(--bg-3); border: 1px solid var(--border-1);
   }
 
-  /* Landing / Login Screen (Ultra-sober OpenAI / Anthropic / Google AI Studio aesthetic with tactile 3D depth) */
+  /* Landing / Login Screen — Continuous Solar Sunset / Lunar Night-Earth Atmosphere + Tactile Folio Card */
   #landing-view {
     position: relative; height: 100%; overflow-y: auto;
     display: flex; align-items: center; justify-content: center; padding: var(--sp-6);
-    background-color: var(--bg-1);
-    background-image:
-      radial-gradient(ellipse 68% 50% at 50% 0%, rgba(59, 130, 246, 0.07), transparent 68%),
-      linear-gradient(to right, rgba(128, 128, 128, 0.045) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(128, 128, 128, 0.045) 1px, transparent 1px);
-    background-size: 100% 100%, 28px 28px, 28px 28px;
+    background: linear-gradient(160deg, #070B13 0%, #0C1322 52%, #080C15 100%);
+  }
+  html[data-theme="light"] #landing-view {
+    background: linear-gradient(155deg, #FBF6EE 0%, #F5ECE0 52%, #F1E4D5 100%);
   }
   .landing-card {
-    width: 100%; max-width: 440px;
-    background: var(--bg-surface); border: 1px solid var(--border-2);
-    border-radius: 22px; padding: 40px 32px 32px;
+    position: relative; z-index: 1;
+    width: 100%; max-width: 444px;
+    background:
+      linear-gradient(90deg, rgba(4, 8, 16, 0.36) 0px, rgba(4, 8, 16, 0.08) 12px, transparent 28px),
+      var(--bg-surface);
+    border: 1px solid rgba(176, 206, 250, 0.14);
+    border-left: 1px solid rgba(176, 206, 250, 0.22);
+    border-radius: 20px; padding: 40px 32px 32px;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.09),
-      0 2px 4px rgba(0, 0, 0, 0.14),
-      0 24px 56px -16px rgba(0, 0, 0, 0.42);
+      inset 1px 0 0 rgba(196, 222, 255, 0.07),
+      inset 10px 0 18px -14px rgba(0, 0, 0, 0.62),
+      inset 0 1px 0 rgba(210, 230, 255, 0.10),
+      0 2px 0 -1px #0D1422,
+      0 2px 0 0 rgba(176, 206, 250, 0.09),
+      0 5px 0 -2px #090E19,
+      0 5px 0 -1px rgba(176, 206, 250, 0.06),
+      0 12px 28px -8px rgba(0, 0, 0, 0.48),
+      0 36px 80px -22px rgba(0, 0, 0, 0.78);
     display: flex; flex-direction: column; gap: 24px;
   }
   html[data-theme="light"] .landing-card {
+    background:
+      linear-gradient(90deg, rgba(140, 102, 70, 0.05) 0px, rgba(140, 102, 70, 0.012) 12px, transparent 28px),
+      var(--bg-surface);
+    border: 1px solid rgba(72, 50, 32, 0.14);
+    border-left: 1px solid rgba(72, 50, 32, 0.22);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.95),
-      0 2px 6px rgba(20, 20, 19, 0.05),
-      0 24px 52px -18px rgba(20, 20, 19, 0.12);
+      inset 1px 0 0 rgba(255, 255, 255, 0.9),
+      inset 10px 0 16px -14px rgba(84, 52, 28, 0.20),
+      inset 0 1px 0 #FFFFFF,
+      0 2px 0 -1px #F3ECE0,
+      0 2px 0 0 rgba(72, 50, 32, 0.11),
+      0 5px 0 -2px #EAE1D2,
+      0 5px 0 -1px rgba(72, 50, 32, 0.08),
+      0 10px 22px -8px rgba(56, 34, 16, 0.09),
+      0 30px 66px -20px rgba(56, 34, 16, 0.18);
   }
   .landing-hero {
     display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px;
   }
   .landing-logo {
     color: var(--text-1); padding: 11px; border-radius: 16px;
-    background: var(--bg-2); border: 1px solid var(--border-2);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px -6px rgba(0, 0, 0, 0.28);
+    background: linear-gradient(160deg, #162033 0%, #0D1422 100%);
+    border: 1px solid rgba(176, 206, 250, 0.16);
+    box-shadow:
+      inset 0 1px 0 rgba(210, 230, 255, 0.12),
+      0 8px 20px -8px rgba(0, 0, 0, 0.52);
   }
   html[data-theme="light"] .landing-logo {
-    background: #FFFFFF;
-    box-shadow: inset 0 1px 0 #FFFFFF, 0 6px 18px -8px rgba(20, 20, 19, 0.14);
+    background: linear-gradient(160deg, #FFFDF9 0%, #F5EDE2 100%);
+    border-color: rgba(72, 50, 32, 0.14);
+    box-shadow:
+      inset 0 1px 0 #FFFFFF,
+      0 8px 20px -8px rgba(72, 42, 20, 0.16);
   }
   .landing-title {
     margin: 2px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -0.025em; color: var(--text-1);
@@ -232,13 +291,27 @@
   .landing-cta {
     width: 100%; height: 42px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
     letter-spacing: -0.01em; gap: 9px;
-    background: var(--text-1); border-color: var(--text-1); color: var(--bg-surface);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 12px -3px rgba(0, 0, 0, 0.3);
-    transition: opacity .15s ease, transform .12s ease, box-shadow .15s ease;
+    background: linear-gradient(180deg, #F5F9FF 0%, #E3EEFD 100%);
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    color: #0B101A;
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 6px 18px -6px rgba(0, 0, 0, 0.45);
+    transition: opacity .15s ease, transform .14s var(--ease-out-strong, ease), box-shadow .16s ease;
   }
   .landing-cta:hover:not(:disabled) {
-    background: var(--text-1); border-color: var(--text-1); color: var(--bg-surface);
-    opacity: 0.9; transform: translateY(-1px);
+    background: linear-gradient(180deg, #FFFFFF 0%, #ECF3FE 100%);
+    border-color: rgba(176, 206, 250, 0.7); color: #0B101A;
+    transform: translateY(-1px);
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 10px 24px -8px rgba(70, 132, 236, 0.36);
+  }
+  html[data-theme="light"] .landing-cta {
+    background: linear-gradient(180deg, #27201C 0%, #17120F 100%);
+    border-color: #17120F; color: #FFFDF9;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 18px -6px rgba(48, 28, 14, 0.32);
+  }
+  html[data-theme="light"] .landing-cta:hover:not(:disabled) {
+    background: linear-gradient(180deg, #342A24 0%, #1F1814 100%);
+    border-color: #1F1814; color: #FFFDF9;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 24px -8px rgba(201, 86, 38, 0.28);
   }
   .landing-cta:active:not(:disabled) { transform: translateY(0.5px); }
   .landing-note {
