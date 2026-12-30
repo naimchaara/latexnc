@@ -25,6 +25,7 @@
       overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch;
     }
     .dash-brand { padding: 0 6px 0 2px; flex-shrink: 0; }
+    .dash-brand-name { font-size: 15px; }
     .dash-nav-btn { width: auto; flex-shrink: 0; height: 32px; padding: 0 10px; font-size: 12px; }
     .dash-nav-btn.active::before { display: none; }
     .dash-side-sep { display: none; }
@@ -34,8 +35,17 @@
     }
     .dash-account-btn { width: auto; padding: 4px 6px; }
     .dash-account-btn .acct-name { max-width: 90px; }
-    .lang-corner { top: 8px; right: 10px; }
-    .scroll-pad { padding: 14px 12px; }
+    .lang-corner { top: 8px; right: 12px; }
+    .scroll-pad, .dash-main .scroll-pad { padding: 46px 12px 36px; gap: 14px; }
+    #proj-view-title { font-size: 21px !important; }
+    .proj-sel-dock.open .proj-sel-dock-inner { padding: 7px 10px; gap: 4px; }
+    .proj-dock-sep { display: none; }
+    .proj-dock-btn { height: 32px; padding: 0 8px; font-size: 12px; }
+  }
+  @media (max-width: 480px) {
+    .dash-brand-name { display: none; }
+    .landing-card { padding: 28px 20px 24px; border-radius: 16px; }
+    .landing-title { font-size: 23px; }
   }
 
   .pane-splitter { touch-action: none; }

@@ -229,13 +229,16 @@
   .btn {
     border-radius: 8px;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.12);
-    transition: background 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 140ms var(--ease-out-strong, ease);
+    transition: background 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
   }
   html[data-theme="light"] .btn {
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(20, 20, 19, 0.06);
   }
-  .btn:hover:not(:disabled) { transform: translateY(-0.5px); }
-  .btn:active:not(:disabled) { transform: translateY(0.5px); }
+  #btn-new-shared-proj {
+    transition: background 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 140ms var(--ease-out-strong, ease);
+  }
+  #btn-new-shared-proj:hover:not(:disabled) { transform: translateY(-1px); }
+  #btn-new-shared-proj:active:not(:disabled) { transform: translateY(0.5px); }
   .card {
     border-radius: 15px; border: 1px solid var(--border-2); background: var(--bg-surface);
     box-shadow:
@@ -501,12 +504,9 @@
   }
   .proj-dock-clear:hover { background: var(--bg-surface-hover); color: var(--text-1); }
 
-  /* Crisp larger Recompile SVG icon + gentle spin while compiling */
-  .compile-main { gap: 6px; }
-  .compile-ico { width: 15px; height: 15px; flex-shrink: 0; display: block; transition: transform 200ms ease; }
-  .compile-main:hover:not(:disabled) .compile-ico { transform: rotate(35deg); }
-  .compile-main.compiling .compile-ico { animation: compileSpin 0.9s linear infinite; }
-  @keyframes compileSpin { to { transform: rotate(360deg); } }
+  /* Crisp static Recompile SVG icon (no spin animation) */
+  .compile-main { gap: 5px; }
+  .compile-ico { width: 13px; height: 13px; flex-shrink: 0; display: block; }
 
   /* --- Workspace badge acts like the Collaborators button --- */
   .side-ws-badge { cursor: pointer; border-radius: 6px; transition: background 150ms ease, color 150ms ease; }
