@@ -398,29 +398,54 @@
   }
   .ctx-menu.open,
   .compile-opts-menu.open,
-  .ed-more-menu.open {
-    animation: emilPopIn var(--tr-normal) both;
+  .ed-more-menu.open,
+  .ol-plus-menu.open,
+  .ed-settings-pop.open,
+  .pdf-search-bar.open {
+    animation: emilPopIn 150ms cubic-bezier(0.34, 1.42, 0.64, 1) both;
     transform-origin: top right;
   }
+  .proj-switcher-menu.open,
+  .web-sym-pop.open {
+    animation: emilPopIn 150ms cubic-bezier(0.34, 1.42, 0.64, 1) both;
+    transform-origin: top left;
+  }
+  .tree-search-wrap.open {
+    animation: emilPopIn 130ms cubic-bezier(0.34, 1.38, 0.64, 1) both;
+    transform-origin: top center;
+  }
+  .ed-ac-pop.open {
+    animation: emilPopIn 115ms cubic-bezier(0.34, 1.38, 0.64, 1) both;
+    transform-origin: top left;
+  }
+  .paste-table-bar.open {
+    animation: emilModalIn 150ms cubic-bezier(0.34, 1.42, 0.64, 1) both;
+    transform-origin: bottom center;
+  }
   .modal-bg.open > .modal {
-    animation: emilModalIn var(--tr-normal) both;
+    animation: emilModalIn 165ms cubic-bezier(0.34, 1.32, 0.64, 1) both;
   }
   .math-preview-tip.open {
-    animation: emilPopIn var(--tr-fast) both;
+    animation: emilPopIn 130ms cubic-bezier(0.34, 1.38, 0.64, 1) both;
     transform-origin: bottom center;
   }
   @keyframes emilPopIn {
-    from { opacity: 0; transform: scale(0.96) translateY(-3px); }
+    from { opacity: 0; transform: scale(0.94) translateY(-4px); }
     to   { opacity: 1; transform: scale(1) translateY(0); }
   }
   @keyframes emilModalIn {
-    from { opacity: 0; transform: scale(0.97) translateY(6px); }
+    from { opacity: 0; transform: scale(0.95) translateY(7px); }
     to   { opacity: 1; transform: scale(1) translateY(0); }
   }
   @media (prefers-reduced-motion: reduce) {
     .btn, .fmt-btn, .btn-hist-icon, .ed-home-btn, .toast,
     .panel.active, #app-view:not(.in-editor) #dash-side,
     .ctx-menu.open, .compile-opts-menu.open, .ed-more-menu.open,
+    .proj-switcher-menu.open, .ol-plus-menu.open, .ed-settings-pop.open,
+    .web-sym-pop.open, .ed-ac-pop.open, .tree-search-wrap.open,
+    .paste-table-bar.open, .pdf-search-bar.open, .tag-pop.open,
+    .dash-account-menu.open, .mode-menu.open, .vis-inline-pop.open,
+    .ai-hist-pop.open, .ai-comp-pop.open, .ai-review-float.open,
     .modal-bg.open > .modal, .math-preview-tip.open {
       animation: none !important;
       transition: none !important;
