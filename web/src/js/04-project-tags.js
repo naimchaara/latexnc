@@ -577,13 +577,16 @@
       `<span class="proj-tag-pill" data-tag-jump="${esc(t.id)}" title="${esc(t.name)}"><span class="proj-tag-dot" style="background:${safeHexColor(t.color) || TAG_PALETTE[0]};"></span><span class="proj-tag-txt notranslate" translate="no">${esc(t.name)}</span><button type="button" class="proj-tag-x" data-tag-rm="${esc(t.id)}" title="${isEn ? 'Remove tag' : 'Retirer'}">×</button></span>`,
     ).join('');
 
+    const icoPriv = '<svg class="proj-badge-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7.5" width="10" height="6.5" rx="1.7"/><path d="M5 7.5V5.4a3 3 0 0 1 6 0v2.1"/></svg>';
+    const icoShared = '<svg class="proj-badge-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.2" cy="5.5" r="2.2"/><path d="M2.2 13c.4-2.1 2-3.3 4-3.3s3.6 1.2 4 3.3"/><path d="M10.7 4.1a2 2 0 0 1 0 3.4"/><path d="M12.1 9.9c1.3.4 2.1 1.4 2.4 3.1"/></svg>';
+
     const badgeHtml = r.isTrashed
-      ? `<span class="pill" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;background:var(--danger-bg);color:var(--danger);border-color:var(--danger-border);">${trashLbl}</span>`
+      ? `<span class="proj-badge proj-badge-trash">${trashLbl}</span>`
       : `
-        ${r.isArchived ? `<span class="pill pill-priv" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;">${archLbl}</span>` : ''}
-        ${r.isOwner && r.collabCount === 0 ? `<span class="pill pill-priv" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>${privLbl}</span>` : ''}
-        ${r.isOwner && r.collabCount > 0 ? `<span class="pill pill-write" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>${sharedLbl}</span>` : ''}
-        ${!r.isOwner ? `<span class="pill ${r.canWrite ? 'pill-write' : 'pill-read'}" style="font-size:10px;padding:1px 7px;display:inline-flex;align-items:center;gap:4px;"><svg class="ui-ico" style="width:11px;height:11px;" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>${sharedRoleLbl}</span>` : ''}
+        ${r.isArchived ? `<span class="proj-badge proj-badge-priv">${archLbl}</span>` : ''}
+        ${r.isOwner && r.collabCount === 0 ? `<span class="proj-badge proj-badge-priv">${icoPriv}<span>${privLbl}</span></span>` : ''}
+        ${r.isOwner && r.collabCount > 0 ? `<span class="proj-badge proj-badge-shared">${icoShared}<span>${sharedLbl}</span></span>` : ''}
+        ${!r.isOwner ? `<span class="proj-badge ${r.canWrite ? 'proj-badge-shared' : 'proj-badge-read'}">${icoShared}<span>${sharedRoleLbl}</span></span>` : ''}
         ${tagPillsHtml}
       `;
 

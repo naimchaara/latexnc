@@ -38,12 +38,9 @@
     --tree-drop-border: #5B9BFF;
     --ed-synctex-jump: rgba(91, 155, 255, 0.24);
     --checkbox-border: rgba(176, 206, 250, 0.28);
-    --lnc-g1: #DCEBFF;
-    --lnc-g2: #72ACFF;
-    --lnc-g3: #2E64CC;
-    --lnc-g4: #18367A;
-    --lnc-rim: #C3DEFF;
-    --lnc-spark: #F5C792;
+    --lnc-g1: #A9CEFF;
+    --lnc-g2: #5B9BFF;
+    --lnc-g3: #3168D4;
     --rad-md: 8px;
     --rad-lg: 12px;
     --rad-xl: 18px;
@@ -90,12 +87,9 @@
     --tree-drop-border: #C95626;
     --ed-synctex-jump: rgba(201, 86, 38, 0.20);
     --checkbox-border: rgba(70, 48, 30, 0.26);
-    --lnc-g1: #F4AF6C;
-    --lnc-g2: #DB652E;
-    --lnc-g3: #A63C16;
-    --lnc-g4: #70260C;
-    --lnc-rim: #F8C998;
-    --lnc-spark: #FFF3DE;
+    --lnc-g1: #E67E45;
+    --lnc-g2: #C95224;
+    --lnc-g3: #9E3A14;
     --rad-md: 8px;
     --rad-lg: 12px;
     --rad-xl: 18px;
@@ -103,15 +97,65 @@
     --shadow-md: 0 6px 20px rgba(48, 30, 16, 0.07), 0 1px 2px rgba(48, 30, 16, 0.04);
     --shadow-card: 0 16px 40px rgba(48, 30, 16, 0.09), 0 1px 3px rgba(48, 30, 16, 0.04);
   }
+  /* Continuous, seamless atmospheric light fields with ultra-slow GPU breathing motion */
   .atmos-backdrop {
     position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
   }
-  .atmos-svg { width: 100%; height: 100%; display: block; }
-  .atmos-solar { display: none; }
-  .atmos-lunar { display: block; }
-  html[data-theme="light"] .atmos-solar { display: block; }
-  html[data-theme="light"] .atmos-lunar { display: none; }
-  .lnc-emblem { display: block; flex-shrink: 0; }
+  .atmos-orb {
+    position: absolute; border-radius: 9999px; pointer-events: none;
+    will-change: transform;
+  }
+  /* Dark mode: Lunar moonlight & stratospheric Rayleigh night mist */
+  .atmos-orb-1 {
+    top: -28%; right: -14%; width: 78vmax; height: 64vmax;
+    background: radial-gradient(ellipse at 50% 50%, rgba(74, 138, 245, 0.17) 0%, rgba(112, 170, 255, 0.065) 42%, transparent 72%);
+    animation: atmosDriftA 30s ease-in-out infinite alternate;
+  }
+  .atmos-orb-2 {
+    bottom: -32%; left: -16%; width: 74vmax; height: 62vmax;
+    background: radial-gradient(ellipse at 50% 50%, rgba(146, 190, 255, 0.10) 0%, rgba(62, 110, 206, 0.038) 46%, transparent 72%);
+    animation: atmosDriftB 36s ease-in-out infinite alternate;
+  }
+  .atmos-orb-3 {
+    bottom: -24%; right: 12%; width: 64vmax; height: 42vmax;
+    background: radial-gradient(ellipse at 50% 50%, rgba(214, 152, 98, 0.048) 0%, rgba(91, 155, 255, 0.03) 44%, transparent 72%);
+    animation: atmosDriftC 44s ease-in-out infinite alternate;
+  }
+  /* Light mode: Continuous golden-hour sunset glow across warm parchment */
+  html[data-theme="light"] .atmos-orb-1 {
+    background: radial-gradient(ellipse at 50% 50%, rgba(232, 130, 64, 0.18) 0%, rgba(242, 176, 116, 0.085) 44%, transparent 72%);
+  }
+  html[data-theme="light"] .atmos-orb-2 {
+    background: radial-gradient(ellipse at 50% 50%, rgba(216, 108, 60, 0.115) 0%, rgba(238, 178, 136, 0.045) 46%, transparent 72%);
+  }
+  html[data-theme="light"] .atmos-orb-3 {
+    top: -18%; bottom: auto; left: 18%; right: auto; width: 68vmax; height: 48vmax;
+    background: radial-gradient(ellipse at 50% 50%, rgba(255, 250, 240, 0.62) 0%, rgba(244, 198, 152, 0.075) 46%, transparent 72%);
+  }
+  @keyframes atmosDriftA {
+    0%   { transform: translate3d(0%, 0%, 0) scale(1); }
+    100% { transform: translate3d(-5%, 4%, 0) scale(1.07); }
+  }
+  @keyframes atmosDriftB {
+    0%   { transform: translate3d(0%, 0%, 0) scale(1); }
+    100% { transform: translate3d(6%, -4%, 0) scale(1.08); }
+  }
+  @keyframes atmosDriftC {
+    0%   { transform: translate3d(0%, 0%, 0) scale(1); }
+    100% { transform: translate3d(-4%, -3%, 0) scale(1.06); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .atmos-orb { animation: none !important; }
+  }
+  .lnc-emblem {
+    display: block; flex-shrink: 0;
+    transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .landing-logo:hover .lnc-emblem,
+  .dash-brand:hover .lnc-emblem,
+  .ed-home-btn:hover .lnc-emblem {
+    transform: rotate(30deg);
+  }
   .brand-mark {
     display: inline-flex; align-items: center; gap: 6px;
     flex-shrink: 0; color: var(--text-1); user-select: none;
