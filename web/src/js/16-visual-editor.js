@@ -1648,6 +1648,26 @@
       renderVisualBlockList(curBlocks, visDoc, editable);
     }
 
+    const segWrap = $('ed-mode-seg');
+    const segThumb = $('ed-seg-thumb');
+    function syncSegThumb(animate) {
+      if (!segWrap || !segThumb) return;
+      const activeBtn = viewMode === 'visual' ? btnVis : btnCode;
+      if (!activeBtn || !activeBtn.offsetWidth) return;
+      if (!animate) segThumb.classList.add('no-anim');
+      segWrap.classList.add('has-thumb');
+      segThumb.style.width = `${activeBtn.offsetWidth}px`;
+      segThumb.style.transform = `translate3d(${activeBtn.offsetLeft}px, 0, 0)`;
+      if (!animate) {
+        void segThumb.offsetWidth;
+        segThumb.classList.remove('no-anim');
+      }
+    }
+    if (segWrap && typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => syncSegThumb(false)).observe(segWrap);
+    }
+    requestAnimationFrame(() => syncSegThumb(false));
+
     function setEditorViewMode(nextMode) {
       if (nextMode === 'visual') {
         if (!isTexFile(state.activeFile)) {
@@ -1655,21 +1675,23 @@
           return;
         }
         viewMode = 'visual';
-        codeShell.style.display = 'none';
-        visShell.classList.add('open');
         btnCode.classList.remove('active'); btnCode.setAttribute('aria-selected', 'false');
         btnVis.classList.add('active'); btnVis.setAttribute('aria-selected', 'true');
-        renderVisualEditor();
+        syncSegThumb(true);
+        codeShell.style.display = 'none';
+        visShell.classList.add('open');
+        requestAnimationFrame(() => renderVisualEditor());
       } else {
         viewMode = 'code';
+        btnVis.classList.remove('active'); btnVis.setAttribute('aria-selected', 'false');
+        btnCode.classList.add('active'); btnCode.setAttribute('aria-selected', 'true');
+        syncSegThumb(true);
         closeInlinePop();
         visShell.classList.remove('open');
         if ($('img-view') && $('img-view').style.display !== 'flex') {
           codeShell.style.display = 'block';
-          renderWebEditor();
+          requestAnimationFrame(() => renderWebEditor());
         }
-        btnVis.classList.remove('active'); btnVis.setAttribute('aria-selected', 'false');
-        btnCode.classList.add('active'); btnCode.setAttribute('aria-selected', 'true');
       }
     }
 

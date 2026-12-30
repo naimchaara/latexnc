@@ -476,21 +476,35 @@
   .ed-fmt-bar .fmt-sel:hover, .ed-fmt-bar .fmt-sel:focus {
     background: var(--bg-surface-hover); color: var(--text-1); border-color: var(--border-2);
   }
-  /* Overleaf-style Code | Visual segmented pill toggle */
+  /* Overleaf-style Code | Visual segmented pill toggle with snappy spring-bounce sliding thumb */
   .ed-mode-seg {
+    position: relative;
     display: inline-flex; align-items: center; padding: 2px; gap: 1px;
     border-radius: 9999px; background: var(--bg-3); border: 1px solid var(--border-1);
     flex-shrink: 0;
   }
+  .ed-seg-thumb {
+    position: absolute; top: 2px; bottom: 2px; left: 0; z-index: 0;
+    border-radius: 9999px; background: var(--ol-green);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 4px rgba(0, 0, 0, 0.25);
+    pointer-events: none; will-change: transform, width;
+    transition:
+      transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      width 210ms cubic-bezier(0.34, 1.42, 0.64, 1);
+  }
+  .ed-seg-thumb.no-anim { transition: none !important; }
   .ed-seg-btn {
+    position: relative; z-index: 1;
     height: 22px; padding: 0 9px; border: none; border-radius: 9999px;
     background: transparent; color: var(--text-2);
     font-family: var(--font-ui); font-size: 11.5px; font-weight: 600;
     cursor: pointer; white-space: nowrap;
-    transition: background 150ms ease, color 150ms ease;
+    transition: color 130ms ease, transform 120ms ease;
   }
   .ed-seg-btn:hover:not(.active) { color: var(--text-1); }
-  .ed-seg-btn.active { background: var(--accent); color: #ffffff; }
+  .ed-seg-btn:active { transform: scale(0.96); }
+  .ed-seg-btn.active { color: var(--text-on-brand); }
+  .ed-mode-seg:not(.has-thumb) .ed-seg-btn.active { background: var(--ol-green); }
   .ed-fmt-bar .mode-btn { height: 24px; padding: 0 6px; gap: 3px; border-radius: 6px; }
   .ed-fmt-bar .mode-btn svg { width: 13px; height: 13px; }
   .ed-settings-pop {

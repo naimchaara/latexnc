@@ -19,16 +19,16 @@
     --text-1: #EFECE7;
     --text-2: #989BA4;
     --text-3: #666A74;
-    --brand-green: #4F8BF0;
-    --brand-green-hover: #629AF5;
-    --brand-green-active: #3E77D9;
+    --brand-green: #2558D6;
+    --brand-green-hover: #3568E6;
+    --brand-green-active: #1B47B8;
     --divider-hover: #DE7A5B;
-    --accent: #5A96F5;
+    --accent: #3B7AF5;
     --accent-warm: #DE7A5B;
-    --ol-green: #1F3F7A;
-    --ol-green-hover: #284F96;
-    --ol-green-active: #183466;
-    --text-on-brand: #F0F5FF;
+    --ol-green: #1B47B8;
+    --ol-green-hover: #2558D6;
+    --ol-green-active: #15399A;
+    --text-on-brand: #F3F7FF;
     --ol-green-soft: rgba(90, 150, 245, 0.12);
     --ol-green-border: rgba(90, 150, 245, 0.28);
     --ol-green-text: #8AB8FF;
@@ -341,13 +341,13 @@
   .landing-cta {
     width: 100%; height: 42px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
     letter-spacing: -0.01em; gap: 9px;
-    background: #1F3F7A; border: 1px solid rgba(130, 178, 255, 0.28); color: #F0F5FF;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 18px -6px rgba(0, 0, 0, 0.50);
+    background: #1B47B8; border: 1px solid rgba(116, 168, 255, 0.30); color: #F3F7FF;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 18px -6px rgba(0, 0, 0, 0.50);
     transition: opacity .15s ease, box-shadow .16s ease, background .15s ease, border-color .15s ease;
   }
   .landing-cta:hover:not(:disabled) {
-    background: #284F96; border-color: rgba(154, 198, 255, 0.42); color: #FFFFFF;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 10px 24px -8px rgba(40, 79, 150, 0.45);
+    background: #2558D6; border-color: rgba(146, 192, 255, 0.44); color: #FFFFFF;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 24px -8px rgba(37, 88, 214, 0.48);
   }
   html[data-theme="light"] .landing-cta {
     background: #BA5130; border-color: rgba(140, 52, 24, 0.35); color: #FDF9F4;

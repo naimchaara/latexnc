@@ -39,16 +39,16 @@
     --text-1: #EFECE7;
     --text-2: #989BA4;
     --text-3: #666A74;
-    --brand-green: #4F8BF0;
-    --brand-green-hover: #629AF5;
-    --brand-green-active: #3E77D9;
+    --brand-green: #2558D6;
+    --brand-green-hover: #3568E6;
+    --brand-green-active: #1B47B8;
     --divider-hover: #DE7A5B;
-    --accent: #5A96F5;
+    --accent: #3B7AF5;
     --accent-warm: #DE7A5B;
-    --ol-green: #1F3F7A;
-    --ol-green-hover: #284F96;
-    --ol-green-active: #183466;
-    --text-on-brand: #F0F5FF;
+    --ol-green: #1B47B8;
+    --ol-green-hover: #2558D6;
+    --ol-green-active: #15399A;
+    --text-on-brand: #F3F7FF;
     --ol-green-soft: rgba(90, 150, 245, 0.12);
     --ol-green-border: rgba(90, 150, 245, 0.28);
     --ol-green-text: #8AB8FF;
@@ -361,13 +361,13 @@
   .landing-cta {
     width: 100%; height: 42px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
     letter-spacing: -0.01em; gap: 9px;
-    background: #1F3F7A; border: 1px solid rgba(130, 178, 255, 0.28); color: #F0F5FF;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 18px -6px rgba(0, 0, 0, 0.50);
+    background: #1B47B8; border: 1px solid rgba(116, 168, 255, 0.30); color: #F3F7FF;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 18px -6px rgba(0, 0, 0, 0.50);
     transition: opacity .15s ease, box-shadow .16s ease, background .15s ease, border-color .15s ease;
   }
   .landing-cta:hover:not(:disabled) {
-    background: #284F96; border-color: rgba(154, 198, 255, 0.42); color: #FFFFFF;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 10px 24px -8px rgba(40, 79, 150, 0.45);
+    background: #2558D6; border-color: rgba(146, 192, 255, 0.44); color: #FFFFFF;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 24px -8px rgba(37, 88, 214, 0.48);
   }
   html[data-theme="light"] .landing-cta {
     background: #BA5130; border-color: rgba(140, 52, 24, 0.35); color: #FDF9F4;
@@ -1005,21 +1005,35 @@
   .ed-fmt-bar .fmt-sel:hover, .ed-fmt-bar .fmt-sel:focus {
     background: var(--bg-surface-hover); color: var(--text-1); border-color: var(--border-2);
   }
-  /* Overleaf-style Code | Visual segmented pill toggle */
+  /* Overleaf-style Code | Visual segmented pill toggle with snappy spring-bounce sliding thumb */
   .ed-mode-seg {
+    position: relative;
     display: inline-flex; align-items: center; padding: 2px; gap: 1px;
     border-radius: 9999px; background: var(--bg-3); border: 1px solid var(--border-1);
     flex-shrink: 0;
   }
+  .ed-seg-thumb {
+    position: absolute; top: 2px; bottom: 2px; left: 0; z-index: 0;
+    border-radius: 9999px; background: var(--ol-green);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 4px rgba(0, 0, 0, 0.25);
+    pointer-events: none; will-change: transform, width;
+    transition:
+      transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      width 210ms cubic-bezier(0.34, 1.42, 0.64, 1);
+  }
+  .ed-seg-thumb.no-anim { transition: none !important; }
   .ed-seg-btn {
+    position: relative; z-index: 1;
     height: 22px; padding: 0 9px; border: none; border-radius: 9999px;
     background: transparent; color: var(--text-2);
     font-family: var(--font-ui); font-size: 11.5px; font-weight: 600;
     cursor: pointer; white-space: nowrap;
-    transition: background 150ms ease, color 150ms ease;
+    transition: color 130ms ease, transform 120ms ease;
   }
   .ed-seg-btn:hover:not(.active) { color: var(--text-1); }
-  .ed-seg-btn.active { background: var(--accent); color: #ffffff; }
+  .ed-seg-btn:active { transform: scale(0.96); }
+  .ed-seg-btn.active { color: var(--text-on-brand); }
+  .ed-mode-seg:not(.has-thumb) .ed-seg-btn.active { background: var(--ol-green); }
   .ed-fmt-bar .mode-btn { height: 24px; padding: 0 6px; gap: 3px; border-radius: 6px; }
   .ed-fmt-bar .mode-btn svg { width: 13px; height: 13px; }
   .ed-settings-pop {
@@ -3566,6 +3580,7 @@
           </div>
           <div class="ed-fmt-right">
             <div class="ed-mode-seg" id="ed-mode-seg" role="tablist" aria-label="Mode d'affichage">
+              <span class="ed-seg-thumb" id="ed-seg-thumb" aria-hidden="true"></span>
               <button class="ed-seg-btn active" type="button" id="btn-mode-code" data-ed-view="code" role="tab" aria-selected="true">Code</button>
               <button class="ed-seg-btn" type="button" id="btn-mode-visual" data-ed-view="visual" role="tab" aria-selected="false" data-i18n="visualMode">Visuel</button>
             </div>
