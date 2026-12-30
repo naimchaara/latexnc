@@ -59,6 +59,8 @@
     --rad-md: 8px;
     --rad-lg: 12px;
     --rad-xl: 18px;
+    --tr-fast: 60ms ease-out;
+    --tr-normal: 120ms var(--ease-out-strong);
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.34);
     --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.46), 0 0 0 1px rgba(186, 210, 245, 0.06);
   }
@@ -105,74 +107,45 @@
     --shadow-sm: 0 1px 2px rgba(42, 28, 16, 0.055);
     --shadow-md: 0 6px 20px rgba(42, 28, 16, 0.075), 0 1px 2px rgba(42, 28, 16, 0.045);
   }
-  /* Continuous logo-inspired softly blurred L-system dendrite backdrop spanning full viewport */
+  /* Zero-GPU-cost pre-blurred L-system dendrite backdrop (static raster PNG, zero CSS filter:blur, 120fps locked) */
   .atmos-backdrop {
     position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
+    contain: strict;
   }
   .app-atmos { position: fixed; inset: 0; z-index: 0; }
   .atmos-veil {
-    position: absolute; inset: -6%; pointer-events: none;
+    position: absolute; inset: 0; pointer-events: none;
     background:
-      radial-gradient(ellipse 58% 52% at 78% 72%, rgba(186, 92, 60, 0.17) 0%, rgba(146, 70, 46, 0.07) 44%, transparent 74%),
-      radial-gradient(ellipse 50% 46% at 16% 22%, rgba(218, 174, 148, 0.055) 0%, transparent 70%);
+      radial-gradient(ellipse 58% 52% at 78% 72%, rgba(186, 92, 60, 0.16) 0%, rgba(146, 70, 46, 0.065) 44%, transparent 74%),
+      radial-gradient(ellipse 50% 46% at 16% 22%, rgba(218, 174, 148, 0.05) 0%, transparent 70%);
   }
   html[data-theme="light"] .atmos-veil {
     background:
-      radial-gradient(ellipse 58% 52% at 76% 74%, rgba(226, 126, 68, 0.25) 0%, rgba(238, 174, 114, 0.11) 46%, transparent 76%),
-      radial-gradient(ellipse 52% 48% at 16% 18%, rgba(242, 186, 134, 0.18) 0%, transparent 72%);
+      radial-gradient(ellipse 58% 52% at 76% 74%, rgba(226, 126, 68, 0.23) 0%, rgba(238, 174, 114, 0.10) 46%, transparent 76%),
+      radial-gradient(ellipse 52% 48% at 16% 18%, rgba(242, 186, 134, 0.16) 0%, transparent 72%);
   }
   .atmos-dendrite {
     position: absolute; pointer-events: none;
-    background-image: url("/brand-mark-dark.png");
+    background-image: url("/atmos-dendrite-dark.png");
     background-repeat: no-repeat; background-position: center; background-size: contain;
-    will-change: transform;
   }
   html[data-theme="light"] .atmos-dendrite {
-    background-image: url("/brand-mark-light.png");
+    background-image: url("/atmos-dendrite-light.png");
   }
-  /* Monumental blurred dendrite canopy rising organically across the right & center-right */
   .atmos-dendrite-main {
-    width: 86vmax; height: 86vmax;
-    right: -12vmax; bottom: -16vmax;
-    filter: blur(15px) saturate(1.16) brightness(1.06);
-    opacity: 0.42;
-    animation: dendriteSwayA 44s ease-in-out infinite alternate;
+    width: 92vmax; height: 92vmax;
+    right: -14vmax; bottom: -18vmax;
+    transform: rotate(-2deg);
+    opacity: 0.46;
   }
-  html[data-theme="light"] .atmos-dendrite-main {
-    filter: blur(14px) saturate(1.12);
-    opacity: 0.34;
-  }
-  /* Distant secondary mirrored silhouette sweeping softly behind the translucent left sidebar */
+  html[data-theme="light"] .atmos-dendrite-main { opacity: 0.38; }
   .atmos-dendrite-echo {
-    width: 68vmax; height: 68vmax;
-    left: -14vmax; top: -14vmax;
-    filter: blur(26px) saturate(1.08);
-    opacity: 0.21;
-    animation: dendriteSwayB 56s ease-in-out infinite alternate;
+    width: 74vmax; height: 74vmax;
+    left: -16vmax; top: -16vmax;
+    transform: scaleX(-1) rotate(15deg);
+    opacity: 0.23;
   }
-  html[data-theme="light"] .atmos-dendrite-echo {
-    filter: blur(24px) saturate(1.08);
-    opacity: 0.19;
-  }
-  /* Subtle matte paper / film grain for tactile continuity */
-  .atmos-grain {
-    position: absolute; inset: 0; pointer-events: none;
-    opacity: 0.026; mix-blend-mode: overlay;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    background-size: 160px 160px;
-  }
-  html[data-theme="light"] .atmos-grain { opacity: 0.022; }
-  @keyframes dendriteSwayA {
-    0%   { transform: translate3d(0%, 0%, 0) rotate(-3deg) scale(1); }
-    100% { transform: translate3d(-2.5%, -2%, 0) rotate(1.5deg) scale(1.045); }
-  }
-  @keyframes dendriteSwayB {
-    0%   { transform: scaleX(-1) translate3d(0%, 0%, 0) rotate(14deg) scale(1); }
-    100% { transform: scaleX(-1) translate3d(-2%, 2.5%, 0) rotate(18deg) scale(1.05); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .atmos-dendrite { animation: none !important; }
-  }
+  html[data-theme="light"] .atmos-dendrite-echo { opacity: 0.21; }
   /* Frameless organic fractal dendrite brand mark (seamless light/dark continuity) */
   .lnc-dendrite {
     display: block; flex-shrink: 0; object-fit: contain;
@@ -283,42 +256,18 @@
   .landing-card {
     position: relative; z-index: 1;
     width: 100%; max-width: 444px;
-    background:
-      linear-gradient(90deg, rgba(0, 0, 0, 0.30) 0px, rgba(0, 0, 0, 0.07) 12px, transparent 28px),
-      rgba(15, 16, 20, 0.78);
-    backdrop-filter: blur(22px) saturate(116%);
-    -webkit-backdrop-filter: blur(22px) saturate(116%);
-    border: 1px solid rgba(242, 224, 210, 0.105);
-    border-left: 1px solid rgba(242, 224, 210, 0.175);
+    background: rgba(16, 17, 21, 0.92);
+    border: 1px solid rgba(242, 224, 210, 0.11);
+    border-left: 1px solid rgba(242, 224, 210, 0.18);
     border-radius: 20px; padding: 38px 32px 32px;
-    box-shadow:
-      inset 1px 0 0 rgba(248, 232, 218, 0.055),
-      inset 10px 0 18px -14px rgba(0, 0, 0, 0.64),
-      inset 0 1px 0 rgba(248, 232, 218, 0.085),
-      0 2px 0 -1px rgba(14, 15, 19, 0.92),
-      0 2px 0 0 rgba(242, 224, 210, 0.07),
-      0 5px 0 -2px rgba(9, 10, 13, 0.94),
-      0 5px 0 -1px rgba(242, 224, 210, 0.045),
-      0 12px 26px -8px rgba(0, 0, 0, 0.52),
-      0 34px 74px -22px rgba(0, 0, 0, 0.80);
+    box-shadow: 0 22px 54px -18px rgba(0, 0, 0, 0.78);
     display: flex; flex-direction: column; gap: 22px;
   }
   html[data-theme="light"] .landing-card {
-    background:
-      linear-gradient(90deg, rgba(124, 88, 56, 0.055) 0px, rgba(124, 88, 56, 0.014) 12px, transparent 28px),
-      rgba(252, 248, 240, 0.80);
+    background: rgba(250, 246, 238, 0.94);
     border: 1px solid rgba(68, 50, 34, 0.14);
     border-left: 1px solid rgba(68, 50, 34, 0.22);
-    box-shadow:
-      inset 1px 0 0 rgba(255, 252, 246, 0.90),
-      inset 10px 0 16px -14px rgba(72, 48, 28, 0.20),
-      inset 0 1px 0 rgba(255, 253, 248, 0.95),
-      0 2px 0 -1px rgba(234, 224, 208, 0.88),
-      0 2px 0 0 rgba(68, 50, 34, 0.11),
-      0 5px 0 -2px rgba(223, 211, 193, 0.85),
-      0 5px 0 -1px rgba(68, 50, 34, 0.08),
-      0 10px 22px -8px rgba(48, 32, 18, 0.09),
-      0 28px 62px -20px rgba(48, 32, 18, 0.18);
+    box-shadow: 0 18px 46px -16px rgba(48, 32, 18, 0.16);
   }
   .landing-hero {
     display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
@@ -1756,14 +1705,12 @@
   .dash-side {
     position: relative; z-index: 2;
     width: 232px; flex-shrink: 0; display: flex; flex-direction: column;
-    background: rgba(8, 9, 12, 0.62);
-    backdrop-filter: blur(22px) saturate(112%);
-    -webkit-backdrop-filter: blur(22px) saturate(112%);
-    border-right: 1px solid rgba(235, 238, 246, 0.07);
+    background: rgba(10, 11, 14, 0.92);
+    border-right: 1px solid rgba(235, 238, 246, 0.075);
     padding: 14px 10px; gap: 3px; overflow-y: auto;
   }
   html[data-theme="light"] .dash-side {
-    background: rgba(238, 228, 212, 0.66);
+    background: rgba(238, 228, 212, 0.93);
     border-right: 1px solid rgba(68, 50, 34, 0.095);
   }
   .dash-nav-btn {
@@ -2008,51 +1955,26 @@
   }
   #proj-search {
     border-radius: 10px;
-    background: rgba(15, 16, 20, 0.70);
-    backdrop-filter: blur(16px) saturate(112%);
-    -webkit-backdrop-filter: blur(16px) saturate(112%);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18), 0 1px 0 rgba(248, 232, 218, 0.05);
+    background: rgba(17, 18, 22, 0.94);
+    box-shadow: none;
   }
   html[data-theme="light"] #proj-search {
-    background: rgba(252, 248, 240, 0.78);
-    box-shadow: inset 0 1px 2px rgba(56, 34, 16, 0.04), 0 1px 2px rgba(56, 34, 16, 0.04);
+    background: rgba(250, 246, 238, 0.95);
+    box-shadow: none;
   }
   .proj-table {
-    border-radius: 16px;
+    contain: layout style paint;
+    border-radius: 14px;
     border: 1px solid rgba(242, 224, 210, 0.095);
-    border-left: 1px solid rgba(242, 224, 210, 0.165);
-    background:
-      linear-gradient(90deg, rgba(0, 0, 0, 0.34) 0px, rgba(0, 0, 0, 0.08) 14px, transparent 32px),
-      rgba(15, 16, 20, 0.72);
-    backdrop-filter: blur(22px) saturate(118%);
-    -webkit-backdrop-filter: blur(22px) saturate(118%);
-    box-shadow:
-      inset 1px 0 0 rgba(248, 232, 218, 0.05),
-      inset 12px 0 20px -14px rgba(0, 0, 0, 0.68),
-      inset 0 1px 0 rgba(248, 232, 218, 0.08),
-      0 2px 0 -1px rgba(12, 13, 16, 0.90),
-      0 2px 0 0 rgba(242, 224, 210, 0.065),
-      0 5px 0 -2px rgba(8, 9, 11, 0.92),
-      0 5px 0 -1px rgba(242, 224, 210, 0.045),
-      0 10px 24px -6px rgba(0, 0, 0, 0.54),
-      0 32px 68px -20px rgba(0, 0, 0, 0.80);
+    border-left: 1px solid rgba(242, 224, 210, 0.16);
+    background: rgba(17, 18, 22, 0.94);
+    box-shadow: 0 18px 44px -18px rgba(0, 0, 0, 0.72);
   }
   html[data-theme="light"] .proj-table {
     border: 1px solid rgba(68, 50, 34, 0.14);
     border-left: 1px solid rgba(68, 50, 34, 0.22);
-    background:
-      linear-gradient(90deg, rgba(124, 88, 56, 0.055) 0px, rgba(124, 88, 56, 0.015) 14px, transparent 32px),
-      rgba(252, 248, 240, 0.76);
-    box-shadow:
-      inset 1px 0 0 rgba(255, 252, 246, 0.88),
-      inset 10px 0 18px -14px rgba(72, 48, 28, 0.20),
-      inset 0 1px 0 rgba(255, 253, 248, 0.94),
-      0 2px 0 -1px rgba(234, 224, 208, 0.88),
-      0 2px 0 0 rgba(68, 50, 34, 0.11),
-      0 5px 0 -2px rgba(223, 211, 193, 0.85),
-      0 5px 0 -1px rgba(68, 50, 34, 0.08),
-      0 10px 20px -6px rgba(48, 32, 18, 0.09),
-      0 28px 60px -18px rgba(48, 32, 18, 0.18);
+    background: rgba(250, 246, 238, 0.95);
+    box-shadow: 0 16px 38px -16px rgba(48, 32, 18, 0.16);
   }
   .proj-th {
     height: 40px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
@@ -2066,6 +1988,7 @@
   }
   .proj-tr {
     position: relative;
+    contain: layout style;
     min-height: 52px;
     border-bottom: 1px solid color-mix(in srgb, var(--border-1) 82%, transparent);
     transition: none;
@@ -2231,10 +2154,9 @@
     display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
     min-height: 0; padding: 0 10px;
     border-radius: 12px;
-    background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
-    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    background: var(--bg-surface);
     border: 1px solid transparent;
-    transition: padding 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 220ms ease;
+    transition: padding 150ms ease-out, border-color 120ms ease;
   }
   .proj-sel-dock.open .proj-sel-dock-inner {
     padding: 6px 10px 6px 13px;
@@ -3127,7 +3049,6 @@
     <div class="atmos-veil"></div>
     <div class="atmos-dendrite atmos-dendrite-main"></div>
     <div class="atmos-dendrite atmos-dendrite-echo"></div>
-    <div class="atmos-grain"></div>
   </div>
   <div class="landing-card">
     <div class="landing-hero">
@@ -3181,7 +3102,6 @@
     <div class="atmos-veil"></div>
     <div class="atmos-dendrite atmos-dendrite-main"></div>
     <div class="atmos-dendrite atmos-dendrite-echo"></div>
-    <div class="atmos-grain"></div>
   </div>
   <aside class="dash-side" id="dash-side" aria-label="Navigation">
     <div class="dash-brand notranslate" translate="no" title="LaTeXNC">

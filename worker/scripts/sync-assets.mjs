@@ -33,6 +33,8 @@ const copies = [
   [path.join(repoRoot, 'assets', 'latexnc-logo-dark.png'), path.join(publicDir, 'favicon.png')],
   [path.join(repoRoot, 'assets', 'brand-mark-light.png'), path.join(publicDir, 'brand-mark-light.png')],
   [path.join(repoRoot, 'assets', 'brand-mark-dark.png'), path.join(publicDir, 'brand-mark-dark.png')],
+  [path.join(repoRoot, 'assets', 'atmos-dendrite-light.png'), path.join(publicDir, 'atmos-dendrite-light.png')],
+  [path.join(repoRoot, 'assets', 'atmos-dendrite-dark.png'), path.join(publicDir, 'atmos-dendrite-dark.png')],
 ];
 
 if (checkOnly) {
