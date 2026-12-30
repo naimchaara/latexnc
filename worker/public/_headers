@@ -35,3 +35,6 @@
 
 /vendor/tex-svg-full.js
   Cache-Control: public, max-age=86400, must-revalidate
+
+/latexnc-film.mp4
+  Cache-Control: public, max-age=86400, must-revalidate

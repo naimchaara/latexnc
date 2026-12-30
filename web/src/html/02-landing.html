@@ -37,6 +37,11 @@
         <div id="oauth-error-msg" style="font-size:12.5px;color:var(--danger);text-align:center;"></div>
         <button class="btn landing-cta" id="btn-oauth-retry" type="button">↻ Réessayer</button>
       </div>
+      <button class="btn landing-film-btn" id="btn-watch-film" type="button" aria-haspopup="dialog" aria-controls="film-modal">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        <span>Découvrir en vidéo</span>
+        <span class="landing-film-dur notranslate" translate="no">0:20</span>
+      </button>
     </div>
 
     <div class="landing-pills" aria-hidden="true">
@@ -52,6 +57,16 @@
         <button class="btn" id="btn-set-org">Appliquer</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- Pre-login Promotional Film Modal (always plays the English 9:16 Reel on demand) -->
+<div id="film-modal" class="film-modal" role="dialog" aria-modal="true" aria-label="LaTeXNC film" hidden>
+  <div class="film-dialog">
+    <div class="film-frame">
+      <video id="landing-film-video" class="film-video" controls playsinline preload="none"></video>
+    </div>
+    <button class="btn film-close-btn" id="btn-film-close" type="button">Fermer</button>
   </div>
 </div>
 

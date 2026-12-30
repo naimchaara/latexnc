@@ -17240,6 +17240,41 @@ jobs:
   }
   if ($('btn-oauth-retry')) $('btn-oauth-retry').onclick = () => restoreSameOriginSession();
 
+  // Pre-login promotional film lightbox (always plays the English 9:16 Reel on demand)
+  (() => {
+    const btnWatch = $('btn-watch-film');
+    const modal = $('film-modal');
+    const video = $('landing-film-video');
+    const btnClose = $('btn-film-close');
+    if (!btnWatch || !modal || !video) return;
+    const FILM_SRC = '/latexnc-film.mp4';
+    const openFilm = () => {
+      if (!video.getAttribute('src')) video.setAttribute('src', FILM_SRC);
+      modal.hidden = false;
+      try {
+        video.currentTime = 0;
+        const p = video.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (_) {}
+      if (btnClose) btnClose.focus();
+    };
+    const closeFilm = () => {
+      if (modal.hidden) return;
+      try { video.pause(); video.currentTime = 0; } catch (_) {}
+      modal.hidden = true;
+      btnWatch.focus();
+    };
+    btnWatch.addEventListener('click', openFilm);
+    if (btnClose) btnClose.addEventListener('click', closeFilm);
+    modal.addEventListener('click', (ev) => { if (ev.target === modal) closeFilm(); });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && !modal.hidden) {
+        ev.preventDefault();
+        closeFilm();
+      }
+    });
+  })();
+
   if (oauthClientId) setupOAuthButton(oauthClientId);
 
   let handlingOAuthCode = false;
@@ -17341,7 +17376,7 @@ jobs:
     'Gérez les utilisateurs inscrits et bannissez/débannissez des comptes GitHub en cas d’abus. Vous seul disposez de ces droits.':'Manage registered users and ban/unban GitHub accounts in case of abuse. Only you have these permissions.',
     'Filtrer les utilisateurs...':'Filter users...','Bannir un @login GitHub...':'Ban a GitHub @login...','Bannir':'Ban','Débannir':'Unban',
     'Rechercher un profil ou saisir un @login...':'Search a profile or enter a @login...','Login GitHub sélectionné ou saisi (ex: prenom-nom)':'Selected or typed GitHub login (e.g. first-last)','Lecture & Écriture':'Read & Write',
-    'Connectez-vous avec votre compte GitHub':'Sign in with your GitHub account','Se connecter avec GitHub':'Sign in with GitHub','LaTeXNC Web — Éditeur LaTeX collaboratif':'LaTeXNC Web — Collaborative LaTeX Editor',
+    'Connectez-vous avec votre compte GitHub':'Sign in with your GitHub account','Se connecter avec GitHub':'Sign in with GitHub','LaTeXNC Web — Éditeur LaTeX collaboratif':'LaTeXNC Web — Collaborative LaTeX Editor','Découvrir en vidéo':'Watch the film',
     'Chargement…':'Loading…',
     'Accès suspendu':'Access suspended','Votre compte GitHub a été banni de LaTeXNC par l’administrateur.':'Your GitHub account has been banned from LaTeXNC by the administrator.',
     'Importer (.zip / dossier / fichiers)':'Import (.zip / folder / files)','Coller du code':'Paste code','Nouveau modèle':'New template','Rapport ULB':'ULB Report',
