@@ -9,10 +9,12 @@
 <meta name="referrer" content="no-referrer" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://latex.ytotech.com https://texlive.net wss://broker.emqx.io:8084; frame-src 'self' blob: https://texlive.net; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://texlive.net;" />
 <title>LaTeXNC Web — Espace de collaboration privé</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=56" />
-<link rel="icon" type="image/png" sizes="512x512" href="/favicon.png?v=56" />
-<link rel="shortcut icon" href="/favicon.png?v=56" />
-<link rel="apple-touch-icon" href="/favicon.png?v=56" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=58" />
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=58" />
+<link rel="icon" type="image/png" sizes="512x512" href="/favicon.png?v=58" />
+<link rel="icon" type="image/x-icon" href="/favicon.ico?v=58" />
+<link rel="shortcut icon" href="/favicon.ico?v=58" />
+<link rel="apple-touch-icon" href="/favicon.png?v=58" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" />
@@ -36,26 +38,26 @@
     --text-1: #EFECE7;
     --text-2: #989BA4;
     --text-3: #666A74;
-    --brand-green: #1B47B8;
-    --brand-green-hover: #2558D6;
-    --brand-green-active: #15399A;
-    --divider-hover: #DE7A5B;
-    --accent: #2558D6;
-    --accent-hover: #3166E6;
-    --accent-warm: #DE7A5B;
-    --ol-green: #1B47B8;
-    --ol-green-hover: #2558D6;
-    --ol-green-active: #15399A;
-    --text-on-brand: #F3F7FF;
-    --ol-green-soft: rgba(27, 71, 184, 0.24);
-    --ol-green-border: rgba(46, 98, 224, 0.48);
-    --ol-green-text: #D6E2FF;
-    --shadow-focus: 0 0 0 3px rgba(37, 88, 214, 0.28);
-    --tree-selected-bg: rgba(27, 71, 184, 0.22);
-    --tree-selected-text: #F2F6FC;
-    --tree-drop-bg: rgba(27, 71, 184, 0.24);
-    --tree-drop-border: #2558D6;
-    --ed-synctex-jump: rgba(27, 71, 184, 0.32);
+    --brand-green: #A65237;
+    --brand-green-hover: #B95E40;
+    --brand-green-active: #91442C;
+    --divider-hover: #C46647;
+    --accent: #C46647;
+    --accent-hover: #D47454;
+    --accent-warm: #D98162;
+    --ol-green: #A65237;
+    --ol-green-hover: #B95E40;
+    --ol-green-active: #91442C;
+    --text-on-brand: #FAF5F0;
+    --ol-green-soft: rgba(196, 102, 71, 0.16);
+    --ol-green-border: rgba(212, 118, 86, 0.36);
+    --ol-green-text: #E9A68F;
+    --shadow-focus: 0 0 0 3px rgba(196, 102, 71, 0.22);
+    --tree-selected-bg: rgba(196, 102, 71, 0.14);
+    --tree-selected-text: #F5EFEA;
+    --tree-drop-bg: rgba(196, 102, 71, 0.18);
+    --tree-drop-border: #C46647;
+    --ed-synctex-jump: rgba(196, 102, 71, 0.26);
     --checkbox-border: #3B3F4A;
     --rad-md: 8px;
     --rad-lg: 12px;
@@ -334,21 +336,24 @@
   .landing-cta {
     width: 100%; height: 42px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
     letter-spacing: -0.01em; gap: 9px;
-    background: #1B47B8; border: 1px solid rgba(116, 168, 255, 0.30); color: #F3F7FF;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 18px -6px rgba(0, 0, 0, 0.50);
+    background: #1D1E24; border: 1px solid rgba(239, 236, 231, 0.17); color: #F4F0EA;
+    box-shadow: inset 0 1px 0 rgba(255, 252, 248, 0.08), 0 6px 18px -6px rgba(0, 0, 0, 0.56);
     transition: opacity .15s ease, box-shadow .16s ease, background .15s ease, border-color .15s ease;
   }
   .landing-cta:hover:not(:disabled) {
-    background: #2558D6; border-color: rgba(146, 192, 255, 0.44); color: #FFFFFF;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 24px -8px rgba(37, 88, 214, 0.48);
+    background: #262830; border-color: rgba(217, 129, 98, 0.42); color: #FFFFFF;
+    box-shadow: inset 0 1px 0 rgba(255, 252, 248, 0.12), 0 10px 24px -8px rgba(0, 0, 0, 0.62);
+  }
+  .landing-cta:active:not(:disabled) {
+    background: #17181D;
   }
   html[data-theme="light"] .landing-cta {
-    background: #BA5130; border-color: rgba(140, 52, 24, 0.35); color: #FDF9F4;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 6px 18px -6px rgba(140, 52, 24, 0.28);
+    background: #241F1B; border-color: rgba(28, 22, 17, 0.28); color: #FAF6EE;
+    box-shadow: inset 0 1px 0 rgba(255, 252, 246, 0.12), 0 6px 18px -6px rgba(28, 20, 14, 0.26);
   }
   html[data-theme="light"] .landing-cta:hover:not(:disabled) {
-    background: #A64425; border-color: rgba(120, 44, 20, 0.45); color: #FFFFFF;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 10px 24px -8px rgba(166, 68, 37, 0.32);
+    background: #332B25; border-color: rgba(186, 81, 48, 0.45); color: #FFFFFF;
+    box-shadow: inset 0 1px 0 rgba(255, 252, 246, 0.15), 0 10px 24px -8px rgba(28, 20, 14, 0.32);
   }
   .landing-note {
     font-size: 11.5px; color: var(--text-3); text-align: center; line-height: 1.45; max-width: 340px;
@@ -1592,7 +1597,7 @@
   .pdf-pres-btn:hover { background: rgba(255, 255, 255, .14); color: #fff; }
   .pdf-pres-btn:disabled { opacity: .35; cursor: default; }
   .pdf-pres-btn:disabled:hover { background: transparent; }
-  .pdf-pres-btn.active { background: rgba(27, 71, 184, 0.45); color: #DCE6FF; }
+  .pdf-pres-btn.active { background: rgba(196, 102, 71, 0.30); color: #F2B9A5; }
   .pdf-pres-btn#btn-pres-laser.active { background: rgba(239, 68, 68, .26); color: #ff6b6b; }
   .pdf-pres-counter {
     min-width: 54px; text-align: center; font-size: 12px; font-weight: 600;

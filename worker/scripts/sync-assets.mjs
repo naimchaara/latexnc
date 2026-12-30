@@ -28,6 +28,8 @@ const copies = [
   [path.join(repoRoot, 'templates', 'ulb', 'Pictures', 'logo-polytech.jpg'), path.join(publicDir, 'templates', 'ulb', 'Pictures', 'logo-polytech.jpg')],
   [path.join(repoRoot, 'templates', 'ulb', 'Pictures', 'sceauULB.jpg'), path.join(publicDir, 'templates', 'ulb', 'Pictures', 'sceauULB.jpg')],
   [path.join(repoRoot, 'assets', 'favicon.svg'), path.join(publicDir, 'favicon.svg')],
+  [path.join(repoRoot, 'assets', 'favicon.ico'), path.join(publicDir, 'favicon.ico')],
+  [path.join(repoRoot, 'assets', 'favicon-32.png'), path.join(publicDir, 'favicon-32.png')],
   [path.join(repoRoot, 'assets', 'latexnc-logo-dark.png'), path.join(publicDir, 'favicon.png')],
   [path.join(repoRoot, 'assets', 'brand-mark-light.png'), path.join(publicDir, 'brand-mark-light.png')],
   [path.join(repoRoot, 'assets', 'brand-mark-dark.png'), path.join(publicDir, 'brand-mark-dark.png')],

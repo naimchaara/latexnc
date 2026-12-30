@@ -17519,6 +17519,7 @@ jobs:
     '✓ PDF compilé via GitHub Actions !':'✓ PDF compiled via GitHub Actions!',
     'GitHub Actions est désactivé ou non autorisé sur ce dépôt (vérifiez les réglages Actions du dépôt).':'GitHub Actions is disabled or unauthorized on this repo (check repo Actions settings).',
     'Connexion officielle GitHub OAuth — vos projets restent 100 % privés et compatibles avec GitHub Copilot.':'Official GitHub OAuth sign-in — your projects stay 100% private and work with GitHub Copilot.',
+    '· Projets privés GitHub, compilation rapide et assistant IA intégré.':'· Private GitHub projects, fast compilation and built-in AI assistant.',
     'Dépôts privés GitHub':'Private GitHub repos','TeX Live & SyncTeX':'TeX Live & SyncTeX','Copilot IA intégré':'Built-in Copilot AI'
   };
   const PAT = [
