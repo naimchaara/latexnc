@@ -342,8 +342,9 @@
   }
   .film-frame {
     position: relative;
-    height: min(78vh, 720px); max-width: calc(100vw - 32px); aspect-ratio: 9 / 16;
-    background: #09090B; border-radius: 18px; overflow: hidden;
+    width: min(92vw, 960px, calc(78vh * 16 / 9));
+    aspect-ratio: 16 / 9;
+    background: #09090B; border-radius: 16px; overflow: hidden;
     border: 1px solid rgba(242, 224, 210, 0.16);
     box-shadow: 0 28px 68px -18px rgba(0, 0, 0, 0.85);
   }
@@ -3165,7 +3166,7 @@
       <button class="btn landing-film-btn" id="btn-watch-film" type="button" aria-haspopup="dialog" aria-controls="film-modal">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
         <span>Découvrir en vidéo</span>
-        <span class="landing-film-dur notranslate" translate="no">0:20</span>
+        <span class="landing-film-dur notranslate" translate="no">0:29</span>
       </button>
     </div>
 
@@ -3185,7 +3186,7 @@
   </div>
 </div>
 
-<!-- Pre-login Promotional Film Modal (always plays the English 9:16 Reel on demand) -->
+<!-- Pre-login Promotional Film Modal (16:9 English film on demand) -->
 <div id="film-modal" class="film-modal" role="dialog" aria-modal="true" aria-label="LaTeXNC film" hidden>
   <div class="film-dialog">
     <div class="film-frame">

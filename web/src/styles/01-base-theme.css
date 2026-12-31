@@ -323,8 +323,9 @@
   }
   .film-frame {
     position: relative;
-    height: min(78vh, 720px); max-width: calc(100vw - 32px); aspect-ratio: 9 / 16;
-    background: #09090B; border-radius: 18px; overflow: hidden;
+    width: min(92vw, 960px, calc(78vh * 16 / 9));
+    aspect-ratio: 16 / 9;
+    background: #09090B; border-radius: 16px; overflow: hidden;
     border: 1px solid rgba(242, 224, 210, 0.16);
     box-shadow: 0 28px 68px -18px rgba(0, 0, 0, 0.85);
   }

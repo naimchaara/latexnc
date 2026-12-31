@@ -17247,7 +17247,7 @@ jobs:
     const video = $('landing-film-video');
     const btnClose = $('btn-film-close');
     if (!btnWatch || !modal || !video) return;
-    const FILM_SRC = '/latexnc-film.mp4?v=2';
+    const FILM_SRC = '/latexnc-film.mp4?v=3';
     let primed = false;
     const primeFilm = () => {
       if (primed) return;
