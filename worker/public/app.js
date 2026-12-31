@@ -81,6 +81,78 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
   }
 
+  // Unified in-app modal replacing native browser prompt() / confirm()
+  let activeDialogCleanup = null;
+  function openLncDialog({ mode = 'prompt', title = '', message = '', defaultValue = '', placeholder = '', okText = '', cancelText = '', danger = false } = {}) {
+    return new Promise((resolve) => {
+      if (activeDialogCleanup) activeDialogCleanup(mode === 'confirm' ? false : null);
+      const modal = $('lnc-dialog-modal');
+      const titleEl = $('lnc-dialog-title');
+      const msgEl = $('lnc-dialog-msg');
+      const inputEl = $('lnc-dialog-input');
+      const okBtn = $('lnc-dialog-ok');
+      const cancelBtn = $('lnc-dialog-cancel');
+      if (!modal || !titleEl || !msgEl || !inputEl || !okBtn || !cancelBtn) {
+        resolve(mode === 'confirm' ? false : null);
+        return;
+      }
+      const prevFocus = document.activeElement;
+      const isPrompt = mode === 'prompt';
+      titleEl.textContent = title || (isPrompt ? T('Saisir une valeur', 'Enter a value') : T('Confirmation', 'Confirmation'));
+      msgEl.textContent = message || '';
+      msgEl.style.display = message ? 'block' : 'none';
+      inputEl.style.display = isPrompt ? 'block' : 'none';
+      inputEl.value = isPrompt ? String(defaultValue || '') : '';
+      inputEl.placeholder = placeholder || '';
+      okBtn.textContent = okText || (isPrompt ? T('Valider', 'Save') : T('Confirmer', 'Confirm'));
+      cancelBtn.textContent = cancelText || T('Annuler', 'Cancel');
+      okBtn.className = danger ? 'btn btn-danger' : 'btn btn-ol';
+
+      let done = false;
+      const finish = (val) => {
+        if (done) return;
+        done = true;
+        activeDialogCleanup = null;
+        modal.classList.remove('open');
+        okBtn.removeEventListener('click', onOk);
+        cancelBtn.removeEventListener('click', onCancel);
+        modal.removeEventListener('click', onBgClick);
+        document.removeEventListener('keydown', onKey, true);
+        if (prevFocus && typeof prevFocus.focus === 'function') {
+          try { prevFocus.focus(); } catch (_) {}
+        }
+        resolve(val);
+      };
+      const onOk = () => finish(isPrompt ? inputEl.value : true);
+      const onCancel = () => finish(isPrompt ? null : false);
+      const onBgClick = (ev) => { if (ev.target === modal) onCancel(); };
+      const onKey = (ev) => {
+        if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); onCancel(); }
+        else if (ev.key === 'Enter' && (!isPrompt || ev.target === inputEl || ev.target === okBtn)) {
+          ev.preventDefault(); ev.stopPropagation(); onOk();
+        }
+      };
+
+      activeDialogCleanup = finish;
+      okBtn.addEventListener('click', onOk);
+      cancelBtn.addEventListener('click', onCancel);
+      modal.addEventListener('click', onBgClick);
+      document.addEventListener('keydown', onKey, true);
+      modal.classList.add('open');
+
+      requestAnimationFrame(() => {
+        if (isPrompt) {
+          inputEl.focus();
+          inputEl.select();
+        } else {
+          okBtn.focus();
+        }
+      });
+    });
+  }
+  const lncPrompt = (opts) => openLncDialog({ ...opts, mode: 'prompt' });
+  const lncConfirm = (opts) => openLncDialog({ ...opts, mode: 'confirm' });
+
   function esc(s) {
     return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
@@ -1800,7 +1872,12 @@
   async function renameWebProject(r) {
     if (!r || !r.isOwner) { toast('Seul le propriétaire peut renommer ce projet.', 3500); return; }
     const curName = r.displayName || r.repo;
-    const nextRaw = prompt(`Nouveau nom pour « ${curName} » :`, curName);
+    const nextRaw = await lncPrompt({
+      title: T('Renommer le projet', 'Rename project'),
+      message: T(`Nouveau nom pour « ${curName} »`, `New name for “${curName}”`),
+      defaultValue: curName,
+      okText: T('Renommer', 'Rename'),
+    });
     if (!nextRaw || !nextRaw.trim() || nextRaw.trim() === curName) return;
     const newDisplay = nextRaw.trim();
     const newSlug = slugifyRepoName(newDisplay);
@@ -6093,7 +6170,12 @@ jobs:
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     const oldBase = item.path.split('/').pop();
     const parent = item.path.includes('/') ? item.path.slice(0, item.path.lastIndexOf('/')) : '';
-    const raw = prompt(`Renommer « ${oldBase} » en :`, oldBase);
+    const raw = await lncPrompt({
+      title: item.isDir ? T('Renommer le dossier', 'Rename folder') : T('Renommer le fichier', 'Rename file'),
+      message: T(`Nouveau nom pour « ${oldBase} »`, `New name for “${oldBase}”`),
+      defaultValue: oldBase,
+      okText: T('Renommer', 'Rename'),
+    });
     if (raw === null || raw === oldBase) return;
     const sibs = state.visibleTreeItems.filter((x) => (x.path.includes('/') ? x.path.slice(0, x.path.lastIndexOf('/')) : '') === parent).map((x) => x.name);
     const err = validateTreeName(raw, sibs, oldBase);
@@ -6677,7 +6759,12 @@ jobs:
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     const prefix = folderPrefix !== undefined ? folderPrefix : (state.selectedFolder || '');
     const def = prefix ? `${prefix}/images` : 'images';
-    const raw = prompt('Nom du nouveau dossier (ex: images, figures, chapitres) :', def);
+    const raw = await lncPrompt({
+      title: T('Nouveau dossier', 'New folder'),
+      message: T('Nom du nouveau dossier (ex : images, figures, chapitres)', 'New folder name (e.g. images, figures, chapters)'),
+      defaultValue: def,
+      okText: T('Créer', 'Create'),
+    });
     if (!raw || !raw.trim()) return;
     const clean = raw.trim().replace(/^\/+|\/+$/g, '').replace(/\/+/g, '/');
     const segs = clean.split('/');
@@ -7379,7 +7466,12 @@ jobs:
   async function createNewFileInFolder(folderPrefix = '') {
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     const def = folderPrefix ? `${folderPrefix}/nouveau.tex` : (state.selectedFolder ? `${state.selectedFolder}/nouveau.tex` : 'nouveau.tex');
-    const p = prompt('Chemin du nouveau fichier (ex: chapitres/intro.tex) :', def);
+    const p = await lncPrompt({
+      title: T('Nouveau fichier', 'New file'),
+      message: T('Chemin du nouveau fichier (ex : chapitres/intro.tex)', 'New file path (e.g. chapters/intro.tex)'),
+      defaultValue: def,
+      okText: T('Créer', 'Create'),
+    });
     if (!p || !p.trim()) return;
     const clean = p.trim().replace(/^\/+/, '').replace(/\/+/g, '/');
     try {
@@ -9296,7 +9388,12 @@ jobs:
 
   async function restoreCommit(c) {
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
-    if (!confirm('Restaurer cette version antérieure ? Un nouveau commit de restauration sera créé (aucun historique perdu).')) return;
+    const ok = await lncConfirm({
+      title: T('Restaurer cette version', 'Restore this version'),
+      message: T('Restaurer cette version antérieure ? Un nouveau commit de restauration sera créé (aucun historique perdu).', 'Restore this earlier version? A new restore commit will be created (no history will be lost).'),
+      okText: T('Restaurer', 'Restore'),
+    });
+    if (!ok) return;
     try {
       const repo = state.activeRepo.repo;
       const target = await gh(`${repoApi(state.activeRepo)}/git/commits/${c.sha}`);
@@ -9413,7 +9510,13 @@ jobs:
           </div>
         `;
         row.querySelector('.btn-danger').onclick = async () => {
-          if (!confirm(`Retirer @${a.login} de « ${cpActiveRepo.displayName || cpActiveRepo.repo} » ?`)) return;
+          const ok = await lncConfirm({
+            title: T('Retirer le collaborateur', 'Remove collaborator'),
+            message: T(`Retirer @${a.login} de « ${cpActiveRepo.displayName || cpActiveRepo.repo} » ?`, `Remove @${a.login} from “${cpActiveRepo.displayName || cpActiveRepo.repo}”?`),
+            okText: T('Retirer', 'Remove'),
+            danger: true,
+          });
+          if (!ok) return;
           try {
             if (a.invId) await gh(`${repoApi(cpActiveRepo)}/invitations/${a.invId}`, { method: 'DELETE' });
             else await gh(`${repoApi(cpActiveRepo)}/collaborators/${encodeURIComponent(a.login)}`, { method: 'DELETE' });
@@ -9524,7 +9627,15 @@ jobs:
         </div>
       `;
       const bBan = row.querySelector('[data-act="ban"]');
-      if (bBan) bBan.onclick = () => { if (confirm(`Bannir @${u.login} de LaTeXNC ?`)) banGithubUser(u.login); };
+      if (bBan) bBan.onclick = async () => {
+        const ok = await lncConfirm({
+          title: T('Bannir un utilisateur', 'Ban user'),
+          message: T(`Bannir @${u.login} de LaTeXNC ?`, `Ban @${u.login} from LaTeXNC?`),
+          okText: T('Bannir', 'Ban'),
+          danger: true,
+        });
+        if (ok) banGithubUser(u.login);
+      };
       const bUn = row.querySelector('[data-act="unban"]');
       if (bUn) bUn.onclick = () => unbanGithubUser(u);
       box.appendChild(row);
@@ -9536,7 +9647,13 @@ jobs:
     $('btn-admin-ban-manual').onclick = async () => {
       const v = ($('admin-ban-manual').value || '').trim().replace(/^@/, '');
       if (!v) return;
-      if (!confirm(`Bannir @${v} de LaTeXNC ?`)) return;
+      const ok = await lncConfirm({
+        title: T('Bannir un utilisateur', 'Ban user'),
+        message: T(`Bannir @${v} de LaTeXNC ?`, `Ban @${v} from LaTeXNC?`),
+        okText: T('Bannir', 'Ban'),
+        danger: true,
+      });
+      if (!ok) return;
       await banGithubUser(v);
       $('admin-ban-manual').value = '';
     };

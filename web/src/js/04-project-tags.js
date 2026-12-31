@@ -858,7 +858,12 @@
   async function renameWebProject(r) {
     if (!r || !r.isOwner) { toast('Seul le propriétaire peut renommer ce projet.', 3500); return; }
     const curName = r.displayName || r.repo;
-    const nextRaw = prompt(`Nouveau nom pour « ${curName} » :`, curName);
+    const nextRaw = await lncPrompt({
+      title: T('Renommer le projet', 'Rename project'),
+      message: T(`Nouveau nom pour « ${curName} »`, `New name for “${curName}”`),
+      defaultValue: curName,
+      okText: T('Renommer', 'Rename'),
+    });
     if (!nextRaw || !nextRaw.trim() || nextRaw.trim() === curName) return;
     const newDisplay = nextRaw.trim();
     const newSlug = slugifyRepoName(newDisplay);

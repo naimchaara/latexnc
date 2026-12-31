@@ -81,6 +81,78 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
   }
 
+  // Unified in-app modal replacing native browser prompt() / confirm()
+  let activeDialogCleanup = null;
+  function openLncDialog({ mode = 'prompt', title = '', message = '', defaultValue = '', placeholder = '', okText = '', cancelText = '', danger = false } = {}) {
+    return new Promise((resolve) => {
+      if (activeDialogCleanup) activeDialogCleanup(mode === 'confirm' ? false : null);
+      const modal = $('lnc-dialog-modal');
+      const titleEl = $('lnc-dialog-title');
+      const msgEl = $('lnc-dialog-msg');
+      const inputEl = $('lnc-dialog-input');
+      const okBtn = $('lnc-dialog-ok');
+      const cancelBtn = $('lnc-dialog-cancel');
+      if (!modal || !titleEl || !msgEl || !inputEl || !okBtn || !cancelBtn) {
+        resolve(mode === 'confirm' ? false : null);
+        return;
+      }
+      const prevFocus = document.activeElement;
+      const isPrompt = mode === 'prompt';
+      titleEl.textContent = title || (isPrompt ? T('Saisir une valeur', 'Enter a value') : T('Confirmation', 'Confirmation'));
+      msgEl.textContent = message || '';
+      msgEl.style.display = message ? 'block' : 'none';
+      inputEl.style.display = isPrompt ? 'block' : 'none';
+      inputEl.value = isPrompt ? String(defaultValue || '') : '';
+      inputEl.placeholder = placeholder || '';
+      okBtn.textContent = okText || (isPrompt ? T('Valider', 'Save') : T('Confirmer', 'Confirm'));
+      cancelBtn.textContent = cancelText || T('Annuler', 'Cancel');
+      okBtn.className = danger ? 'btn btn-danger' : 'btn btn-ol';
+
+      let done = false;
+      const finish = (val) => {
+        if (done) return;
+        done = true;
+        activeDialogCleanup = null;
+        modal.classList.remove('open');
+        okBtn.removeEventListener('click', onOk);
+        cancelBtn.removeEventListener('click', onCancel);
+        modal.removeEventListener('click', onBgClick);
+        document.removeEventListener('keydown', onKey, true);
+        if (prevFocus && typeof prevFocus.focus === 'function') {
+          try { prevFocus.focus(); } catch (_) {}
+        }
+        resolve(val);
+      };
+      const onOk = () => finish(isPrompt ? inputEl.value : true);
+      const onCancel = () => finish(isPrompt ? null : false);
+      const onBgClick = (ev) => { if (ev.target === modal) onCancel(); };
+      const onKey = (ev) => {
+        if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); onCancel(); }
+        else if (ev.key === 'Enter' && (!isPrompt || ev.target === inputEl || ev.target === okBtn)) {
+          ev.preventDefault(); ev.stopPropagation(); onOk();
+        }
+      };
+
+      activeDialogCleanup = finish;
+      okBtn.addEventListener('click', onOk);
+      cancelBtn.addEventListener('click', onCancel);
+      modal.addEventListener('click', onBgClick);
+      document.addEventListener('keydown', onKey, true);
+      modal.classList.add('open');
+
+      requestAnimationFrame(() => {
+        if (isPrompt) {
+          inputEl.focus();
+          inputEl.select();
+        } else {
+          okBtn.focus();
+        }
+      });
+    });
+  }
+  const lncPrompt = (opts) => openLncDialog({ ...opts, mode: 'prompt' });
+  const lncConfirm = (opts) => openLncDialog({ ...opts, mode: 'confirm' });
+
   function esc(s) {
     return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }

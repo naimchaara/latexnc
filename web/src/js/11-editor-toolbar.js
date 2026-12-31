@@ -427,7 +427,12 @@
   async function createNewFileInFolder(folderPrefix = '') {
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     const def = folderPrefix ? `${folderPrefix}/nouveau.tex` : (state.selectedFolder ? `${state.selectedFolder}/nouveau.tex` : 'nouveau.tex');
-    const p = prompt('Chemin du nouveau fichier (ex: chapitres/intro.tex) :', def);
+    const p = await lncPrompt({
+      title: T('Nouveau fichier', 'New file'),
+      message: T('Chemin du nouveau fichier (ex : chapitres/intro.tex)', 'New file path (e.g. chapters/intro.tex)'),
+      defaultValue: def,
+      okText: T('Créer', 'Create'),
+    });
     if (!p || !p.trim()) return;
     const clean = p.trim().replace(/^\/+/, '').replace(/\/+/g, '/');
     try {

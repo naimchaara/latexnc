@@ -393,7 +393,12 @@
 
   async function restoreCommit(c) {
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
-    if (!confirm('Restaurer cette version antérieure ? Un nouveau commit de restauration sera créé (aucun historique perdu).')) return;
+    const ok = await lncConfirm({
+      title: T('Restaurer cette version', 'Restore this version'),
+      message: T('Restaurer cette version antérieure ? Un nouveau commit de restauration sera créé (aucun historique perdu).', 'Restore this earlier version? A new restore commit will be created (no history will be lost).'),
+      okText: T('Restaurer', 'Restore'),
+    });
+    if (!ok) return;
     try {
       const repo = state.activeRepo.repo;
       const target = await gh(`${repoApi(state.activeRepo)}/git/commits/${c.sha}`);
@@ -510,7 +515,13 @@
           </div>
         `;
         row.querySelector('.btn-danger').onclick = async () => {
-          if (!confirm(`Retirer @${a.login} de « ${cpActiveRepo.displayName || cpActiveRepo.repo} » ?`)) return;
+          const ok = await lncConfirm({
+            title: T('Retirer le collaborateur', 'Remove collaborator'),
+            message: T(`Retirer @${a.login} de « ${cpActiveRepo.displayName || cpActiveRepo.repo} » ?`, `Remove @${a.login} from “${cpActiveRepo.displayName || cpActiveRepo.repo}”?`),
+            okText: T('Retirer', 'Remove'),
+            danger: true,
+          });
+          if (!ok) return;
           try {
             if (a.invId) await gh(`${repoApi(cpActiveRepo)}/invitations/${a.invId}`, { method: 'DELETE' });
             else await gh(`${repoApi(cpActiveRepo)}/collaborators/${encodeURIComponent(a.login)}`, { method: 'DELETE' });
@@ -621,7 +632,15 @@
         </div>
       `;
       const bBan = row.querySelector('[data-act="ban"]');
-      if (bBan) bBan.onclick = () => { if (confirm(`Bannir @${u.login} de LaTeXNC ?`)) banGithubUser(u.login); };
+      if (bBan) bBan.onclick = async () => {
+        const ok = await lncConfirm({
+          title: T('Bannir un utilisateur', 'Ban user'),
+          message: T(`Bannir @${u.login} de LaTeXNC ?`, `Ban @${u.login} from LaTeXNC?`),
+          okText: T('Bannir', 'Ban'),
+          danger: true,
+        });
+        if (ok) banGithubUser(u.login);
+      };
       const bUn = row.querySelector('[data-act="unban"]');
       if (bUn) bUn.onclick = () => unbanGithubUser(u);
       box.appendChild(row);
@@ -633,7 +652,13 @@
     $('btn-admin-ban-manual').onclick = async () => {
       const v = ($('admin-ban-manual').value || '').trim().replace(/^@/, '');
       if (!v) return;
-      if (!confirm(`Bannir @${v} de LaTeXNC ?`)) return;
+      const ok = await lncConfirm({
+        title: T('Bannir un utilisateur', 'Ban user'),
+        message: T(`Bannir @${v} de LaTeXNC ?`, `Ban @${v} from LaTeXNC?`),
+        okText: T('Bannir', 'Ban'),
+        danger: true,
+      });
+      if (!ok) return;
       await banGithubUser(v);
       $('admin-ban-manual').value = '';
     };

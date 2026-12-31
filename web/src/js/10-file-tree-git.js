@@ -62,7 +62,12 @@
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     const oldBase = item.path.split('/').pop();
     const parent = item.path.includes('/') ? item.path.slice(0, item.path.lastIndexOf('/')) : '';
-    const raw = prompt(`Renommer « ${oldBase} » en :`, oldBase);
+    const raw = await lncPrompt({
+      title: item.isDir ? T('Renommer le dossier', 'Rename folder') : T('Renommer le fichier', 'Rename file'),
+      message: T(`Nouveau nom pour « ${oldBase} »`, `New name for “${oldBase}”`),
+      defaultValue: oldBase,
+      okText: T('Renommer', 'Rename'),
+    });
     if (raw === null || raw === oldBase) return;
     const sibs = state.visibleTreeItems.filter((x) => (x.path.includes('/') ? x.path.slice(0, x.path.lastIndexOf('/')) : '') === parent).map((x) => x.name);
     const err = validateTreeName(raw, sibs, oldBase);
@@ -646,7 +651,12 @@
     if (!state.activeRepo || !state.activeRepo.canWrite) return;
     const prefix = folderPrefix !== undefined ? folderPrefix : (state.selectedFolder || '');
     const def = prefix ? `${prefix}/images` : 'images';
-    const raw = prompt('Nom du nouveau dossier (ex: images, figures, chapitres) :', def);
+    const raw = await lncPrompt({
+      title: T('Nouveau dossier', 'New folder'),
+      message: T('Nom du nouveau dossier (ex : images, figures, chapitres)', 'New folder name (e.g. images, figures, chapters)'),
+      defaultValue: def,
+      okText: T('Créer', 'Create'),
+    });
     if (!raw || !raw.trim()) return;
     const clean = raw.trim().replace(/^\/+|\/+$/g, '').replace(/\/+/g, '/');
     const segs = clean.split('/');

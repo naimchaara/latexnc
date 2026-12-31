@@ -219,6 +219,23 @@
   </div>
 </div>
 
+<!-- UNIFIED IN-APP DIALOG MODAL (replaces native browser prompt/confirm) -->
+<div class="modal-bg" id="lnc-dialog-modal" role="dialog" aria-modal="true" aria-labelledby="lnc-dialog-title" style="z-index:260;">
+  <div class="modal" style="max-width:440px;">
+    <div class="modal-head">
+      <span id="lnc-dialog-title"></span>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+      <label id="lnc-dialog-msg" for="lnc-dialog-input" style="font-size:13px;color:var(--text-2);line-height:1.45;"></label>
+      <input type="text" id="lnc-dialog-input" autocomplete="off" spellcheck="false" style="display:none;width:100%;" />
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="lnc-dialog-cancel" type="button">Annuler</button>
+      <button class="btn btn-ol" id="lnc-dialog-ok" type="button">OK</button>
+    </div>
+  </div>
+</div>
+
 <!-- PROJECT-WIDE SEARCH MODAL (Ctrl+Shift+F) -->
 <div class="modal-bg" id="proj-search-modal">
   <div class="modal" style="max-width:600px;">
